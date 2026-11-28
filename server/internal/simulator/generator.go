@@ -218,11 +218,6 @@ func simulateBus(
 	outlierStart := int(0.70 * tripDuration)
 	outlierEnd := outlierStart + 30
 	delayStart := int(0.35 * tripDuration)
-	if eventType == "delay" {
-		// Start the pause early enough that the bus still passes many stops
-		// afterwards, otherwise the checker sees only on-time stops.
-		delayStart = int(0.05 * tripDuration)
-	}
 	delayEnd := delayStart + params.DelayS
 	incidentStart := int(0.55 * tripDuration)
 	incidentDuration := 300
@@ -230,6 +225,39 @@ func simulateBus(
 		incidentDuration = 600
 	}
 	incidentEnd := incidentStart + incidentDuration
+
+	// Keep every scripted incident inside the generated observation window.
+	// Otherwise a long route can schedule its event after the last emitted point,
+	// the checker has nothing to detect, and recall drops for no visible reason.
+	clampWindow := func(start, duration int) int {
+		limit := params.DurationS - duration - 60
+		if limit < 0 {
+			limit = 0
+		}
+		if start > limit {
+			start = limit
+		}
+		if start < 0 {
+			start = 0
+		}
+		return start
+	}
+	if eventType == "deviation" {
+		deviationStart = clampWindow(deviationStart, params.DeviationS)
+		deviationEnd = deviationStart + params.DeviationS
+	}
+	if eventType == "gps_loss" {
+		gpsStart = clampWindow(gpsStart, params.GPSLossS)
+		gpsEnd = gpsStart + params.GPSLossS
+	}
+	if eventType == "outlier" {
+		outlierStart = clampWindow(outlierStart, 30)
+		outlierEnd = outlierStart + 30
+	}
+	delayStart = clampWindow(delayStart, params.DelayS)
+	delayEnd = delayStart + params.DelayS
+	incidentStart = clampWindow(incidentStart, incidentDuration)
+	incidentEnd = incidentStart + incidentDuration
 
 	distance := 0.0
 	target = 0.0
