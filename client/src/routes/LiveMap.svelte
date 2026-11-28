@@ -212,6 +212,11 @@
       if (controller.signal.aborted) {
         return false;
       }
+      // Ответ мог прийти уже во время смены темы: тогда не перерисовываем
+      // карту, иначе волна дёргается.
+      if (isBusy()) {
+        return false;
+      }
       buses = state.buses;
       stale = false;
       updatedAt = new Date().toLocaleTimeString('ru-RU', {

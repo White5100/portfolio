@@ -1,19 +1,16 @@
-// Переключение темы без снимков страницы.
+// Переключение темы: волнистый фронт идёт со всех четырёх краёв к центру.
 //
-// View Transitions снимают копию экрана (~150–200 мс на этой карте) — именно
-// этот снимок и давал рывок. Здесь снимка нет вообще:
-//
-// 1. тема меняется сразу, синхронно;
-// 2. поверх накладывается полупрозрачная вуаль цвета прежней темы;
-// 3. у вуали анимируется clip-path: волнистый фронт идёт со всех краёв к центру
-//    и гаснет.
-//
-// Вуаль — один простой слой, поэтому пересчёт контура дешёвый, а страница под
-// ней не перерисовывается. На время эффекта живая карта не опрашивается.
+// Волна анимируется по снимку интерфейса (View Transitions): контур простой
+// (18 вершин, 10 кадров), масштаба и блюра нет. На время перехода живая карта
+// не опрашивается, чтобы её перерисовка не попадала в кадры.
 
 import { markBusy } from './ui-busy';
 
 export type Theme = 'light' | 'dark';
+
+type ViewTransitionDoc = Document & {
+  startViewTransition?: (callback: () => void) => { ready: Promise<void> };
+};
 
 const DURATION_MS = 460;
 
@@ -61,44 +58,22 @@ function waveFrames(): Keyframe[] {
 
 export function toggleTheme(): void {
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
-  const root = document.documentElement;
+  const doc = document as ViewTransitionDoc;
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     applyTheme(next);
     return;
   }
 
-  const oldBackground = getComputedStyle(root).getPropertyValue('--color-bg').trim();
+  markBusy(DURATION_MS + 350);
 
-  // Сначала вуаль, потом тема: перекрас страницы происходит под уже наложенным
-  // слоем, а не посреди анимации.
-  const veil = document.createElement('div');
-  veil.setAttribute('aria-hidden', 'true');
-  veil.style.cssText = [
-    'position:fixed',
-    'inset:0',
-    'z-index:2147483000',
-    'pointer-events:none',
-    'opacity:0.45',
-    `background:${oldBackground || '#ffffff'}`,
-  ].join(';');
-  document.body.appendChild(veil);
-
-  markBusy(DURATION_MS + 250);
-  applyTheme(next);
-
-  const wave = veil.animate(waveFrames(), {
-    duration: DURATION_MS,
-    easing: 'linear',
-    fill: 'both',
+  const transition = doc.startViewTransition(() => applyTheme(next));
+  void transition.ready.then(() => {
+    document.documentElement.animate(waveFrames(), {
+      duration: DURATION_MS,
+      easing: 'linear',
+      fill: 'both',
+      pseudoElement: '::view-transition-old(root)',
+    });
   });
-  const fade = veil.animate([{ opacity: 0.45 }, { opacity: 0.45 }, { opacity: 0 }], {
-    duration: DURATION_MS,
-    easing: 'linear',
-    fill: 'both',
-  });
-
-  Promise.all([wave.finished, fade.finished])
-    .catch(() => undefined)
-    .finally(() => veil.remove());
 }
