@@ -3,10 +3,10 @@
   import { router } from '../lib/router.svelte';
 
   const items = [
-    { path: '/', label: copy.nav.live, icon: '◉' },
-    { path: '/scenario', label: copy.nav.scenario, icon: '＋' },
-    { path: '/quality', label: copy.nav.quality, icon: '✓' },
-    { path: '/reports', label: copy.nav.reports, icon: '▤' },
+    { path: '/', label: copy.nav.live, icon: 'M4 17l5-12 6 14 5-12' },
+    { path: '/scenario', label: copy.nav.scenario, icon: 'M12 5v14M5 12h14' },
+    { path: '/quality', label: copy.nav.quality, icon: 'M20 6L9 17l-5-5' },
+    { path: '/reports', label: copy.nav.reports, icon: 'M7 3h7l4 4v14H7zM14 3v5h5' },
   ];
 
   function isActive(path: string): boolean {
@@ -15,20 +15,36 @@
 </script>
 
 <nav
-  class="-mx-3 overflow-x-auto px-3 pb-1 lg:mx-0 lg:w-52 lg:shrink-0 lg:overflow-visible lg:px-0 lg:pb-0"
+  class="w-full overflow-x-auto lg:w-56 lg:shrink-0 lg:overflow-visible"
   aria-label={copy.nav.main}
 >
-  <div class="flex gap-1 lg:sticky lg:top-4 lg:block lg:space-y-1">
+  <div
+    class="grid grid-cols-2 gap-1 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
+  >
+    <div class="hidden px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase lg:block">
+      {copy.nav.sections}
+    </div>
     {#each items as item}
       <a
         href={`#${item.path}`}
-        class={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition ${
+        aria-current={isActive(item.path) ? 'page' : undefined}
+        class={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition ${
           isActive(item.path)
-            ? 'bg-accent/15 text-accent'
+            ? 'bg-accent-soft font-medium text-accent'
             : 'text-muted hover:bg-surface-2 hover:text-text'
         }`}
       >
-        <span class="w-4 text-center text-xs">{item.icon}</span>
+        <svg
+          viewBox="0 0 24 24"
+          class="h-4 w-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d={item.icon} />
+        </svg>
         <span>{item.label}</span>
       </a>
     {/each}

@@ -76,7 +76,7 @@
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <a href="#/" class="text-xs text-accent hover:underline">← {copy.nav.live}</a>
-      <h1 class="mt-1 text-xl font-semibold tracking-tight">
+      <h1 class="mt-1 text-[22px] leading-tight font-semibold tracking-tight">
         {copy.trip.title} {trip ? trip.vehicle_id : ''}
       </h1>
       <p class="mt-1 text-sm text-muted">
@@ -95,7 +95,7 @@
   {/if}
 
   {#if loading}
-    <div class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+    <div class="rounded-xl border border-border bg-surface p-8 text-center text-sm text-muted">
       {copy.common.loading}
     </div>
   {:else if !trip}
@@ -112,7 +112,7 @@
       <MapView routes={routeList} {events} {track} height="480px" />
 
       <aside class="space-y-3">
-        <div class="rounded-lg border border-border bg-surface p-4">
+        <div class="rounded-xl border border-border bg-surface p-4">
           <h2 class="text-sm font-semibold">{copy.trip.reasons}</h2>
           {#if trip.reasons.length === 0}
             <p class="mt-2 text-xs text-muted">{copy.common.empty}</p>
@@ -128,7 +128,7 @@
           {/if}
         </div>
 
-        <div class="rounded-lg border border-border bg-surface p-4">
+        <div class="rounded-xl border border-border bg-surface p-4">
           <div class="flex items-center justify-between">
             <h2 class="text-sm font-semibold">{copy.trip.events}</h2>
             <span class="text-[11px] text-muted">{events.length}</span>
@@ -144,7 +144,7 @@
           {/if}
         </div>
 
-        <div class="rounded-lg border border-border bg-surface p-4 text-xs text-muted">
+        <div class="rounded-xl border border-border bg-surface p-4 text-xs text-muted">
           <div class="flex justify-between gap-2">
             <span>ID</span>
             <span class="text-text">{trip.id}</span>

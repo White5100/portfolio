@@ -1,8 +1,9 @@
 export const copy = {
-  appName: 'RouteProof',
-  tagline: 'Симулятор и контроль маршрутов',
+  appName: 'Контроль маршрутов',
+  tagline: 'Симулятор телематики и контроль рейсов',
   nav: {
     main: 'Основная навигация',
+    sections: 'Разделы',
     live: 'Live-карта',
     scenario: 'Сценарий',
     quality: 'Качество',
@@ -11,12 +12,15 @@ export const copy = {
   footer: {
     project: 'О проекте',
     source: 'GitLab',
-    note: 'RouteProof — демо-стенд хакатона',
+    note: 'Контроль маршрутов — демо-стенд хакатона',
+    cookie: 'Cookie',
   },
   common: {
     loading: 'Загрузка…',
     error: 'Ошибка',
     retry: 'Повторить',
+    skipToContent: 'К содержанию',
+    apiOk: 'API работает',
     empty: 'Пока нет данных',
     demoMode: 'Демо-режим',
     live: 'Live',
@@ -138,8 +142,19 @@ export const copy = {
     deviation: 'Сход',
     stop: 'Остановка',
     bus: 'Автобус',
-    offline: 'Локальная карта, без внешних тайлов',
+    offline: 'OpenStreetMap, локальная подложка',
     ariaLabel: 'Карта маршрутов',
+    attribution: '© OpenStreetMap contributors',
+  },
+  cookie: {
+    title: 'Cookie',
+    text: 'Только технические cookie для работы сайта и карты. Без аналитики, рекламы и передачи данных третьим лицам.',
+    more: 'Что хранится',
+    details:
+      'В браузере сохраняется ваш выбор по cookie и настройки интерфейса. Сервер не ставит рекламные или аналитические cookie.',
+    accept: 'Принять',
+    necessary: 'Только необходимые',
+    settings: 'Настройки cookie',
   },
 };
 

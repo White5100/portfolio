@@ -48,19 +48,19 @@
 <section class="space-y-4">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-xl font-semibold tracking-tight">{copy.reports.title}</h1>
+      <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.reports.title}</h1>
       <p class="mt-1 text-sm text-muted">{copy.reports.subtitle}</p>
     </div>
     <div class="flex flex-wrap gap-2">
       {#if !demo}
         <a
-          class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
+          class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
           href={api.reportURL(scenarioID, 'csv')}
         >
           {copy.reports.exportCsv}
         </a>
         <a
-          class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
+          class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
           href={api.reportURL(scenarioID, 'json')}
         >
           {copy.reports.exportJson}
@@ -76,13 +76,13 @@
   {/if}
 
   {#if loading}
-    <div class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+    <div class="rounded-xl border border-border bg-surface p-8 text-center text-sm text-muted">
       {copy.common.loading}
     </div>
   {:else if trips.length === 0}
     <EmptyState title={copy.reports.noData} hint={copy.reports.noScenario} />
   {:else}
-    <div class="overflow-hidden rounded-lg border border-border bg-surface">
+    <div class="overflow-hidden rounded-xl border border-border bg-surface">
       <div class="overflow-x-auto">
         <table class="w-full min-w-[760px] text-left text-xs">
           <thead class="text-muted">
