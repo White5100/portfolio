@@ -165,7 +165,17 @@ func (h *Handler) points(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, h.store.Points(id))
+	points := h.store.Points(id)
+	if vehicleID := r.URL.Query().Get("vehicle_id"); vehicleID != "" {
+		filtered := make([]model.Point, 0, len(points)/4)
+		for _, point := range points {
+			if point.VehicleID == vehicleID {
+				filtered = append(filtered, point)
+			}
+		}
+		points = filtered
+	}
+	httpx.JSON(w, http.StatusOK, points)
 }
 
 func (h *Handler) runCheck(ctx context.Context, scenarioID string) {

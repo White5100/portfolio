@@ -1,5 +1,6 @@
 import type {
   Health,
+  Point,
   Quality,
   Route,
   Scenario,
@@ -54,6 +55,7 @@ export const api = {
   trips: (scenarioID?: string) =>
     request<Trip[]>(`/trips${scenarioID ? `?scenario_id=${encodeURIComponent(scenarioID)}` : ''}`),
   trip: (id: string) => request<Trip>(`/trips/${id}`),
+  tripPoints: (id: string) => request<Point[]>(`/trips/${id}/points`),
   reportURL: (scenarioID: string, format: 'json' | 'csv') =>
     `${base}/reports/trips${format === 'csv' ? '.csv' : ''}?scenario_id=${encodeURIComponent(scenarioID)}`,
 };

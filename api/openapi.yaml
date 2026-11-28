@@ -240,6 +240,28 @@ paths:
                 items:
                   $ref: "#/components/schemas/Event"
 
+  /trips/{id}/points:
+    get:
+      summary: Actual GPS track of a trip
+      tags: [trips]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: GPS points ordered by time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Point"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /reports/trips:
     get:
       summary: Trip report as JSON
