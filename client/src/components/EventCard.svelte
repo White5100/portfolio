@@ -2,7 +2,7 @@
   import { busLabel, causeLabels, copy, eventLabels, severityLabels } from '../lib/i18n';
   import type { EventItem } from '../lib/types';
 
-  let { event }: { event: EventItem } = $props();
+  let { event, dismissible = false }: { event: EventItem; dismissible?: boolean } = $props();
 
   const label = $derived(eventLabels[event.type] ?? event.type);
   const severity = $derived(severityLabels[event.severity] ?? event.severity);
@@ -36,7 +36,7 @@
 </script>
 
 <article class="rounded-xl border border-border bg-surface p-3">
-  <div class="flex items-start justify-between gap-2">
+  <div class={`flex items-start justify-between gap-2 ${dismissible ? 'pr-7' : ''}`}>
     <div class="min-w-0">
       <div class="text-sm font-medium">{label}</div>
       <div class="text-[11px] text-muted">

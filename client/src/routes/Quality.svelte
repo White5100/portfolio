@@ -241,7 +241,7 @@
       </div>
     {/if}
 
-    <div class="grid gap-3 sm:grid-cols-3">
+    <div class="grid grid-cols-3 gap-2 sm:gap-3">
       <Metric label={copy.quality.groundTruth} value={String(quality.ground_truth)} />
       <Metric label={copy.quality.detected} value={String(quality.detected)} />
       <Metric label={copy.quality.missed} value={String(quality.missed)} tone={quality.missed > 0 ? 'danger' : 'success'} />

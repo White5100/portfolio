@@ -21,7 +21,7 @@
       role="dialog"
       aria-labelledby="cookie-title"
       aria-describedby="cookie-text"
-      class="relative rounded-xl border border-border bg-surface p-4 shadow-lg"
+      class="relative rounded-xl border border-border bg-surface p-3 shadow-lg sm:p-4"
     >
       <button
         type="button"
@@ -33,7 +33,7 @@
       >
         ×
       </button>
-      <div class="flex items-start gap-3 pr-8">
+      <div class="flex items-start gap-2 pr-8 sm:gap-3">
         <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4Z" />

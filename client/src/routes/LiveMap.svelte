@@ -807,7 +807,7 @@
                     selectedVehicle = event.vehicle_id;
                   }}
                 >
-                  <EventCard {event} />
+                  <EventCard {event} dismissible />
                 </button>
                 <button
                   type="button"
