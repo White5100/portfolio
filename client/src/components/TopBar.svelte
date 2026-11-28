@@ -3,15 +3,7 @@
   import { api } from '../lib/api';
   import { copy } from '../lib/i18n';
   import type { Health } from '../lib/types';
-  import {
-    readAnim,
-    readTheme,
-    saveAnim,
-    themeAnimLabels,
-    themeAnims,
-    toggleTheme as runThemeTransition,
-    type ThemeAnim,
-  } from '../lib/theme';
+  import { readTheme, toggleTheme as runThemeTransition } from '../lib/theme';
 
   let health = $state<Health | null>(null);
   let mode = $state<'loading' | 'live' | 'demo'>('loading');
@@ -36,24 +28,15 @@
   }
 
 
-  let anim = $state<ThemeAnim>('dissolve');
-  let devMode = $state(false);
   let theme = $state<'light' | 'dark'>('light');
 
   onMount(() => {
     theme = readTheme();
-    anim = readAnim();
-    devMode = new URLSearchParams(location.search).has('dev');
   });
 
   function onToggleTheme(): void {
-    runThemeTransition(anim);
+    runThemeTransition();
     theme = theme === 'dark' ? 'light' : 'dark';
-  }
-
-  function pickAnim(next: ThemeAnim): void {
-    anim = next;
-    saveAnim(next);
   }
 
   const modeLabel = $derived(
@@ -103,21 +86,6 @@
           </svg>
         {/if}
       </button>
-      {#if devMode}
-        <div class="hidden items-center gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5 md:flex">
-          {#each themeAnims as option}
-            <button
-              type="button"
-              class={`rounded-md px-2 py-1 text-[11px] transition ${
-                anim === option ? 'bg-accent text-white' : 'text-muted hover:text-text'
-              }`}
-              onclick={() => pickAnim(option)}
-            >
-              {themeAnimLabels[option]}
-            </button>
-          {/each}
-        </div>
-      {/if}
       <span class={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${modeClass}`}>
         <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
         {modeLabel}

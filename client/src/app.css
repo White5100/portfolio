@@ -104,7 +104,7 @@ html[data-theme="dark"] .map-basemap {
   opacity: 0.55;
 }
 
-/* Волна переключения темы: круг расходится от кнопки. */
+/* Смена темы: старый слой схлопывается в точку по центру, новый резкий. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -112,11 +112,15 @@ html[data-theme="dark"] .map-basemap {
 }
 
 ::view-transition-old(root) {
-  z-index: 1;
+  z-index: 2;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity, border-radius, filter;
 }
 
 ::view-transition-new(root) {
-  z-index: 2;
+  z-index: 1;
+  filter: none;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -124,16 +128,4 @@ html[data-theme="dark"] .map-basemap {
   ::view-transition-new(root) {
     animation: none;
   }
-}
-
-/* Сжатие в центр: старый слой лежит сверху и уходит внутрь, новый — резкий. */
-html.vt-collapse::view-transition-old(root) {
-  z-index: 2;
-  transform-origin: 50% 50%;
-}
-
-html.vt-collapse::view-transition-new(root) {
-  z-index: 1;
-  filter: none;
-  opacity: 1;
 }
