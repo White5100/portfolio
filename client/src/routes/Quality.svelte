@@ -4,7 +4,6 @@
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy, eventLabels } from '../lib/i18n';
-  import { mockQuality, mockScenario, mockTrips } from '../lib/mock';
   import type { EventItem, Quality, Scenario, Trip } from '../lib/types';
 
   let quality = $state<Quality | null>(null);
@@ -12,7 +11,6 @@
   let trips = $state<Trip[]>([]);
   let loading = $state(true);
   let error = $state('');
-  let demo = $state(false);
   let threshold = $state(50);
   let rechecking = $state(false);
   let recheckSummary = $state<{ pass: number; fail: number; events: number } | null>(null);
@@ -29,27 +27,22 @@
         quality = await api.quality(scenario.id);
         trips = await api.trips(scenario.id);
       } else {
-        useMock();
+        scenario = null;
+        quality = null;
       }
     } catch (caught) {
-      useMock();
-      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.quality.apiFallback}`;
+      scenario = null;
+      quality = null;
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
     } finally {
       loading = false;
     }
   });
 
-  function useMock(): void {
-    scenario = mockScenario;
-    quality = mockQuality;
-    trips = mockTrips;
-    demo = true;
-  }
-
   // What-if: recompute events and verdicts with another deviation threshold.
   // The scenario is not regenerated, so the jury sees the rule at work.
   async function applyThreshold(): Promise<void> {
-    if (!scenario || demo) {
+    if (!scenario) {
       return;
     }
     rechecking = true;
@@ -117,6 +110,10 @@
     </div>
   {:else if !quality || !scenario}
     <EmptyState title={copy.common.empty} hint={copy.quality.noScenario} />
+    <a
+      class="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+      href="#/scenario">{copy.scenario.create}</a
+    >
   {:else}
     <div class="relative space-y-4">
       {#if rechecking}
@@ -168,7 +165,7 @@
         step="25"
         bind:value={threshold}
         onchange={applyThreshold}
-        disabled={demo || rechecking}
+        disabled={rechecking}
         aria-label={copy.quality.whatIf}
         class="mt-3 w-full accent-[var(--color-accent)]"
       />

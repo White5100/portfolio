@@ -615,8 +615,6 @@ func attachThresholds(evidence map[string]any, cfg Config, eventType string) map
 	case "delay":
 		evidence["tolerance_s"] = cfg.ScheduleToleranceS
 		evidence["early_s"] = cfg.ScheduleEarlyS
-	case "missed_stop":
-		evidence["radius_m"] = cfg.StopRadiusM
 	}
 	return evidence
 }

@@ -41,6 +41,31 @@
   let frameH = $state(600);
   let trafficLights = $state<TrafficLight[]>([]);
 
+  // The dark basemap is AVIF: a small placeholder is painted first, then the
+  // full-size file is fetched in the background and swapped in place.
+  const MAP_SRC = {
+    wide: { low: '/map/surgut-wide-low.avif', high: '/map/surgut-wide.avif' },
+    network: { low: '/map/surgut-network-low.avif', high: '/map/surgut-network.avif' },
+    detail: { low: '/map/surgut-detail-low.avif', high: '/map/surgut-detail.avif' },
+  } as const;
+  type MapLayer = keyof typeof MAP_SRC;
+  let highLayers = $state<Record<MapLayer, boolean>>({
+    wide: false,
+    network: false,
+    detail: false,
+  });
+
+  function loadHigh(layer: MapLayer): void {
+    if (highLayers[layer]) {
+      return;
+    }
+    const image = new Image();
+    image.onload = () => {
+      highLayers = { ...highLayers, [layer]: true };
+    };
+    image.src = MAP_SRC[layer].high;
+  }
+
   const aspect = $derived(frameH > 0 ? frameW / frameH : 5 / 3);
   const VIEW_H = $derived(VIEW_W / aspect);
   // How many SVG units one CSS pixel covers. Marker radii are divided by this
@@ -109,8 +134,8 @@
           cx: (worldX(fallback.minLon) + worldX(fallback.maxLon)) / 2,
           cy: (worldY(fallback.maxLat) + worldY(fallback.minLat)) / 2,
         };
-    const wantedW = Math.max(base.maxX - base.minX, 1) * 1.16;
-    const wantedH = Math.max(base.maxY - base.minY, 1) * 1.16;
+    const wantedW = Math.max(base.maxX - base.minX, 1) * 1.24;
+    const wantedH = Math.max(base.maxY - base.minY, 1) * 1.24;
     const width = Math.max(wantedW, wantedH * aspect);
     const height = width / aspect;
     const cx = base.cx;
@@ -349,6 +374,7 @@
         rawY: actual.y,
         routeX: onRoute?.x ?? null,
         routeY: onRoute?.y ?? null,
+        routeIndex: snap?.index ?? -1,
         distanceM: snap?.distanceM ?? 0,
         offRoute,
         outlier,
@@ -356,6 +382,31 @@
       };
     }),
   );
+
+  // A map-only toggle: keep the whole fleet in view or leave just the selected
+  // vehicle. It appears only while a bus is selected and never filters the
+  // picker above the map.
+  let solo = $state(false);
+  let soloOwner = $state('');
+
+  const soloActive = $derived(solo && selectedVehicle !== '' && soloOwner === selectedVehicle);
+  const shownBusMarkers = $derived(
+    soloActive
+      ? busMarkers.filter((bus) => bus.vehicle_id === selectedVehicle)
+      : busMarkers,
+  );
+
+  function toggleSolo(): void {
+    solo = !soloActive;
+    soloOwner = selectedVehicle;
+  }
+
+  $effect(() => {
+    if (selectedVehicle === '') {
+      solo = false;
+      soloOwner = '';
+    }
+  });
 
   const eventMarkers = $derived(
     events.flatMap((event) => {
@@ -428,6 +479,12 @@
   let dragging = $state(false);
   let container: HTMLDivElement;
   let hovered = $state<string>('');
+
+  // Markers grow with the zoom level (0% far away, +15% at the closest zoom)
+  // while the road polylines keep their width.
+  const objectGrow = $derived(
+    1 + (0.15 * Math.log2(Math.max(scale, 1))) / Math.log2(Math.max(maxScale, 2)),
+  );
 
   type Tracked = { x: number; y: number; clientX: number; clientY: number };
   type Pinch = {
@@ -671,46 +728,136 @@
   const selectedBackward = $derived(selectedBus ? !selectedBus.forward : false);
   const hoveredBus = $derived(busMarkers.find((bus) => bus.vehicle_id === hovered) ?? null);
   const directionColor = $derived(
-    selectedBackward ? 'var(--color-direction-back)' : 'var(--color-route)',
+    selectedBackward ? 'var(--color-map-route-back)' : 'var(--color-map-route)',
   );
 
-  const arrowMarkers = $derived.by(() => {
-    if (highlightRoute === '') {
-      return [];
+  type Vec = { x: number; y: number };
+  type PathOnRoute = { points: Vec[]; lengths: number[]; total: number };
+
+  const selectedColor = $derived(
+    selectedBus
+      ? selectedBus.offRoute
+        ? 'var(--color-danger)'
+        : selectedBus.outlier
+          ? 'var(--color-warning)'
+          : directionColor
+      : directionColor,
+  );
+
+  // Direction arrows are drawn only for the selected bus: a short comet that
+  // grows out of the bus, stretches into an arrow along its travel direction,
+  // then pulls its tail forward and vanishes at the tip.
+  const cometPath = $derived.by<PathOnRoute | null>(() => {
+    const bus = selectedBus;
+    if (!bus || !bus.route_id || bus.routeIndex < 0) {
+      return null;
     }
-    const route = routePaths.find((item) => item.id === highlightRoute);
-    if (!route || route.points.length < 2) {
-      return [];
+    const route = routes.find((item) => item.id === bus.route_id);
+    if (!route || route.geometry.length < 2) {
+      return null;
     }
-    const points = selectedBackward ? [...route.points].reverse() : route.points;
-    const spacing = (150 * unit) / scale;
-    const offset = (11 * unit) / scale;
-    const arrows: Array<{ x: number; y: number; angle: number }> = [];
-    let travelled = 0;
-    let next = spacing * 0.45;
+    const geometry = route.geometry.map(([lon, lat]) => project(lon, lat));
+    const start: Vec =
+      bus.routeX !== null && bus.routeY !== null
+        ? { x: bus.routeX, y: bus.routeY }
+        : { x: bus.x, y: bus.y };
+    const points: Vec[] = [start];
+    if (bus.forward) {
+      for (let i = bus.routeIndex + 1; i < geometry.length; i += 1) {
+        points.push(geometry[i]);
+      }
+    } else {
+      for (let i = bus.routeIndex; i >= 0; i -= 1) {
+        points.push(geometry[i]);
+      }
+    }
+    const lengths = [0];
     for (let i = 1; i < points.length; i += 1) {
-      const a = points[i - 1];
-      const b = points[i];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const length = Math.hypot(dx, dy);
-      if (length === 0) {
-        continue;
-      }
-      while (next <= travelled + length) {
-        const t = (next - travelled) / length;
-        const nx = -dy / length;
-        const ny = dx / length;
-        arrows.push({
-          x: a.x + dx * t + nx * offset,
-          y: a.y + dy * t + ny * offset,
-          angle: (Math.atan2(dy, dx) * 180) / Math.PI,
-        });
-        next += spacing;
-      }
-      travelled += length;
+      const dx = points[i].x - points[i - 1].x;
+      const dy = points[i].y - points[i - 1].y;
+      lengths.push(lengths[i - 1] + Math.hypot(dx, dy));
     }
-    return arrows;
+    const total = lengths[lengths.length - 1] ?? 0;
+    if (total < 1) {
+      return null;
+    }
+    return { points, lengths, total };
+  });
+
+  function pointOnPath(path: PathOnRoute, distance: number): Vec & { angle: number } {
+    const target = Math.max(0, Math.min(distance, path.total));
+    let index = 1;
+    while (index < path.points.length - 1 && (path.lengths[index] ?? 0) < target) {
+      index += 1;
+    }
+    const a = path.points[index - 1];
+    const b = path.points[index];
+    const segment = (path.lengths[index] ?? 0) - (path.lengths[index - 1] ?? 0);
+    const along = (target - (path.lengths[index - 1] ?? 0)) / (segment || 1);
+    return {
+      x: a.x + (b.x - a.x) * along,
+      y: a.y + (b.y - a.y) * along,
+      angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+    };
+  }
+
+  function slicePath(path: PathOnRoute, from: number, to: number): Vec[] {
+    const points: Vec[] = [pointOnPath(path, from)];
+    for (let i = 1; i < path.points.length; i += 1) {
+      const distance = path.lengths[i] ?? 0;
+      if (distance > from && distance < to) {
+        points.push(path.points[i]);
+      }
+    }
+    points.push(pointOnPath(path, to));
+    return points;
+  }
+
+  function easeOutCubic(t: number): number {
+    return 1 - (1 - t) ** 3;
+  }
+
+  function easeInCubic(t: number): number {
+    return t ** 3;
+  }
+
+  const COMET_CYCLE_MS = 2400;
+  let cometPhase = $state(0);
+
+  $effect(() => {
+    if (selectedVehicle === '') {
+      cometPhase = 0;
+      return;
+    }
+    let frame = requestAnimationFrame(function step(now: number): void {
+      cometPhase = (now % COMET_CYCLE_MS) / COMET_CYCLE_MS;
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const comet = $derived.by(() => {
+    const path = cometPath;
+    if (!path) {
+      return null;
+    }
+    const maxLength = Math.min(path.total, (150 * objectGrow * unit) / scale);
+    let from = 0;
+    let to = 0;
+    if (cometPhase < 0.45) {
+      to = maxLength * easeOutCubic(cometPhase / 0.45);
+    } else if (cometPhase < 0.58) {
+      to = maxLength;
+    } else if (cometPhase < 0.95) {
+      to = maxLength;
+      from = maxLength * easeInCubic((cometPhase - 0.58) / 0.37);
+    } else {
+      return null;
+    }
+    if (to - from < 0.2) {
+      return { points: [] as Vec[], head: pointOnPath(path, to), dot: true };
+    }
+    return { points: slicePath(path, from, to), head: pointOnPath(path, to), dot: false };
   });
 
   const selectedArrow = $derived.by(() => {
@@ -718,24 +865,20 @@
       return null;
     }
     const radians = (selectedBus.course * Math.PI) / 180;
-    const distance = (24 * unit) / scale;
+    const distance = (24 * objectGrow * unit) / scale;
     return {
       x: selectedBus.x + Math.sin(radians) * distance,
       y: selectedBus.y - Math.cos(radians) * distance,
       angle: selectedBus.course - 90,
-      color: selectedBus.offRoute
-        ? 'var(--color-danger)'
-        : selectedBus.outlier
-          ? 'var(--color-warning)'
-          : directionColor,
+      color: selectedColor,
     };
   });
 
   function routeStroke(routeId: string): string {
     if (highlightRoute !== '' && routeId === highlightRoute && selectedBackward) {
-      return 'var(--color-direction-back)';
+      return 'var(--color-map-route-back)';
     }
-    return 'var(--color-route)';
+    return 'var(--color-map-route)';
   }
 
   const hoveredPos = $derived(
@@ -748,6 +891,7 @@
   );
 </script>
 
+<div class="space-y-2">
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -772,7 +916,7 @@
   <span id="map-keyboard-hint" class="sr-only">{copy.map.keyboardHint}</span>
 
   {#if routes.length === 0 && track.length === 0}
-    <div class="flex h-full items-center justify-center text-sm text-muted">
+    <div class="flex h-full items-center justify-center text-sm text-white/65">
       {copy.common.empty}
     </div>
   {:else}
@@ -786,32 +930,33 @@
       <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
         <g class="map-basemap">
-          {#if frameW < 900}
-            <image
-              href="/map/surgut-wide.webp"
-              x={wide.x}
-              y={wide.y}
-              width={wide.width}
-              height={wide.height}
-              preserveAspectRatio="none"
-            />
-          {/if}
           <image
-            href="/map/surgut-network.webp"
+            href={highLayers.wide ? MAP_SRC.wide.high : MAP_SRC.wide.low}
+            x={wide.x}
+            y={wide.y}
+            width={wide.width}
+            height={wide.height}
+            preserveAspectRatio="none"
+            onload={() => loadHigh('wide')}
+          />
+          <image
+            href={highLayers.network ? MAP_SRC.network.high : MAP_SRC.network.low}
             x={sprite.x}
             y={sprite.y}
             width={sprite.width}
             height={sprite.height}
             preserveAspectRatio="none"
+            onload={() => loadHigh('network')}
           />
           {#if scale >= 1.5}
             <image
-              href="/map/surgut-detail.webp"
+              href={highLayers.detail ? MAP_SRC.detail.high : MAP_SRC.detail.low}
               x={detail.x}
               y={detail.y}
               width={detail.width}
               height={detail.height}
               preserveAspectRatio="none"
+              onload={() => loadHigh('detail')}
             />
           {/if}
         </g>
@@ -821,11 +966,11 @@
           <polyline
             points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
-            stroke="var(--color-surface)"
+            stroke="var(--color-map-line-casing)"
             stroke-width={dimmed ? 6 : 10}
             stroke-linecap="round"
             stroke-linejoin="round"
-            opacity={dimmed ? 0.35 : 1}
+            opacity={dimmed ? 0.25 : 0.85}
             vector-effect="non-scaling-stroke"
           />
           <polyline
@@ -843,10 +988,10 @@
               <circle
                 cx={stop.x}
                 cy={stop.y}
-                r={(3.2 * unit) / scale}
+                r={(3.2 * objectGrow * unit) / scale}
                 fill="var(--color-surface)"
                 stroke={routeStroke(route.id)}
-                stroke-width={(1.4 * unit) / scale}
+                stroke-width={(1.4 * objectGrow * unit) / scale}
               />
             {/each}
           {:else if highlightRoute === '' && scale >= 2}
@@ -854,7 +999,7 @@
               <circle
                 cx={stop.x}
                 cy={stop.y}
-                r={(1.5 * unit) / scale}
+                r={(1.5 * objectGrow * unit) / scale}
                 fill={routeStroke(route.id)}
                 opacity="0.4"
               />
@@ -887,7 +1032,7 @@
         {#each lightMarkers as light (light.id)}
           {#if scale >= 8}
             <g
-              transform={`translate(${light.x} ${light.y}) scale(${unit / scale})`}
+              transform={`translate(${light.x} ${light.y}) scale(${(unit / scale) * objectGrow})`}
               pointer-events="none"
             >
               <rect
@@ -908,10 +1053,10 @@
             <circle
               cx={light.x}
               cy={light.y}
-              r={(2 * unit) / scale}
+              r={(2 * objectGrow * unit) / scale}
               fill="var(--color-map-signal)"
               stroke="var(--color-surface)"
-              stroke-width={(0.8 * unit) / scale}
+              stroke-width={(0.8 * objectGrow * unit) / scale}
               pointer-events="none"
             />
           {/if}
@@ -955,26 +1100,46 @@
           {/if}
         {/each}
 
-        {#if arrowMarkers.length > 0}
-          {#each arrowMarkers as arrow}
+        {#if comet}
+          {#if comet.dot}
+            <circle
+              cx={comet.head.x}
+              cy={comet.head.y}
+              r={(4 * objectGrow * unit) / scale}
+              fill={selectedColor}
+              stroke="var(--color-surface)"
+              stroke-width={(1.2 * objectGrow * unit) / scale}
+              pointer-events="none"
+            />
+          {:else if comet.points.length > 1}
+            <polyline
+              points={comet.points.map((point) => `${point.x},${point.y}`).join(' ')}
+              fill="none"
+              stroke={selectedColor}
+              stroke-width={(4 * objectGrow * unit) / scale}
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              opacity="0.95"
+              pointer-events="none"
+            />
             <g
-              transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${unit / scale})`}
+              transform={`translate(${comet.head.x} ${comet.head.y}) rotate(${comet.head.angle}) scale(${(objectGrow * unit) / scale})`}
               pointer-events="none"
             >
               <path
-                d="M 8 0 L -5 -5 L -5 5 Z"
-                fill={directionColor}
+                d="M 10 0 L -5 -6 L -5 6 Z"
+                fill={selectedColor}
                 stroke="var(--color-surface)"
                 stroke-width="1.3"
                 stroke-linejoin="round"
               />
             </g>
-          {/each}
+          {/if}
         {/if}
 
         {#if selectedArrow}
           <g
-            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${unit / scale})`}
+            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${(objectGrow * unit) / scale})`}
             pointer-events="none"
           >
             <path
@@ -987,7 +1152,7 @@
           </g>
         {/if}
 
-        {#each busMarkers as bus (bus.vehicle_id)}
+        {#each shownBusMarkers as bus (bus.vehicle_id)}
           {#if bus.offRoute && bus.routeX !== null && bus.routeY !== null}
             <line
               x1={bus.routeX}
@@ -1004,14 +1169,15 @@
           {/if}
         {/each}
 
-        {#each busMarkers as bus (bus.vehicle_id)}
+        {#each shownBusMarkers as bus (bus.vehicle_id)}
           {@const color = bus.offRoute
             ? 'var(--color-danger)'
             : bus.outlier
               ? 'var(--color-warning)'
               : bus.forward
-                ? 'var(--color-route)'
-                : 'var(--color-direction-back)'}
+                ? 'var(--color-map-route)'
+                : 'var(--color-map-route-back)'}
+          {@const marker = (unit * objectGrow) / scale}
           <g
             role="button"
             tabindex="0"
@@ -1031,23 +1197,45 @@
               }
             }}
           >
-            <circle cx={bus.x} cy={bus.y} r={(14 * unit) / scale} fill="transparent" />
+            <circle cx={bus.x} cy={bus.y} r={16 * marker} fill="transparent" />
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 10 : 8) * unit) /
-                scale}
+              r={(bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 13 : 11) *
+                marker}
               fill={color}
-              opacity={bus.offRoute || bus.outlier ? 0.25 : 0.16}
+              opacity={bus.offRoute || bus.outlier ? 0.25 : 0.18}
             />
+            {#if bus.vehicle_id === selectedVehicle}
+              <circle
+                cx={bus.x}
+                cy={bus.y}
+                r={10.6 * marker}
+                fill="none"
+                stroke="var(--color-surface)"
+                stroke-width={1.2 * marker}
+                opacity="0.9"
+              />
+            {/if}
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle ? 6 : bus.offRoute ? 5.2 : 4.5) * unit) / scale}
+              r={(bus.vehicle_id === selectedVehicle ? 8.2 : bus.vehicle_id === hovered ? 7.6 : 7) *
+                marker}
               fill={color}
               stroke="var(--color-surface)"
-              stroke-width={(2 * unit) / scale}
+              stroke-width={1.6 * marker}
             />
+            <g
+              transform={`translate(${bus.x} ${bus.y}) scale(${0.34 * marker})`}
+              pointer-events="none"
+            >
+              <rect x="2.5" y="3" width="19" height="15" rx="3.4" fill="var(--color-surface)" />
+              <rect x="5.2" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
+              <rect x="13" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
+              <circle cx="7.4" cy="19.3" r="2.1" fill="var(--color-surface)" />
+              <circle cx="16.6" cy="19.3" r="2.1" fill="var(--color-surface)" />
+            </g>
           </g>
         {/each}
 
@@ -1055,7 +1243,7 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r={(11 * unit) / scale}
+            r={(11 * objectGrow * unit) / scale}
             fill={marker.color}
             opacity="0.12"
             pointer-events="none"
@@ -1063,37 +1251,37 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r={(7 * unit) / scale}
+            r={(7 * objectGrow * unit) / scale}
             fill="none"
             stroke={marker.color}
-            stroke-width={(2.5 * unit) / scale}
+            stroke-width={(2.5 * objectGrow * unit) / scale}
             pointer-events="none"
           />
         {/each}
 
         {#each incidentSegments as segment (segment.key)}
           {#if scale >= 1.8}
-            {@const labelWidth = (segment.label.length * 6 + 16) * (unit / scale)}
+            {@const labelWidth = (segment.label.length * 6 + 16) * ((objectGrow * unit) / scale)}
             <g
-              transform={`translate(${segment.x} ${segment.y - (13 * unit) / scale})`}
+              transform={`translate(${segment.x} ${segment.y - (13 * objectGrow * unit) / scale})`}
               pointer-events="none"
             >
               <rect
                 x={-labelWidth / 2}
-                y={(-8 * unit) / scale}
+                y={(-8 * objectGrow * unit) / scale}
                 width={labelWidth}
-                height={(16 * unit) / scale}
-                rx={(4 * unit) / scale}
+                height={(16 * objectGrow * unit) / scale}
+                rx={(4 * objectGrow * unit) / scale}
                 fill="var(--color-surface)"
                 stroke={segment.color}
-                stroke-width={(unit * 0.9) / scale}
+                stroke-width={(0.9 * objectGrow * unit) / scale}
               />
               <text
                 x="0"
                 y="0"
                 text-anchor="middle"
                 dominant-baseline="middle"
-                font-size={(10 * unit) / scale}
+                font-size={(10 * objectGrow * unit) / scale}
                 fill={segment.color}
               >
                 {segment.label}
@@ -1106,14 +1294,14 @@
 
     {#if selectedBus}
       <div
-        class="absolute top-2 left-2 z-10 flex max-w-[calc(100%-5.5rem)] items-center gap-2 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
+        class="absolute top-2 left-2 z-10 flex max-w-[calc(100%-11rem)] items-center gap-2 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
       >
         <span
           class="h-2 w-2 shrink-0 rounded-full"
           class:bg-danger={selectedBus.offRoute}
           class:bg-warning={selectedBus.outlier}
-          class:bg-route={!selectedBus.offRoute && !selectedBus.outlier && selectedBus.forward}
-          class:bg-direction-back={!selectedBus.offRoute && !selectedBus.outlier && !selectedBus.forward}
+          class:bg-map-route={!selectedBus.offRoute && !selectedBus.outlier && selectedBus.forward}
+          class:bg-map-route-back={!selectedBus.offRoute && !selectedBus.outlier && !selectedBus.forward}
         ></span>
         <span class="truncate font-semibold text-text">{busLabel(selectedBus.vehicle_id)}</span>
         {#if selectedBus.route_id}
@@ -1133,6 +1321,18 @@
       </div>
     {/if}
 
+    {#if selectedVehicle !== ''}
+      <button
+        type="button"
+        class="absolute top-2 right-2 z-10 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs font-medium text-text shadow-sm backdrop-blur transition hover:bg-surface-2"
+        aria-pressed={soloActive}
+        title={soloActive ? copy.map.showAllBuses : copy.map.onlySelected}
+        onclick={toggleSolo}
+      >
+        {soloActive ? copy.map.showAllBuses : copy.map.onlySelected}
+      </button>
+    {/if}
+
     {#if hoveredBus && hoveredPos}
       <div
         class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[125%] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs shadow-lg"
@@ -1147,79 +1347,61 @@
         </div>
       </div>
     {/if}
-
-    <div class="absolute top-2 right-2 flex flex-col gap-1">
-      <button
-        type="button"
-        aria-label={copy.map.zoomIn}
-        title={`${copy.map.zoomIn} (+)`}
-        class="grid h-10 w-10 place-items-center rounded-lg border border-border bg-surface text-base text-text shadow-sm hover:bg-surface-2 sm:h-8 sm:w-8"
-        onclick={() => zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1.4)}
-      >
-        +
-      </button>
-      <button
-        type="button"
-        aria-label={copy.map.zoomOut}
-        title={`${copy.map.zoomOut} (−)`}
-        class="grid h-10 w-10 place-items-center rounded-lg border border-border bg-surface text-base text-text shadow-sm hover:bg-surface-2 sm:h-8 sm:w-8"
-        onclick={() => zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1 / 1.4)}
-      >
-        −
-      </button>
-      <button
-        type="button"
-        aria-label={copy.map.resetView}
-        title={`${copy.map.resetView} (0)`}
-        class="grid h-10 w-10 place-items-center rounded-lg border border-border bg-surface text-[11px] text-text shadow-sm hover:bg-surface-2 sm:h-8 sm:w-8"
-        onclick={resetView}
-      >
-        1:1
-      </button>
-    </div>
-
-    <div
-      class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-2.5 gap-y-0.5 rounded-lg border border-border bg-surface/95 py-1.5 pr-16 pl-2.5 text-[10px] text-muted shadow-sm sm:gap-x-3 sm:gap-y-1 sm:py-2 sm:pr-20 sm:pl-3 sm:text-[11px]"
-    >
-      <span class="flex items-center gap-1.5">
-        <span class="h-1 w-4 rounded-full bg-route"></span>{copy.map.planned}
-      </span>
-      <span class="flex items-center gap-1.5">
-        <span class="h-0.5 w-4 border-t-2 border-dashed border-track"></span>{copy.map.track}
-      </span>
-      <span class="flex items-center gap-1.5">
-        <span class="h-2 w-2 rounded-full border-2 border-route bg-surface"></span>{copy.map.stop}
-      </span>
-      <span class="flex items-center gap-1.5">
-        <span class="h-2 w-2 rounded-full bg-route"></span>{copy.map.forward}
-      </span>
-      <span class="flex items-center gap-1.5">
-        <span class="h-2 w-2 rounded-full bg-direction-back"></span>{copy.map.backward}
-      </span>
-      <span class="flex items-center gap-1.5">
-        <svg viewBox="0 0 10 14" class="h-3 w-2.5" aria-hidden="true">
-          <rect x="1" y="0.5" width="8" height="13" rx="2" fill="var(--color-map-signal)" stroke="var(--color-muted)" stroke-width="0.6" />
-          <circle cx="5" cy="4" r="1.3" fill="var(--color-danger)" />
-          <circle cx="5" cy="7" r="1.3" fill="var(--color-warning)" />
-          <circle cx="5" cy="10" r="1.3" fill="var(--color-success)" />
-        </svg>
-        {copy.map.trafficLight}
-      </span>
-      {#if deviationThresholdM > 0}
-        <span class="flex items-center gap-1.5">
-          <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviationSegment}
-        </span>
-      {/if}
-      <span class="hidden w-full text-[10px] leading-snug text-muted/80 sm:block">{copy.map.keyboardHint}</span>
-      <span class="w-full text-[10px] leading-snug text-muted/80 sm:hidden">{copy.map.touchHint}</span>
-      <a
-        class="ml-auto text-[10px] text-muted/80 hover:text-accent"
-        href="https://www.openstreetmap.org/copyright"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {copy.map.attribution}
-      </a>
-    </div>
   {/if}
+</div>
+
+{#if routes.length > 0 || track.length > 0}
+  <div
+    class="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[10px] text-muted sm:gap-x-3 sm:gap-y-1 sm:px-3 sm:py-2 sm:text-[11px]"
+  >
+    <span class="flex items-center gap-1.5">
+      <span class="h-1 w-4 rounded-full bg-map-route"></span>{copy.map.planned}
+    </span>
+    <span class="flex items-center gap-1.5">
+      <span class="h-0.5 w-4 border-t-2 border-dashed border-track"></span>{copy.map.track}
+    </span>
+    <span class="flex items-center gap-1.5">
+      <span class="h-2 w-2 rounded-full border-2 border-route bg-surface"></span>{copy.map.stop}
+    </span>
+    <span class="flex items-center gap-1.5">
+      <span class="h-2 w-2 rounded-full bg-map-route"></span>{copy.map.forward}
+    </span>
+    <span class="flex items-center gap-1.5">
+      <span class="h-2 w-2 rounded-full bg-map-route-back"></span>{copy.map.backward}
+    </span>
+    <span class="flex items-center gap-1.5">
+      <svg viewBox="0 0 10 14" class="h-3 w-2.5" aria-hidden="true">
+        <rect
+          x="1"
+          y="0.5"
+          width="8"
+          height="13"
+          rx="2"
+          fill="var(--color-map-signal)"
+          stroke="var(--color-muted)"
+          stroke-width="0.6"
+        />
+        <circle cx="5" cy="4" r="1.3" fill="var(--color-danger)" />
+        <circle cx="5" cy="7" r="1.3" fill="var(--color-warning)" />
+        <circle cx="5" cy="10" r="1.3" fill="var(--color-success)" />
+      </svg>
+      {copy.map.trafficLight}
+    </span>
+    {#if deviationThresholdM > 0}
+      <span class="flex items-center gap-1.5">
+        <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviationSegment}
+      </span>
+    {/if}
+    <span class="hidden w-full text-[10px] leading-snug text-muted/80 sm:block">{copy.map.keyboardHint}</span>
+    <span class="w-full text-[10px] leading-snug text-muted/80 sm:hidden">{copy.map.touchHint}</span>
+    <a
+      class="ml-auto text-[10px] text-muted/80 hover:text-accent"
+      href="https://www.openstreetmap.org/copyright"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {copy.map.attribution}
+    </a>
+  </div>
+{/if}
 </div>

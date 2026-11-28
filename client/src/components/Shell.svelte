@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { copy } from '../lib/i18n';
   import CookieConsent from './CookieConsent.svelte';
   import SideNav from './SideNav.svelte';
@@ -7,8 +8,42 @@
 
   let { children }: { children: Snippet } = $props();
 
-  function openCookieSettings(): void {
-    window.dispatchEvent(new Event('rp:cookie-settings'));
+  const PHONE = '+7 996 329-50-09';
+  const PHONE_RAW = '+79963295009';
+  const EMAIL = 'niktar411@yandex.ru';
+
+  let copied = $state('');
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (copyTimer) {
+      clearTimeout(copyTimer);
+    }
+  });
+
+  // Contacts are copied instead of opening a dialer or mail client.
+  async function copyContact(value: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      // The Clipboard API can be blocked outside a secure context.
+      const field = document.createElement('textarea');
+      field.value = value;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      document.execCommand('copy');
+      field.remove();
+    }
+    copied = value;
+    if (copyTimer) {
+      clearTimeout(copyTimer);
+    }
+    copyTimer = setTimeout(() => {
+      copied = '';
+    }, 1800);
   }
 </script>
 
@@ -38,14 +73,28 @@
       <div class="space-y-1">
         <p class="font-medium text-text">{copy.footer.contacts}</p>
         <p>
-          <a class="underline underline-offset-2 hover:text-accent" href="tel:+79963295009"
-            >+7 996 329-50-09</a
+          <button
+            type="button"
+            class="underline underline-offset-2 hover:text-accent"
+            title={copy.common.copy}
+            onclick={() => void copyContact(PHONE_RAW)}
+            >{PHONE}</button
           >
+          {#if copied === PHONE_RAW}
+            <span class="ml-1 text-success" aria-live="polite">{copy.common.copied}</span>
+          {/if}
         </p>
         <p>
-          <a class="underline underline-offset-2 hover:text-accent" href="mailto:niktar411@yandex.ru"
-            >niktar411@yandex.ru</a
+          <button
+            type="button"
+            class="underline underline-offset-2 hover:text-accent"
+            title={copy.common.copy}
+            onclick={() => void copyContact(EMAIL)}
+            >{EMAIL}</button
           >
+          {#if copied === EMAIL}
+            <span class="ml-1 text-success" aria-live="polite">{copy.common.copied}</span>
+          {/if}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
@@ -61,13 +110,7 @@
           target="_blank"
           rel="noopener noreferrer">{copy.footer.source}</a
         >
-        <button
-          type="button"
-          class="underline underline-offset-2 hover:text-accent"
-          onclick={openCookieSettings}>{copy.cookie.settings}</button
-        >
-        <a class="underline underline-offset-2 hover:text-accent" href="#/cookies">{copy.cookie.cookiePolicy}</a>
-        <a class="underline underline-offset-2 hover:text-accent" href="#/privacy">{copy.cookie.policy}</a>
+        <a class="underline underline-offset-2 hover:text-accent" href="#/cookies">{copy.footer.cookie}</a>
       </div>
     </div>
   </footer>

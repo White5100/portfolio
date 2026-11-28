@@ -1,3 +1,5 @@
+import type { components } from './api-schema';
+
 export interface Stop {
   id: string;
   name: string;
@@ -6,6 +8,9 @@ export interface Stop {
   seq: number;
   scheduled_offset_s: number;
 }
+
+/** Incident type is owned by the OpenAPI contract, not duplicated by hand. */
+export type EventType = NonNullable<components['schemas']['Event']['type']>;
 
 export interface Schedule {
   trip_id: string;
@@ -27,7 +32,7 @@ export interface ScenarioParams {
   bus_count: number;
   bus_counts?: Record<string, number>;
   route_ids: string[];
-  events: string[];
+  events: EventType[];
   incident_count?: number;
   seed: number;
   duration_s: number;
@@ -96,7 +101,7 @@ export interface ScenarioState {
 }
 
 export interface EventItem {
-  type: string;
+  type: EventType;
   vehicle_id: string;
   start_ts: string;
   end_ts: string;

@@ -19,7 +19,8 @@ BASE_URL="${BASE_URL:-http://127.0.0.1:8080}"
 CURL_FLAGS="${CURL_FLAGS:-}"
 BUS_COUNT="${BUS_COUNT:-100}"
 SEED="${SEED:-6}"
-MIN_STOPS="${MIN_STOPS:-30}"
+EXPECTED_ROUTES="${EXPECTED_ROUTES:-38}"
+MIN_STOPS="${MIN_STOPS:-647}"
 
 checks=0
 failures=0
@@ -62,11 +63,11 @@ downstream_bad="$(echo "$health" | jq -r '[.downstream[] | select(.status != "ok
 routes="$(json "$BASE_URL/api/routes")"
 route_count="$(echo "$routes" | jq 'length')"
 stop_count="$(echo "$routes" | jq '[.[].stops | length] | add // 0')"
-[ "$route_count" -ge 3 ] && pass "маршрутов: $route_count (>= 3)" || fail "маршрутов: $route_count, нужно >= 3"
+[ "$route_count" = "$EXPECTED_ROUTES" ] && pass "маршрутов: $route_count" || fail "маршрутов: $route_count, ожидалось $EXPECTED_ROUTES"
 [ "$stop_count" -ge "$MIN_STOPS" ] && pass "остановок: $stop_count (>= $MIN_STOPS)" || fail "остановок: $stop_count, нужно >= $MIN_STOPS"
 
 # 3. Создание сценария.
-scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-31\",\"route-40\",\"route-28\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":$SEED,\"duration_s\":7200}")"
+scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-31\",\"route-40\",\"route-28\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"incident_count\":4,\"seed\":$SEED,\"duration_s\":7200}")"
 scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
 [ -n "$scenario_id" ] && pass "сценарий создан: $scenario_id" || fail "сценарий не создан"
 

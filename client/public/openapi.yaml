@@ -641,7 +641,7 @@ components:
       properties:
         type:
           type: string
-          enum: [deviation, gps_loss, outlier, missed_stop, delay, wrong_order, accident, congestion]
+          enum: [deviation, gps_loss, outlier, delay, accident, congestion]
         cause:
           type: string
           description: |

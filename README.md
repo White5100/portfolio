@@ -110,8 +110,11 @@ docker compose up -d --build
 | `bun run dev:services` | gateway + routes + simulator + checker + reports |
 | `bun run build:client` | сборка SPA в `dist/` |
 | `bun run gen:api` | генерация TypeScript-типов из `api/openapi.yaml` |
-| `bun run check` | lint + typecheck + build + Go vet/test/build |
-| `bun run test` | тесты клиента/скриптов |
+| `bun run check` | lint + route validation + typecheck + client tests + build + Go vet/test/build |
+| `bun run test` | Bun-тесты клиента (`client/src/**/*.test.ts`) |
+| `bun run validate:routes` | 38 маршрутов, 647 остановок, остановки ≤ 60 м от геометрии |
+| `bun run e2e` | shell+curl e2e по публичному API (нужен запущенный стек) |
+| `powershell -File scripts/check.ps1` | проверка на Windows с fallback Go через Docker |
 | `bun run db:up` / `db:down` | Postgres в Docker |
 | `bun run seed` | загрузка демо-маршрутов |
 | `bun run hooks:install` | включить `.githooks` |

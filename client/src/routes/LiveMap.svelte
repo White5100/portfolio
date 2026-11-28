@@ -9,7 +9,7 @@
   import { isBusy } from '../lib/ui-busy';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
-  import type { EventItem, Point, Route, Scenario } from '../lib/types';
+  import type { EventItem, EventType, Point, Route, Scenario } from '../lib/types';
 
   let routes = $state<Route[]>([]);
   let buses = $state<Point[]>([]);
@@ -20,8 +20,9 @@
   let error = $state('');
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
-  let busMenuOpen = $state(false);
   let query = $state('');
+  let searchOpen = $state(false);
+  let activeSuggestion = $state(-1);
   let live = $state(true);
   let speed = $state(1);
   let clockMs = $state(Date.now());
@@ -31,6 +32,8 @@
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pollToken = 0;
   let stateController: AbortController | null = null;
+  const allowDemo =
+    typeof location !== 'undefined' && new URLSearchParams(location.search).get('demo') === '1';
 
   const startMs = $derived(
     scenario ? new Date(scenario.created_at).getTime() - 120_000 : Date.now(),
@@ -67,12 +70,23 @@
   // Only the search box narrows the fleet. Selecting a bus must not hide the
   // others: otherwise the picker shows only buses of that one route and it
   // looks like the whole city drives a single route.
-  const filteredBuses = $derived(
-    buses.filter((bus) => {
-      const needle = query.trim().replace(/^#/, '');
-      return needle === '' || busNumber(bus.vehicle_id).includes(needle);
-    }),
-  );
+  function searchKey(value: string): string {
+    return value.toLowerCase().replace(/[^0-9a-zа-яё]+/g, '');
+  }
+
+  function busSearchKey(bus: Point): string {
+    const route = routes.find((item) => item.id === bus.route_id);
+    return searchKey([bus.vehicle_id, busLabel(bus.vehicle_id), route?.name ?? ''].join(' '));
+  }
+
+  const filteredBuses = $derived.by(() => {
+    const search = searchKey(query);
+    if (search === '') {
+      return buses;
+    }
+    return buses.filter((bus) => busSearchKey(bus).includes(search));
+  });
+  const suggestions = $derived(filteredBuses.slice(0, 8));
 
   // Номер без лишних символов выбирает автобус сразу: «88» -> «Автобус 88».
   $effect(() => {
@@ -85,12 +99,6 @@
       selectedVehicle = match.vehicle_id;
     }
   });
-
-  function pickBus(vehicleID: string): void {
-    selectedVehicle = vehicleID;
-    query = busNumber(vehicleID);
-    busMenuOpen = false;
-  }
 
   onMount(() => {
     void load();
@@ -112,11 +120,22 @@
       if (scenarios.length > 0) {
         await selectScenario(scenarios[0].id);
       } else {
-        useMock();
+        scenario = null;
+        buses = [];
+        events = [];
+        demo = false;
       }
     } catch (caught) {
-      useMock();
-      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.live.apiFallback}`;
+      if (allowDemo) {
+        useMock();
+        error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.live.demoData}`;
+      } else {
+        scenario = null;
+        buses = [];
+        events = [];
+        demo = false;
+        error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
+      }
     } finally {
       loading = false;
     }
@@ -347,7 +366,7 @@
                 picked.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
               ),
               route_ids: picked.map((route) => route.id),
-              events: ['deviation', 'gps_loss', 'outlier', 'delay'],
+              events: ['deviation', 'gps_loss', 'outlier', 'delay'] as EventType[],
               incident_count: 4,
               // Seed 6 is the rehearsal seed: 4 of 4 events, no false positives.
               seed: 6,
@@ -375,8 +394,12 @@
       void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
     } catch (caught) {
-      useMock();
-      error = `${copy.live.generateFailed}: ${errorMessage(caught)}. ${copy.live.localDemo}`;
+      if (allowDemo) {
+        useMock();
+        error = `${copy.live.generateFailed}: ${errorMessage(caught)}. ${copy.live.demoData}`;
+      } else {
+        error = `${copy.live.generateFailed}: ${errorMessage(caught)}`;
+      }
     } finally {
       generating = false;
     }
@@ -385,12 +408,17 @@
   async function reset(): Promise<void> {
     stopPolling();
     selectedVehicle = '';
+    stale = false;
+    updatedAt = '';
+    // Reset is a visible action: jump to the beginning of the scenario instead
+    // of refilling the map with the same current positions one second later.
+    live = false;
+    speed = 1;
+    clockMs = startMs;
     if (demo) {
       useMock();
       return;
     }
-    // The server keeps the scenario points on reset and only flips the status,
-    // so the map must resume polling — otherwise it stays blank until F5.
     buses = [];
     if (scenario) {
       try {
@@ -398,6 +426,7 @@
       } catch (caught) {
         error = errorMessage(caught);
       }
+      await refreshState(scenario.id, startMs);
       startPolling(scenario.id);
     }
   }
@@ -418,6 +447,50 @@
     }
     navigate(`/trip/trip_${scenario.id}_${vehicleID}`);
   }
+
+  function pickBus(value: Point | string): void {
+    const vehicleID = typeof value === 'string' ? value : value.vehicle_id;
+    selectedVehicle = vehicleID;
+    query = '';
+    searchOpen = false;
+    activeSuggestion = -1;
+  }
+
+  function onSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (suggestions.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      searchOpen = true;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      activeSuggestion = (activeSuggestion + step + suggestions.length) % suggestions.length;
+      return;
+    }
+    if (event.key === 'Enter') {
+      const bus = suggestions[activeSuggestion] ?? suggestions[0];
+      if (bus) {
+        event.preventDefault();
+        pickBus(bus);
+      }
+      return;
+    }
+    if (event.key === 'Escape' && searchOpen) {
+      event.preventDefault();
+      searchOpen = false;
+      activeSuggestion = -1;
+    }
+  }
+
+  function onSearchFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    const current = event.currentTarget as Node;
+    if (next && current.contains(next)) {
+      return;
+    }
+    searchOpen = false;
+    activeSuggestion = -1;
+  }
 </script>
 
 <section class="space-y-4">
@@ -432,13 +505,14 @@
       <button
         class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-accent/90 disabled:opacity-50"
         onclick={generateDemo}
-        disabled={generating}
+        disabled={generating || demo}
       >
         {generating ? copy.live.generating : copy.live.generate}
       </button>
       <button
-        class="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2"
+        class="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2 disabled:opacity-50"
         onclick={reset}
+        disabled={demo}
       >
         {copy.live.reset}
       </button>
@@ -448,6 +522,21 @@
   {#if error}
     <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
       {error}
+    </div>
+  {/if}
+
+  {#if demo}
+    <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
+      {copy.live.demoData}
+    </div>
+  {/if}
+
+  {#if !scenario && !demo && !loading}
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+      <span>{copy.live.noScenario}</span>
+      <a class="font-medium text-accent underline underline-offset-2" href="#/scenario"
+        >{copy.scenario.create}</a
+      >
     </div>
   {/if}
 
@@ -486,65 +575,59 @@
 
       <div class="order-3 rounded-xl border border-border bg-surface p-3 sm:order-2">
         <div class="flex flex-wrap items-center gap-2">
-          <label class="min-w-0 flex-1">
-            <span class="sr-only">{copy.filters.search}</span>
-            <input
-              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
-              type="search"
-              placeholder={copy.filters.placeholder}
-              bind:value={query}
-            />
-          </label>
-          <div class="relative">
-            <button
-              type="button"
-              class="flex min-w-[13rem] items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left transition hover:bg-surface"
-              aria-haspopup="listbox"
-              aria-expanded={busMenuOpen}
-              onclick={() => (busMenuOpen = !busMenuOpen)}
-            >
-              {#if selectedBus}
-                <span class="flex min-w-0 flex-col leading-tight">
-                  <span class="truncate text-sm font-medium text-text">{busLabel(selectedBus.vehicle_id)}</span>
-                  <span class="truncate text-[11px] text-muted">{routeName(selectedBus.route_id)}</span>
-                </span>
-              {:else}
-                <span class="text-sm text-muted">{copy.live.allBuses}</span>
-              {/if}
-              <span class="text-xs text-muted">▾</span>
-            </button>
-
-            {#if busMenuOpen}
-              <div
-                class="absolute right-0 z-20 mt-1 max-h-72 w-[17rem] overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg"
-                role="listbox"
-              >
-                <button
-                  type="button"
-                  class="block w-full px-3 py-2 text-left text-sm text-muted transition hover:bg-surface-2"
-                  onclick={() => {
-                    selectedVehicle = '';
-                    query = '';
-                    busMenuOpen = false;
-                  }}
+          <div class="relative min-w-0 flex-1" onfocusout={onSearchFocusOut}>
+            <label class="block">
+              <span class="sr-only">{copy.filters.search}</span>
+              <input
+                class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                type="search"
+                placeholder={copy.filters.placeholder}
+                autocomplete="off"
+                role="combobox"
+                aria-expanded={searchOpen && query.trim() !== ''}
+                aria-controls="bus-search-results"
+                aria-autocomplete="list"
+                bind:value={query}
+                onfocus={() => {
+                  searchOpen = true;
+                }}
+                oninput={() => {
+                  searchOpen = true;
+                  activeSuggestion = -1;
+                }}
+                onkeydown={onSearchKeydown}
+              />
+            </label>
+            {#if searchOpen && query.trim() !== ''}
+              {#if suggestions.length === 0}
+                <p
+                  class="absolute inset-x-0 z-30 mt-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted shadow-lg"
                 >
-                  {copy.live.allBuses}
-                </button>
-                {#each filteredBuses as bus (bus.vehicle_id)}
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={bus.vehicle_id === selectedVehicle}
-                    class={`flex w-full flex-col items-start px-3 py-2 text-left transition hover:bg-surface-2 ${
-                      bus.vehicle_id === selectedVehicle ? 'bg-accent/10' : ''
-                    }`}
-                    onclick={() => pickBus(bus.vehicle_id)}
-                  >
-                    <span class="text-sm text-text">{busLabel(bus.vehicle_id)}</span>
-                    <span class="text-[11px] text-muted">{routeName(bus.route_id)}</span>
-                  </button>
-                {/each}
-              </div>
+                  {copy.filters.empty}
+                </p>
+              {:else}
+                <div
+                  id="bus-search-results"
+                  class="absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg"
+                  role="listbox"
+                >
+                  {#each suggestions as bus, index (bus.vehicle_id)}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={activeSuggestion === index}
+                      class={`flex w-full flex-col items-start px-3 py-2 text-left transition hover:bg-surface-2 ${
+                        activeSuggestion === index ? 'bg-accent/10' : ''
+                      }`}
+                      onpointerdown={(event) => event.preventDefault()}
+                      onclick={() => pickBus(bus)}
+                    >
+                      <span class="text-sm text-text">{busLabel(bus.vehicle_id)}</span>
+                      <span class="text-[11px] text-muted">{routeName(bus.route_id)}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             {/if}
           </div>
           <span class="text-xs text-muted tabular-nums">
