@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -125,7 +126,12 @@ func newProxy(target, token string) *httputil.ReverseProxy {
 	}
 	proxy.FlushInterval = -1
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		httpx.Error(w, r, http.StatusBadGateway, "upstream_unavailable", err.Error())
+		slog.WarnContext(r.Context(), "upstream request failed",
+			"error", err,
+			"path", r.URL.Path,
+			"request_id", httpx.RequestIDFrom(r.Context()),
+		)
+		httpx.Error(w, r, http.StatusBadGateway, "upstream_unavailable", "upstream service is unavailable")
 	}
 	return proxy
 }
