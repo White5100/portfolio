@@ -38,21 +38,19 @@
   const TILE_COUNT = 2 ** ZOOM;
   const VIEW_W = 1000;
   const MIN_SCALE = 1;
-  const MAX_SCALE = 24;
+  const MAX_SCALE = 40;
   const KEY_PAN_PX = 90;  let frameW = $state(1000);
   let frameH = $state(600);
   let trafficLights = $state<TrafficLight[]>([]);
 
-  // The dark basemap is AVIF: a small placeholder is painted first, then the
+  // The basemap is AVIF: a small placeholder is painted first, then the
   // full-size file is fetched in the background and swapped in place.
   const MAP_SRC = {
-    wide: { low: '/map/surgut-wide-low.avif', high: '/map/surgut-wide.avif' },
     network: { low: '/map/surgut-network-low.avif', high: '/map/surgut-network.avif' },
     detail: { low: '/map/surgut-detail-low.avif', high: '/map/surgut-detail.avif' },
   } as const;
   type MapLayer = keyof typeof MAP_SRC;
   let highLayers = $state<Record<MapLayer, boolean>>({
-    wide: false,
     network: false,
     detail: false,
   });
@@ -68,6 +66,13 @@
     image.src = MAP_SRC[layer].high;
   }
 
+  // Deviations stay hidden until the user asks for them with the map button.
+  let showDeviations = $state(false);
+  const deviationCount = $derived(events.filter((event) => event.type === 'deviation').length);
+  const mapEvents = $derived(
+    showDeviations ? events : events.filter((event) => event.type !== 'deviation'),
+  );
+
   const aspect = $derived(frameH > 0 ? frameW / frameH : 5 / 3);
   const VIEW_H = $derived(VIEW_W / aspect);
   // How many SVG units one CSS pixel covers. Marker radii are divided by this
@@ -75,7 +80,7 @@
   const unit = $derived(VIEW_W / Math.max(frameW, 1));
   // The desktop viewport is much wider, so the same raster patch runs out of
   // detail sooner. Phones can go deeper before the basemap starts to blur.
-  const maxScale = $derived(frameW >= 1024 ? 16 : MAX_SCALE);
+  const maxScale = $derived(frameW >= 1024 ? 32 : MAX_SCALE);
 
   const fallback = { minLon: 73.36, maxLon: 73.43, minLat: 61.235, maxLat: 61.27 };
 
@@ -157,24 +162,12 @@
     };
   }
 
-  const SPRITE = { x: 5760, y: 2314, w: 15, h: 9 };
-  // Lower-detail z12 frame fill so a tall phone viewport never shows empty
-  // background above and below the wide city bbox.
-  const WIDE = { x: 2878, y: 1153, w: 12, h: 14, zoom: 12 };
+  // One z13 snapshot covers the whole demo area, including the phone portrait
+  // viewport, so panning never reveals empty borders.
+  const SPRITE = { x: 5756, y: 2306, w: 23, h: 23 };
   // Higher-detail z14 patch of central Surgut drawn over the z13 basemap.
   // It is prefetched at build time, so the demo still needs no network tiles.
   const DETAIL = { x: 11524, y: 4632, w: 17, h: 14, zoom: 14 };
-
-  const wide = $derived.by(() => {
-    const scale = VIEW_W / view.width;
-    const k = 2 ** (ZOOM - WIDE.zoom);
-    return {
-      x: (WIDE.x * TILE * k - view.minX) * scale,
-      y: (WIDE.y * TILE * k - view.minY) * scale,
-      width: WIDE.w * TILE * k * scale,
-      height: WIDE.h * TILE * k * scale,
-    };
-  });
 
   const sprite = $derived.by(() => {
     const scale = VIEW_W / view.width;
@@ -255,7 +248,7 @@
       x: number;
       y: number;
     }> = [];
-    for (const event of events) {
+    for (const event of mapEvents) {
       if (event.type !== 'deviation' && event.type !== 'accident' && event.type !== 'congestion') {
         continue;
       }
@@ -414,11 +407,17 @@
   let soloOwner = $state('');
 
   const soloActive = $derived(solo && selectedVehicle !== '' && soloOwner === selectedVehicle);
-  const shownBusMarkers = $derived(
-    soloActive
-      ? busMarkers.filter((bus) => bus.vehicle_id === selectedVehicle)
-      : busMarkers,
-  );
+  const shownBusMarkers = $derived.by(() => {
+    if (!soloActive) {
+      return busMarkers;
+    }
+    const selected = busMarkers.find((bus) => bus.vehicle_id === selectedVehicle);
+    if (!selected || selected.route_id === '') {
+      return busMarkers.filter((bus) => bus.vehicle_id === selectedVehicle);
+    }
+    // Keep every bus of the selected route, not one dot.
+    return busMarkers.filter((bus) => bus.route_id === selected.route_id);
+  });
 
   function toggleSolo(): void {
     solo = !soloActive;
@@ -433,7 +432,7 @@
   });
 
   const eventMarkers = $derived(
-    events.flatMap((event) => {
+    mapEvents.flatMap((event) => {
       const segment = event.segment;
       const segmentLon = Number(segment?.lon);
       const segmentLat = Number(segment?.lat);
@@ -550,20 +549,29 @@
   });
 
   function clampView(): void {
-    // A small margin keeps one-finger panning responsive even when the whole
-    // city fits the viewport, while the stitched basemap still stays in reach.
-    const marginX = VIEW_W * 0.35;
-    const marginY = VIEW_H * 0.35;
-    const minTx = VIEW_W * (1 - scale) - marginX;
-    const minTy = VIEW_H * (1 - scale) - marginY;
-    tx = Math.min(marginX, Math.max(minTx, tx));
-    ty = Math.min(marginY, Math.max(minTy, ty));
+    // Stop at the edges of the stitched basemap instead of revealing the page
+    // background. When the image is smaller than the viewport, center it.
+    const left = sprite.x * scale;
+    const top = sprite.y * scale;
+    const right = (sprite.x + sprite.width) * scale;
+    const bottom = (sprite.y + sprite.height) * scale;
+    if (right - left >= VIEW_W) {
+      tx = Math.min(-left, Math.max(VIEW_W - right, tx));
+    } else {
+      tx = (VIEW_W - (right - left)) / 2 - left;
+    }
+    if (bottom - top >= VIEW_H) {
+      ty = Math.min(-top, Math.max(VIEW_H - bottom, ty));
+    } else {
+      ty = (VIEW_H - (bottom - top)) / 2 - top;
+    }
   }
 
   function resetView(): void {
     scale = 1;
     tx = 0;
     ty = 0;
+    clampView();
   }
 
   function toSvg(event: { clientX: number; clientY: number }): { x: number; y: number } {
@@ -752,7 +760,7 @@
   const selectedBackward = $derived(selectedBus ? !selectedBus.forward : false);
   const hoveredBus = $derived(busMarkers.find((bus) => bus.vehicle_id === hovered) ?? null);
   const directionColor = $derived(
-    selectedBackward ? 'var(--color-map-route-back)' : 'var(--color-map-route)',
+    selectedBackward ? 'var(--color-map-comet-back)' : 'var(--color-map-comet)',
   );
 
   type Vec = { x: number; y: number };
@@ -884,20 +892,6 @@
     return { points: slicePath(path, from, to), head: pointOnPath(path, to), dot: false };
   });
 
-  const selectedArrow = $derived.by(() => {
-    if (!selectedBus) {
-      return null;
-    }
-    const radians = (selectedBus.course * Math.PI) / 180;
-    const distance = (24 * objectGrow * unit) / scale;
-    return {
-      x: selectedBus.x + Math.sin(radians) * distance,
-      y: selectedBus.y - Math.cos(radians) * distance,
-      angle: selectedBus.course - 90,
-      color: selectedColor,
-    };
-  });
-
   function routeStroke(routeId: string): string {
     if (highlightRoute !== '' && routeId === highlightRoute && selectedBackward) {
       return 'var(--color-map-route-back)';
@@ -954,15 +948,6 @@
       <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
         <g class="map-basemap">
-          <image
-            href={highLayers.wide ? MAP_SRC.wide.high : MAP_SRC.wide.low}
-            x={wide.x}
-            y={wide.y}
-            width={wide.width}
-            height={wide.height}
-            preserveAspectRatio="none"
-            onload={() => loadHigh('wide')}
-          />
           <image
             href={highLayers.network ? MAP_SRC.network.high : MAP_SRC.network.low}
             x={sprite.x}
@@ -1161,21 +1146,6 @@
           {/if}
         {/if}
 
-        {#if selectedArrow}
-          <g
-            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${(objectGrow * unit) / scale})`}
-            pointer-events="none"
-          >
-            <path
-              d="M 9 0 L -5 -5 L -5 5 Z"
-              fill={selectedArrow.color}
-              stroke="var(--color-surface)"
-              stroke-width="1.4"
-              stroke-linejoin="round"
-            />
-          </g>
-        {/if}
-
         {#each hotspotLines as line (line.id)}
           <line
             x1={line.from.x}
@@ -1191,7 +1161,7 @@
         {/each}
 
         {#each shownBusMarkers as bus (bus.vehicle_id)}
-          {#if bus.offRoute && bus.routeX !== null && bus.routeY !== null}
+          {#if showDeviations && bus.offRoute && bus.routeX !== null && bus.routeY !== null}
             <line
               x1={bus.routeX}
               y1={bus.routeY}
@@ -1208,13 +1178,14 @@
         {/each}
 
         {#each shownBusMarkers as bus (bus.vehicle_id)}
-          {@const color = bus.offRoute
-            ? 'var(--color-danger)'
-            : bus.outlier
-              ? 'var(--color-warning)'
-              : bus.forward
-                ? 'var(--color-map-route)'
-                : 'var(--color-map-route-back)'}
+          {@const color =
+            bus.offRoute && showDeviations
+              ? 'var(--color-danger)'
+              : bus.outlier
+                ? 'var(--color-warning)'
+                : bus.forward
+                  ? 'var(--color-map-route)'
+                  : 'var(--color-map-route-back)'}
           {@const marker = (unit * objectGrow) / scale}
           <g
             role="button"
@@ -1336,10 +1307,10 @@
       >
         <span
           class="h-2 w-2 shrink-0 rounded-full"
-          class:bg-danger={selectedBus.offRoute}
+          class:bg-danger={selectedBus.offRoute && showDeviations}
           class:bg-warning={selectedBus.outlier}
-          class:bg-map-route={!selectedBus.offRoute && !selectedBus.outlier && selectedBus.forward}
-          class:bg-map-route-back={!selectedBus.offRoute && !selectedBus.outlier && !selectedBus.forward}
+          class:bg-map-route={(!selectedBus.offRoute || !showDeviations) && !selectedBus.outlier && selectedBus.forward}
+          class:bg-map-route-back={(!selectedBus.offRoute || !showDeviations) && !selectedBus.outlier && !selectedBus.forward}
         ></span>
         <span class="truncate font-semibold text-text">{busLabel(selectedBus.vehicle_id)}</span>
         {#if selectedBus.route_id}
@@ -1359,17 +1330,32 @@
       </div>
     {/if}
 
-    {#if selectedVehicle !== ''}
-      <button
-        type="button"
-        class="absolute top-2 right-2 z-10 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs font-medium text-text shadow-sm backdrop-blur transition hover:bg-surface-2"
-        aria-pressed={soloActive}
-        title={soloActive ? copy.map.showAllBuses : copy.map.onlySelected}
-        onclick={toggleSolo}
-      >
-        {soloActive ? copy.map.showAllBuses : copy.map.onlySelected}
-      </button>
-    {/if}
+    <div class="absolute top-2 right-2 z-10 flex flex-col items-end gap-1.5">
+      {#if selectedVehicle !== ''}
+        <button
+          type="button"
+          class="rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-text shadow-sm backdrop-blur transition hover:bg-surface-2"
+          aria-pressed={soloActive}
+          title={soloActive ? copy.map.showAllBuses : copy.map.onlyRoute}
+          onclick={toggleSolo}
+        >
+          {soloActive ? copy.map.showAllBuses : copy.map.onlyRoute}
+        </button>
+      {/if}
+      {#if deviationCount > 0}
+        <button
+          type="button"
+          class="rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs font-medium text-text shadow-sm backdrop-blur transition hover:bg-surface-2 aria-pressed:border-danger/60 aria-pressed:bg-danger/10 aria-pressed:text-danger"
+          aria-pressed={showDeviations}
+          title={copy.map.deviationsHint}
+          onclick={() => {
+            showDeviations = !showDeviations;
+          }}
+        >
+          {copy.map.deviations}
+        </button>
+      {/if}
+    </div>
 
     {#if hoveredBus && hoveredPos}
       <div
@@ -1430,7 +1416,7 @@
       </svg>
       {copy.map.trafficLight}
     </span>
-    {#if deviationThresholdM > 0}
+    {#if deviationThresholdM > 0 && showDeviations}
       <span class="flex items-center gap-1.5">
         <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviationSegment}
       </span>

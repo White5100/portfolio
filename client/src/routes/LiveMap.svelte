@@ -29,8 +29,11 @@
   let clockMs = $state(Date.now());
   let stale = $state(false);
   let updatedAt = $state('');
+  let dismissedEvents = $state<string[]>([]);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let stream: EventSource | null = null;
+  let streamOK = $state(false);
   let pollToken = 0;
   let stateController: AbortController | null = null;
   const allowDemo =
@@ -60,8 +63,20 @@
     buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
   );
   const selectedRoute = $derived(selectedBus?.route_id ?? '');
+  function eventKey(event: EventItem): string {
+    return `${event.type}-${event.vehicle_id}-${event.start_ts}`;
+  }
+
+  function dismissEvent(event: EventItem): void {
+    dismissedEvents = [...dismissedEvents, eventKey(event)];
+  }
+
   const visibleEvents = $derived(
-    events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
+    events.filter(
+      (event) =>
+        new Date(event.start_ts).getTime() <= clockMs &&
+        !dismissedEvents.includes(eventKey(event)),
+    ),
   );
   const eventCount = $derived(visibleEvents.length);
   function busNumber(vehicleID: string): string {
@@ -168,6 +183,7 @@
     clockMs = initial.at;
     stale = false;
     updatedAt = '';
+    dismissedEvents = [];
     demo = false;
     // Detected events and polling are not on the critical render path.
     void loadDetectedEvents(id, loadedScenario.ground_truth);
@@ -260,6 +276,7 @@
 
   function startPolling(id: string): void {
     stopPolling();
+    startStream(id);
     const token = ++pollToken;
 
     const schedule = (): void => {
@@ -281,6 +298,11 @@
       // Во время эффекта смены темы не опрашиваем карту и не двигаем часы:
       // иначе перерисовка (~250 мс) попадает в середину волны.
       if (isBusy()) {
+        schedule();
+        return;
+      }
+      // Пока живой поток присылает состояние, опрос не нужен.
+      if (live && streamOK) {
         schedule();
         return;
       }
@@ -348,6 +370,47 @@
     }
   }
 
+  // Server-Sent Events: сервер сам присылает состояние раз в секунду.
+  // Если поток оборвался — остаётся обычный опрос (он не отключается).
+  function startStream(id: string): void {
+    stopStream();
+    if (typeof EventSource === 'undefined') {
+      return;
+    }
+    try {
+      stream = new EventSource(`/api/scenarios/${id}/stream`);
+    } catch {
+      return;
+    }
+    stream.addEventListener('state', (event) => {
+      streamOK = true;
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { buses: Point[] };
+        if (isBusy()) {
+          return;
+        }
+        buses = payload.buses;
+        stale = false;
+        updatedAt = new Date().toLocaleTimeString('ru-RU', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+      } catch {
+        // ignore malformed frame, polling remains the fallback
+      }
+    });
+    stream.onerror = () => {
+      streamOK = false;
+    };
+  }
+
+  function stopStream(): void {
+    stream?.close();
+    stream = null;
+    streamOK = false;
+  }
+
   function stopPolling(): void {
     pollToken += 1;
     if (timer) {
@@ -403,6 +466,7 @@
       clockMs = initial.at;
       stale = false;
       updatedAt = '';
+      dismissedEvents = [];
       demo = false;
       void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
@@ -423,6 +487,7 @@
     selectedVehicle = '';
     stale = false;
     updatedAt = '';
+    dismissedEvents = [];
     // Reset is a visible action: jump to the beginning of the scenario instead
     // of refilling the map with the same current positions one second later.
     live = false;
@@ -715,7 +780,7 @@
           highlightRoute={selectedRoute}
           deviationThresholdM={50}
           {hotspots}
-          onselect={(vehicleID) => pickBus(vehicleID)}
+          onselect={(vehicleID: string) => pickBus(vehicleID)}
           onclear={() => (selectedVehicle = '')}
         />
       </div>
@@ -733,15 +798,29 @@
           <EmptyState title={copy.live.noEvents} hint={copy.live.addEventHint} />
         {:else}
           <div class="scroll-visible max-h-[480px] space-y-2 overflow-y-auto pr-1">
-            {#each visibleEvents as event}
-              <button
-                class="block w-full text-left"
-                onclick={() => {
-                  selectedVehicle = event.vehicle_id;
-                }}
-              >
-                <EventCard {event} />
-              </button>
+            {#each visibleEvents as event (eventKey(event))}
+              <div class="relative">
+                <button
+                  class="block w-full text-left"
+                  onclick={() => {
+                    selectedVehicle = event.vehicle_id;
+                  }}
+                >
+                  <EventCard {event} />
+                </button>
+                <button
+                  type="button"
+                  class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-md bg-surface/80 text-base leading-none text-muted transition hover:bg-surface-2 hover:text-danger"
+                  aria-label={`${copy.live.removeEvent}: ${eventLabels[event.type] ?? event.type}`}
+                  title={copy.live.removeEvent}
+                  onclick={(clicked) => {
+                    clicked.stopPropagation();
+                    dismissEvent(event);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
             {/each}
           </div>
         {/if}
