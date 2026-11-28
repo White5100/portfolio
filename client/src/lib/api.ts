@@ -79,6 +79,11 @@ export const api = {
     }),
   quality: (id: string) => request<Quality>(`/scenarios/${id}/quality`),
   hotspots: (id: string) => request<Hotspot[]>(`/scenarios/${id}/hotspots`),
+  addIncident: (id: string, type: string) =>
+    request<{ id: string; ground_truth_count: number; added: string }>(
+      `/scenarios/${id}/incidents`,
+      { method: 'POST', body: JSON.stringify({ type }) },
+    ),
   trips: (scenarioID?: string) =>
     request<Trip[]>(`/trips${scenarioID ? `?scenario_id=${encodeURIComponent(scenarioID)}` : ''}`),
   trip: (id: string) => request<Trip>(`/trips/${id}`),

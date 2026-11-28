@@ -48,6 +48,7 @@ func New(cfg config.Config) *Handler {
 		{prefix: "/api/scenarios/", suffix: "/recheck", proxy: handler.checker},
 		{prefix: "/api/scenarios/", suffix: "/hotspots", proxy: handler.checker},
 		{prefix: "/api/scenarios/", suffix: "/stream", proxy: handler.sim},
+		{prefix: "/api/scenarios/", suffix: "/incidents", proxy: handler.sim},
 		{prefix: "/api/scenarios", proxy: handler.sim},
 		{prefix: "/api/trips", proxy: handler.checker},
 		{prefix: "/api/reports", proxy: handler.reports},

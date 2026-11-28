@@ -32,11 +32,22 @@
   let creating = $state(false);
   let error = $state('');
   let created = $state<ScenarioCreated | null>(null);
+  let latestScenarioID = $state('');
+  let extraType = $state('deviation');
+  let adding = $state(false);
+  let extraStatus = $state('');
   let importing = $state(false);
   let importStatus = $state('');
   let importError = $state('');
 
   onMount(async () => {
+    try {
+      const scenarios = await api.scenarios();
+      scenarios.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      latestScenarioID = scenarios[0]?.id ?? '';
+    } catch {
+      latestScenarioID = '';
+    }
     try {
       routes = await api.routes();
     } catch (caught) {
@@ -249,6 +260,25 @@
       });
     });
     return points;
+  }
+
+  // Жюри добавляет инцидент в готовый сценарий: симулятор пересобирает
+  // движение и сразу запускает проверку.
+  async function addIncident(): Promise<void> {
+    if (!latestScenarioID) {
+      extraStatus = copy.scenario.noScenarioYet;
+      return;
+    }
+    adding = true;
+    extraStatus = '';
+    try {
+      const result = await api.addIncident(latestScenarioID, extraType);
+      extraStatus = `${copy.scenario.incidentAdded}: ${result.ground_truth_count}`;
+    } catch (caught) {
+      extraStatus = errorMessage(caught);
+    } finally {
+      adding = false;
+    }
   }
 
   async function create(): Promise<void> {
@@ -663,6 +693,33 @@
     </form>
 
     <aside class="space-y-3">
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <h2 class="text-sm font-semibold">{copy.scenario.editorTitle}</h2>
+        <p class="mt-1 text-[11px] leading-relaxed text-muted">{copy.scenario.editorHint}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <select
+            class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            bind:value={extraType}
+            disabled={adding}
+          >
+            {#each allEvents as event}
+              <option value={event}>{eventLabels[event] ?? event}</option>
+            {/each}
+          </select>
+          <button
+            type="button"
+            class="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/20 disabled:opacity-50"
+            disabled={adding || !latestScenarioID}
+            onclick={() => void addIncident()}
+          >
+            {adding ? copy.scenario.editorAdding : copy.scenario.editorAdd}
+          </button>
+        </div>
+        {#if extraStatus}
+          <p class="mt-2 text-xs text-muted">{extraStatus}</p>
+        {/if}
+      </div>
+
       {#if created}
         <div class="rounded-lg border border-success/40 bg-success/10 p-4">
           <h2 class="text-sm font-semibold text-success">{copy.scenario.created}</h2>
