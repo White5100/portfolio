@@ -30,7 +30,7 @@
   {#if tip}
     <button
       type="button"
-      class="group -mx-1 flex items-center gap-1 rounded px-1 text-left text-[11px] font-medium tracking-wide text-muted uppercase hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      class="group -mx-2 flex min-h-11 items-center gap-1.5 rounded px-2 text-left text-[11px] font-medium tracking-wide text-muted uppercase hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       aria-expanded={open}
       aria-describedby={open ? tipID : undefined}
       onmouseenter={() => (hovered = true)}
@@ -39,7 +39,7 @@
     >
       <span class="underline decoration-dotted decoration-muted/70 underline-offset-4">{label}</span>
       <span
-        class="grid h-4 w-4 shrink-0 place-items-center rounded-full border border-muted/40 text-[9px] leading-none text-muted transition group-hover:border-accent group-hover:text-accent"
+        class="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-muted/40 text-[10px] leading-none text-muted transition group-hover:border-accent group-hover:text-accent"
         aria-hidden="true"
       >
         ?

@@ -1,5 +1,6 @@
 export const copy = {
   appName: 'Контроль маршрутов',
+  appNameShort: 'Контроль',
   tagline: 'Симулятор телематики и контроль рейсов',
   nav: {
     main: 'Основная навигация',

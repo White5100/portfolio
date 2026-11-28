@@ -898,7 +898,7 @@
   bind:this={container}
   bind:clientWidth={frameW}
   bind:clientHeight={frameH}
-  class="relative h-[58vh] min-h-[340px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
+  class="relative h-[46vh] min-h-[300px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
   style={`--map-h:${height}`}
   role="application"
   tabindex="0"
@@ -1342,7 +1342,7 @@
         <div class="text-[11px] text-muted">
           {Math.round(hoveredBus.speed_kmh)} {copy.common.kmh}
           {#if hoveredBus.route_id}
-            · {hoveredBus.route_id}
+            · {routes.find((r) => r.id === hoveredBus?.route_id)?.name ?? hoveredBus.route_id}
           {/if}
         </div>
       </div>

@@ -73,9 +73,16 @@ select {
   background: color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
 
-.scrollbar-thin {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) transparent;
+/* Полосы прокрутки не показываем: прокрутка работает, визуальный шум убран. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* --- Тёмная тема ---------------------------------------------------------- */

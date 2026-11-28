@@ -62,7 +62,8 @@
       </span>
       <span class="min-w-0">
         <span class="block truncate text-[15px] leading-tight font-semibold tracking-tight">
-          {copy.appName}
+          <span class="sm:hidden">{copy.appNameShort}</span>
+          <span class="hidden sm:inline">{copy.appName}</span>
         </span>
         <span class="hidden truncate text-[11px] text-muted sm:block">{copy.tagline}</span>
       </span>
