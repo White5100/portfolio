@@ -8,12 +8,15 @@
 # Использование:
 #   sh scripts/e2e-demo.sh                 # http://127.0.0.1:8080
 #   BASE_URL=https://host sh scripts/e2e-demo.sh
+#   CURL_FLAGS=-k BASE_URL=https://localhost sh scripts/e2e-demo.sh   # самоподписанный сертификат
 #
 # Требует: curl, jq. Возвращает 0, только если прошли все шаги.
 
 set -eu
 
 BASE_URL="${BASE_URL:-http://127.0.0.1:8080}"
+# Extra curl flags. Use CURL_FLAGS=-k for a stand with a self-signed certificate.
+CURL_FLAGS="${CURL_FLAGS:-}"
 BUS_COUNT="${BUS_COUNT:-100}"
 SEED="${SEED:-42}"
 MIN_STOPS="${MIN_STOPS:-30}"
@@ -33,7 +36,7 @@ fail() {
 }
 
 json() {
-  curl -fsS -m 60 -H 'Content-Type: application/json' "$@"
+  curl -fsS $CURL_FLAGS -m 60 -H 'Content-Type: application/json' "$@"
 }
 
 echo "RouteProof e2e: $BASE_URL"
@@ -118,7 +121,7 @@ else
 fi
 
 # 8. Экспорт.
-csv_headers="$(curl -fsS -m 60 -D - -o /tmp/routeproof-e2e.csv "$BASE_URL/api/reports/trips.csv?scenario_id=$scenario_id" || true)"
+csv_headers="$(curl -fsS $CURL_FLAGS -m 60 -D - -o /tmp/routeproof-e2e.csv "$BASE_URL/api/reports/trips.csv?scenario_id=$scenario_id" || true)"
 echo "$csv_headers" | grep -qi 'text/csv' && pass "CSV: correct content-type" || fail "CSV: неверный content-type"
 
 if [ -s /tmp/routeproof-e2e.csv ]; then
@@ -137,7 +140,7 @@ json_rows="$(json "$BASE_URL/api/reports/trips?scenario_id=$scenario_id" | jq 'l
 [ "$json_rows" -gt 0 ] && pass "JSON-отчёт: $json_rows рейсов" || fail "JSON-отчёт пуст"
 
 # 9. Сброс сценария.
-reset_code="$(curl -s -o /dev/null -w '%{http_code}' -m 60 -X POST "$BASE_URL/api/scenarios/$scenario_id/reset")"
+reset_code="$(curl -s $CURL_FLAGS -o /dev/null -w '%{http_code}' -m 60 -X POST "$BASE_URL/api/scenarios/$scenario_id/reset")"
 [ "$reset_code" = "200" ] || [ "$reset_code" = "204" ] && pass "сброс сценария: $reset_code" || fail "сброс сценария: HTTP $reset_code"
 
 echo
