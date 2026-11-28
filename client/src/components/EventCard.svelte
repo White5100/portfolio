@@ -13,6 +13,19 @@
         ? 'border-warning/40 bg-warning/10 text-warning'
         : 'border-border bg-surface-2 text-muted',
   );
+
+  function text(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
+  const segmentFrom = $derived(text(event.segment?.from_stop));
+  const segmentTo = $derived(text(event.segment?.to_stop));
+  const segmentLabel = $derived(
+    segmentFrom ? (segmentTo ? `${segmentFrom} → ${segmentTo}` : segmentFrom) : '',
+  );
+  const thresholdM = $derived(
+    typeof event.evidence?.threshold_m === 'number' ? event.evidence.threshold_m : 0,
+  );
   const time = $derived(
     new Date(event.start_ts).toLocaleTimeString('ru-RU', {
       hour: '2-digit',
@@ -43,4 +56,14 @@
       <span class="text-accent">{copy.common.groundTruth}</span>
     {/if}
   </div>
+  {#if segmentLabel || thresholdM > 0}
+    <div class="mt-1 flex flex-wrap gap-2 text-[11px] text-muted">
+      {#if segmentLabel}
+        <span>{copy.common.segment}: {segmentLabel}</span>
+      {/if}
+      {#if thresholdM > 0}
+        <span>{copy.common.threshold}: {thresholdM} {copy.common.meters}</span>
+      {/if}
+    </div>
+  {/if}
 </article>

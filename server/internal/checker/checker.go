@@ -153,6 +153,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	// 4. Stops and schedule.
 	stops := append([]model.Stop(nil), route.Stops...)
 	sort.Slice(stops, func(i, j int) bool { return stops[i].Seq < stops[j].Seq })
+	passes := make([]stopPass, 0, len(stops))
 	passed := 0
 	missed := 0
 	onTime := 0
@@ -167,6 +168,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 			continue
 		}
 		passed++
+		passes = append(passes, stopPass{stop: stop, at: actual})
 		planned := trip.ScheduledStart.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
 		delay := actual.Sub(planned).Seconds()
 		delaySum += delay
@@ -220,6 +222,14 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 				Explanation: fmt.Sprintf("Опоздание на остановках, среднее %.1f мин", metrics.AvgDelayS/60),
 			})
 		}
+	}
+
+	// Explainability: every event carries the stretch between stops where it
+	// happened and the rule threshold that triggered it, so the card can show
+	// "rule, threshold, fact and segment" instead of an unexplained number.
+	for i := range events {
+		events[i].Segment = attachSegment(events[i].Segment, passes, events[i].StartTS)
+		events[i].Evidence = attachThresholds(events[i].Evidence, cfg, events[i].Type)
 	}
 
 	if !critical {
@@ -457,4 +467,61 @@ func toGeo(pairs [][2]float64) []geo.Pt {
 		result = append(result, geo.Pt{Lon: pair[0], Lat: pair[1]})
 	}
 	return result
+}
+
+// stopPass is a stop the vehicle actually reached, with the time of the first
+// hit. It is used to describe where an event happened in human terms.
+type stopPass struct {
+	stop model.Stop
+	at   time.Time
+}
+
+// attachSegment adds the stop-to-stop stretch that contains the event start.
+func attachSegment(segment map[string]any, passes []stopPass, at time.Time) map[string]any {
+	if len(passes) == 0 {
+		return segment
+	}
+	if segment == nil {
+		segment = make(map[string]any, 4)
+	}
+	first := passes[0]
+	if at.Before(first.at) || len(passes) == 1 {
+		segment["from_stop"] = first.stop.Name
+		segment["from_seq"] = first.stop.Seq
+		return segment
+	}
+	for i := 0; i < len(passes)-1; i++ {
+		if !at.After(passes[i+1].at) {
+			segment["from_stop"] = passes[i].stop.Name
+			segment["from_seq"] = passes[i].stop.Seq
+			segment["to_stop"] = passes[i+1].stop.Name
+			segment["to_seq"] = passes[i+1].stop.Seq
+			return segment
+		}
+	}
+	last := passes[len(passes)-1]
+	segment["from_stop"] = last.stop.Name
+	segment["from_seq"] = last.stop.Seq
+	return segment
+}
+
+// attachThresholds records the rule limits that produced the event, so the UI
+// can explain a verdict instead of showing a bare number.
+func attachThresholds(evidence map[string]any, cfg Config, eventType string) map[string]any {
+	if evidence == nil {
+		evidence = make(map[string]any, 2)
+	}
+	switch eventType {
+	case "deviation":
+		evidence["threshold_m"] = cfg.DeviationThresholdM
+		evidence["min_duration_s"] = cfg.DeviationMinDurationS
+	case "gps_loss":
+		evidence["gap_threshold_s"] = cfg.GPSGapS
+	case "delay":
+		evidence["tolerance_s"] = cfg.ScheduleToleranceS
+		evidence["early_s"] = cfg.ScheduleEarlyS
+	case "missed_stop":
+		evidence["radius_m"] = cfg.StopRadiusM
+	}
+	return evidence
 }
