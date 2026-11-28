@@ -4,6 +4,7 @@
 
   const items = [
     { path: '/', label: copy.nav.live, icon: 'M4 17l5-12 6 14 5-12' },
+    { path: '/network', label: copy.nav.network, icon: 'M4 6h16M4 12h16M4 18h16' },
     { path: '/scenario', label: copy.nav.scenario, icon: 'M12 5v14M5 12h14' },
     { path: '/quality', label: copy.nav.quality, icon: 'M20 6L9 17l-5-5' },
     { path: '/reports', label: copy.nav.reports, icon: 'M7 3h7l4 4v14H7zM14 3v5h5' },

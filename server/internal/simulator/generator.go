@@ -62,6 +62,12 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	}
 	params.BusCount = len(plan)
 
+	perRoute := make(map[string]int, len(routes))
+	for _, route := range plan {
+		perRoute[route.ID]++
+	}
+	seen := make(map[string]int, len(routes))
+
 	rng := rand.New(rand.NewSource(params.Seed))
 	// Playback is relative to "now": the demo must show moving buses the
 	// moment the scenario is created, not at some fixed wall-clock time.
@@ -101,9 +107,14 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 			}
 		}
 
-		// Buses leave the first stop in a short stream: all of them are
-		// visible on the live map immediately, but they do not overlap.
-		startTime := base.Add(time.Duration(i%30) * 2 * time.Second)
+		// Spread the fleet over the whole route by staggering their departure
+		// times backwards. Every bus keeps its own start-of-trip at distance 0,
+		// so the schedule check stays consistent.
+		index := seen[route.ID]
+		seen[route.ID] = index + 1
+		spacing := (params.DurationS * 3 / 4) / max(perRoute[route.ID], 1)
+		startTime := base.Add(-time.Duration(index*spacing) * time.Second)
+
 		busPoints, busEvents := simulateBus(
 			vehicleID, route.ID, routePoints, total,
 			startTime, params, eventType, rng,
