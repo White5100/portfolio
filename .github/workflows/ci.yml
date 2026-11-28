@@ -114,18 +114,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build images
-        run: |
-          docker build -f nginx/Dockerfile -t routeproof-web:ci .
-          docker compose build gateway routes simulator checker reports
+        run: docker compose build gateway routes simulator checker reports web
 
-      - name: Start the backend stack
-        run: docker compose up -d postgres routes simulator checker reports gateway
+      - name: Start the stack
+        run: docker compose up -d postgres routes simulator checker reports gateway web
 
       - name: Wait for all services
         run: |
           for i in $(seq 1 90); do
-            status="$(curl -fsS -m 5 http://127.0.0.1:8080/api/health | jq -r '.status' 2>/dev/null || true)"
-            if [ "$status" = "ok" ]; then
+            api="$(curl -fsS -m 5 http://127.0.0.1:8080/api/health | jq -r '.status' 2>/dev/null || true)"
+            edge="$(curl -fsS -k -m 5 https://localhost/health | jq -r '.status' 2>/dev/null || true)"
+            if [ "$api" = "ok" ] && [ "$edge" = "ok" ]; then
               exit 0
             fi
             sleep 5
@@ -137,6 +136,21 @@ jobs:
         run: sh scripts/e2e-demo.sh
         env:
           BASE_URL: http://127.0.0.1:8080
+
+      - name: Web edge smoke
+        run: |
+          set -eu
+          html="$(curl -fsS -k https://localhost/)"
+          echo "$html" | grep -q 'id="app"'
+          asset="$(echo "$html" | grep -o '/assets/[^"]*\.js' | head -1)"
+          test -n "$asset"
+          curl -fsS -k -o /dev/null "https://localhost$asset"
+          headers="$(curl -fsS -k -D - -o /dev/null https://localhost/)"
+          echo "$headers" | grep -qi 'content-security-policy'
+          echo "$headers" | grep -qi 'alt-svc:.*h3'
+          encoding="$(curl -fsS -k -D - -o /dev/null -H 'Accept-Encoding: br' "https://localhost$asset" | tr -d '\r' | awk 'tolower($1)=="content-encoding:" {print tolower($2)}')"
+          test "$encoding" = "br"
+          echo "web edge: https, SPA, CSP, Alt-Svc, Brotli and static asset OK"
 
       - name: Dump logs on failure
         if: failure()
