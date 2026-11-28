@@ -80,7 +80,7 @@ Content-Type: application/json
 {
   "name": "demo",
   "bus_count": 100,
-  "route_ids": ["route-1", "route-5", "route-12"],
+  "route_ids": ["route-10", "route-11", "route-45"],
   "events": ["deviation", "gps_loss", "outlier", "delay"],
   "seed": 42,
   "duration_s": 3600

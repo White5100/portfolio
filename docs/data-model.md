@@ -19,7 +19,7 @@ create table routes (
 
 ```json
 {
-  "id": "route-1",
+  "id": "route-10",
   "name": "Маршрут 1",
   "geometry": [[73.39, 61.25], [73.40, 61.26]],
   "stops": [
@@ -165,7 +165,7 @@ create table quality_runs (
 {
   "id": "trip_01J...",
   "scenario_id": "scn_01J...",
-  "route_id": "route-1",
+  "route_id": "route-10",
   "vehicle_id": "bus-17",
   "scheduled_start": "2026-11-28T12:00:00Z",
   "actual_start": "2026-11-28T12:00:20Z",
@@ -186,7 +186,7 @@ create table quality_runs (
 
 ## Идентификаторы
 
-- `route-1`, `route-5`, `route-12` — демо-маршруты.
+- `route-10`, `route-11`, `route-45` — демо-маршруты.
 - `bus-1` … `bus-N` — автобусы.
 - `scn_<random>` — сценарий.
 - `trip_<scenario>_<bus>` — рейс.

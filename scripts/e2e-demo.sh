@@ -66,7 +66,7 @@ stop_count="$(echo "$routes" | jq '[.[].stops | length] | add // 0')"
 [ "$stop_count" -ge "$MIN_STOPS" ] && pass "остановок: $stop_count (>= $MIN_STOPS)" || fail "остановок: $stop_count, нужно >= $MIN_STOPS"
 
 # 3. Создание сценария.
-scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-1\",\"route-5\",\"route-12\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":$SEED,\"duration_s\":3600}")"
+scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-10\",\"route-11\",\"route-45\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":$SEED,\"duration_s\":3600}")"
 scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
 [ -n "$scenario_id" ] && pass "сценарий создан: $scenario_id" || fail "сценарий не создан"
 

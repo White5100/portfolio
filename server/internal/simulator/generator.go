@@ -99,7 +99,7 @@ func simulateBus(
 ) ([]model.Point, []model.Event) {
 	const stepS = 5
 
-	speed := 7 + rng.Float64()*2 // m/s, roughly 25-32 km/h
+	speed := 8.0 // m/s; matches the demo schedule offsets
 	tripDuration := total / speed
 	deviationStart := int(0.20 * tripDuration)
 	deviationEnd := deviationStart + 120
@@ -112,6 +112,7 @@ func simulateBus(
 
 	distance := 0.0
 	direction := 1.0
+	loop := geo.RouteLengthMeters([]geo.Pt{route[0], route[len(route)-1]}) < 50
 	points := make([]model.Point, 0, duration/stepS+1)
 	events := make([]model.Event, 0, 1)
 
@@ -120,6 +121,12 @@ func simulateBus(
 	// window without teleporting the vehicle to the start of the route.
 	advance := func() {
 		distance += direction * speed * stepS
+		if loop {
+			if distance >= total {
+				distance -= total
+			}
+			return
+		}
 		if distance >= total {
 			distance = total - (distance - total)
 			direction = -1
