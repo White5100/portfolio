@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { copy } from '../lib/i18n';
+  import { busLabel, copy } from '../lib/i18n';
   import type { EventItem, Point, Route } from '../lib/types';
 
   type Props = {
@@ -1102,7 +1102,7 @@
           class:bg-route={!selectedBus.offRoute && !selectedBus.outlier && selectedBus.forward}
           class:bg-direction-back={!selectedBus.offRoute && !selectedBus.outlier && !selectedBus.forward}
         ></span>
-        <span class="truncate font-semibold text-text">{selectedBus.vehicle_id}</span>
+        <span class="truncate font-semibold text-text">{busLabel(selectedBus.vehicle_id)}</span>
         {#if selectedBus.route_id}
           <span class="hidden truncate text-[11px] text-muted sm:inline">
             {(routes.find((r) => r.id === selectedBus?.route_id)?.name ?? selectedBus.route_id)?.replace(/^Маршрут\s*/, '')}
@@ -1125,7 +1125,7 @@
         class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[125%] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs shadow-lg"
         style={`left:${hoveredPos.left}px; top:${hoveredPos.top}px`}
       >
-        <div class="font-semibold text-text">{hoveredBus.vehicle_id}</div>
+        <div class="font-semibold text-text">{busLabel(hoveredBus.vehicle_id)}</div>
         <div class="text-[11px] text-muted">
           {Math.round(hoveredBus.speed_kmh)} {copy.common.kmh}
           {#if hoveredBus.route_id}

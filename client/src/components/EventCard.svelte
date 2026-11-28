@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { causeLabels, copy, eventLabels, severityLabels } from '../lib/i18n';
+  import { busLabel, causeLabels, copy, eventLabels, severityLabels } from '../lib/i18n';
   import type { EventItem } from '../lib/types';
 
   let { event }: { event: EventItem } = $props();
@@ -40,7 +40,7 @@
     <div class="min-w-0">
       <div class="text-sm font-medium">{label}</div>
       <div class="text-[11px] text-muted">
-        {event.vehicle_id} · {time}
+        {busLabel(event.vehicle_id)} · {time}
       </div>
     </div>
     <span class={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] ${severityClass}`}>

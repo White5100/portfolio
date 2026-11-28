@@ -3,7 +3,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import VerdictBadge from '../components/VerdictBadge.svelte';
   import { api, errorMessage } from '../lib/api';
-  import { copy } from '../lib/i18n';
+  import { busLabel, copy } from '../lib/i18n';
   import { mockTrips } from '../lib/mock';
   import type { Trip } from '../lib/types';
 
@@ -124,11 +124,11 @@
               <tr class="border-b border-border/60 last:border-0 hover:bg-surface-2/60">
                 <td class="px-4 py-3">
                   <a class="text-accent hover:underline" href={`#/trip/${trip.id}`}>
-                    {trip.vehicle_id}
+                    {busLabel(trip.vehicle_id)}
                   </a>
                 </td>
                 <td class="px-4 py-3 text-muted">{trip.route_id}</td>
-                <td class="px-4 py-3 text-muted">{trip.vehicle_id}</td>
+                <td class="px-4 py-3 text-muted">{busLabel(trip.vehicle_id)}</td>
                 <td class="px-4 py-3">
                   <VerdictBadge verdict={trip.verdict} />
                 </td>
