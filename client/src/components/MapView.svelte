@@ -871,7 +871,10 @@
 
         {#each lightMarkers as light (light.id)}
           {#if scale >= 8}
-            <g transform={`translate(${light.x} ${light.y}) scale(${unit / scale})`}>
+            <g
+              transform={`translate(${light.x} ${light.y}) scale(${unit / scale})`}
+              pointer-events="none"
+            >
               <rect
                 x="-3.5"
                 y="-6"
@@ -894,6 +897,7 @@
               fill="#111827"
               stroke="#ffffff"
               stroke-width={(0.8 * unit) / scale}
+              pointer-events="none"
             />
           {/if}
         {/each}
@@ -940,6 +944,7 @@
           {#each arrowMarkers as arrow}
             <g
               transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${unit / scale})`}
+              pointer-events="none"
             >
               <path
                 d="M 8 0 L -5 -5 L -5 5 Z"
@@ -955,6 +960,7 @@
         {#if selectedArrow}
           <g
             transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${unit / scale})`}
+            pointer-events="none"
           >
             <path
               d="M 9 0 L -5 -5 L -5 5 Z"
@@ -1037,6 +1043,7 @@
             r={(11 * unit) / scale}
             fill={marker.color}
             opacity="0.12"
+            pointer-events="none"
           />
           <circle
             cx={marker.x}
@@ -1045,13 +1052,17 @@
             fill="none"
             stroke={marker.color}
             stroke-width={(2.5 * unit) / scale}
+            pointer-events="none"
           />
         {/each}
 
         {#each incidentSegments as segment (segment.key)}
           {#if scale >= 1.8}
             {@const labelWidth = (segment.label.length * 6 + 16) * (unit / scale)}
-            <g transform={`translate(${segment.x} ${segment.y - (13 * unit) / scale})`}>
+            <g
+              transform={`translate(${segment.x} ${segment.y - (13 * unit) / scale})`}
+              pointer-events="none"
+            >
               <rect
                 x={-labelWidth / 2}
                 y={(-8 * unit) / scale}
