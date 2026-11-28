@@ -44,11 +44,18 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	params.DelayS = clampInt(params.DelayS, 60, 1800, 420)
 	params.GPSDropPct = clampFloat(params.GPSDropPct, 0, 20, 2)
 
+	// Event buses should run on routes with enough stops to make the
+	// violation observable, so order the plan by stop count.
+	ordered := append([]model.Route(nil), routes...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return len(ordered[i].Stops) > len(ordered[j].Stops)
+	})
+
 	// Per-route counts take priority over the flat bus_count. This is the
 	// setting the operator uses to model a realistic fleet per route.
 	plan := make([]model.Route, 0, params.BusCount)
 	if len(params.BusCounts) > 0 {
-		for _, route := range routes {
+		for _, route := range ordered {
 			count := params.BusCounts[route.ID]
 			for i := 0; i < count; i++ {
 				plan = append(plan, route)
@@ -57,7 +64,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	}
 	if len(plan) == 0 {
 		for i := 0; i < params.BusCount; i++ {
-			plan = append(plan, routes[i%len(routes)])
+			plan = append(plan, ordered[i%len(ordered)])
 		}
 	}
 	if len(plan) == 0 {
@@ -177,6 +184,10 @@ func simulateBus(
 	stepS := params.GPSIntervalS
 
 	pace := 8.0 // m/s, matches the schedule offsets
+	if eventType == "delay" {
+		// A late bus runs the whole trip below the planned pace.
+		pace = 6.5
+	}
 	speed := 0.0
 	target := 0.0
 	targetDir := 1.0
@@ -188,6 +199,11 @@ func simulateBus(
 	outlierStart := int(0.70 * tripDuration)
 	outlierEnd := outlierStart + 30
 	delayStart := int(0.35 * tripDuration)
+	if eventType == "delay" {
+		// Start the pause early enough that the bus still passes many stops
+		// afterwards, otherwise the checker sees only on-time stops.
+		delayStart = int(0.05 * tripDuration)
+	}
 	delayEnd := delayStart + params.DelayS
 
 	distance := 0.0
@@ -203,7 +219,7 @@ func simulateBus(
 
 	dwellUntil := -1
 	stopCooldown := 0
-	nextJam := 300 + int(rng.Float64()*300)
+	nextJam := 600 + int(rng.Float64()*300)
 	jamUntil := -1
 
 	// Keep the bus near the planned pace while letting its speed vary:
@@ -267,18 +283,21 @@ func simulateBus(
 
 		if !paused {
 			if second >= nextJam {
-				jamUntil = second + 45 + int(rng.Float64()*60)
-				nextJam = second + 240 + int(rng.Float64()*300)
+				jamUntil = second + 30 + int(rng.Float64()*30)
+				nextJam = second + 600 + int(rng.Float64()*300)
 			}
-			desired := pace + errorMeters()*0.35
-			if desired > 13.5 {
-				desired = 13.5
+			desired := pace + errorMeters()*0.5
+			if desired > 15 {
+				desired = 15
 			}
 			if desired < 0 {
 				desired = 0
 			}
-			if second < jamUntil && desired > 5 {
-				desired = 5
+			if second < jamUntil && desired > 6 {
+				desired = 6
+			}
+			if eventType == "delay" && second >= delayStart && desired > pace {
+				desired = pace
 			}
 			if second < dwellUntil {
 				desired = 0
@@ -414,8 +433,8 @@ func simulateBus(
 			Type:        "delay",
 			VehicleID:   vehicleID,
 			StartTS:     start.Add(time.Duration(delayStart) * time.Second),
-			EndTS:       start.Add(time.Duration(delayEnd) * time.Second),
-			DurationS:   delayEnd - delayStart,
+			EndTS:       start.Add(time.Duration(delayEnd+1800) * time.Second),
+			DurationS:   params.DelayS + 1800,
 			Severity:    "critical",
 			GroundTruth: true,
 			Explanation: fmt.Sprintf("Заложенное опоздание %d с на остановке", params.DelayS),

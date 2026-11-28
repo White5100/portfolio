@@ -11,6 +11,7 @@
   let routes = $state<Route[]>([]);
   let selectedEvents = $state<string[]>([...allEvents]);
   let counts = $state<Record<string, number>>({});
+  let routeQuery = $state('');
   let seed = $state(42);
   let duration = $state(3600);
   let deviationM = $state(300);
@@ -42,6 +43,12 @@
 
   const totalBuses = $derived(
     routes.reduce((sum, route) => sum + Math.max(0, Number(counts[route.id] ?? 0)), 0),
+  );
+  const filteredRoutes = $derived(
+    routes.filter((route) => {
+      const q = routeQuery.trim().toLowerCase();
+      return q === '' || route.name.toLowerCase().includes(q) || route.id.toLowerCase().includes(q);
+    }),
   );
 
   function toggle(list: string[], value: string): string[] {
@@ -198,43 +205,6 @@
       }}
     >
       <div class="rounded-xl border border-border bg-surface p-4">
-        <div class="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold">{copy.scenario.fleet}</h2>
-            <p class="mt-1 text-xs text-muted">{copy.scenario.perRoute}</p>
-          </div>
-          <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
-            {copy.scenario.total}: {totalBuses}
-          </span>
-        </div>
-        {#if routes.length === 0}
-          <div class="mt-3">
-            <EmptyState title={copy.common.empty} />
-          </div>
-        {:else}
-          <div class="mt-3 space-y-2">
-            {#each routes as route (route.id)}
-              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2">
-                <span class="min-w-0 text-sm">
-                  <span class="block truncate font-medium">{route.name}</span>
-                  <span class="text-[11px] text-muted">{route.stops.length} {copy.scenario.stopsShort}</span>
-                </span>
-                <input
-                  class="w-20 rounded-lg border border-border bg-surface px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-accent"
-                  type="number"
-                  min="0"
-                  max="200"
-                  name={`buses_${route.id}`}
-                  toolparamdescription={`Number of buses on route ${route.name}`}
-                  bind:value={counts[route.id]}
-                />
-              </label>
-            {/each}
-          </div>
-        {/if}
-      </div>
-
-      <div class="rounded-xl border border-border bg-surface p-4">
         <h2 class="text-sm font-semibold">{copy.scenario.tuning}</h2>
         <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <label class="block text-xs text-muted">
@@ -358,6 +328,52 @@
           </label>
         </div>
       </div>
+
+      <details class="rounded-xl border border-border bg-surface">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
+          <div class="min-w-0">
+            <span class="text-sm font-semibold">{copy.scenario.fleet}</span>
+            <p class="mt-1 text-xs text-muted">{copy.scenario.perRoute}</p>
+          </div>
+          <span class="shrink-0 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+            {copy.scenario.total}: {totalBuses}
+          </span>
+        </summary>
+        <div class="border-t border-border p-4">
+          <label class="block">
+            <span class="sr-only">{copy.scenario.routeSearch}</span>
+            <input
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="search"
+              placeholder={copy.scenario.routeSearchPlaceholder}
+              bind:value={routeQuery}
+            />
+          </label>
+          {#if filteredRoutes.length === 0}
+            <p class="mt-3 text-xs text-muted">{copy.filters.empty}</p>
+          {:else}
+            <div class="scrollbar-thin mt-3 max-h-[360px] space-y-2 overflow-y-auto pr-1">
+              {#each filteredRoutes as route (route.id)}
+                <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2">
+                  <span class="min-w-0 text-sm">
+                    <span class="block truncate font-medium">{route.name}</span>
+                    <span class="text-[11px] text-muted">{route.stops.length} {copy.scenario.stopsShort}</span>
+                  </span>
+                  <input
+                    class="w-20 rounded-lg border border-border bg-surface px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-accent"
+                    type="number"
+                    min="0"
+                    max="200"
+                    name={`buses_${route.id}`}
+                    toolparamdescription={`Number of buses on route ${route.name}`}
+                    bind:value={counts[route.id]}
+                  />
+                </label>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </details>
 
       <button
         type="submit"

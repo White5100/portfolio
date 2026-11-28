@@ -12,6 +12,20 @@
   let demo = $state(false);
   let loading = $state(true);
   let error = $state('');
+  let query = $state('');
+
+  const filteredTrips = $derived(
+    trips.filter((trip) => {
+      const q = query.trim().toLowerCase();
+      if (q === '') return true;
+      return (
+        trip.id.toLowerCase().includes(q) ||
+        trip.vehicle_id.toLowerCase().includes(q) ||
+        trip.route_id.toLowerCase().includes(q) ||
+        trip.verdict.toLowerCase().includes(q)
+      );
+    }),
+  );
 
   onMount(async () => {
     loading = true;
@@ -52,6 +66,15 @@
       <p class="mt-1 text-sm text-muted">{copy.reports.subtitle}</p>
     </div>
     <div class="flex flex-wrap gap-2">
+      <label>
+        <span class="sr-only">{copy.reports.search}</span>
+        <input
+          class="w-56 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text outline-none focus:border-accent"
+          type="search"
+          placeholder={copy.reports.searchPlaceholder}
+          bind:value={query}
+        />
+      </label>
       {#if !demo}
         <a
           class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
@@ -97,7 +120,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each trips as trip}
+            {#each filteredTrips as trip}
               <tr class="border-b border-border/60 last:border-0 hover:bg-surface-2/60">
                 <td class="px-4 py-3">
                   <a class="text-accent hover:underline" href={`#/trip/${trip.id}`}>

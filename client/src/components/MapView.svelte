@@ -304,7 +304,16 @@
     }
   }
 
+  const selectedBus = $derived(busMarkers.find((bus) => bus.vehicle_id === selectedVehicle) ?? null);
+  const selectedBackward = $derived(selectedBus ? !selectedBus.forward : false);
   const hoveredBus = $derived(busMarkers.find((bus) => bus.vehicle_id === hovered) ?? null);
+
+  function routeStroke(routeId: string): string {
+    if (highlightRoute !== '' && routeId === highlightRoute && selectedBackward) {
+      return 'var(--color-direction-back)';
+    }
+    return 'var(--color-route)';
+  }
   const hoveredPos = $derived(
     hoveredBus
       ? {
@@ -365,15 +374,17 @@
             stroke-linecap="round"
             stroke-linejoin="round"
             opacity={dimmed ? 0.35 : 1}
+            vector-effect="non-scaling-stroke"
           />
           <polyline
             points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
-            stroke="var(--color-route)"
+            stroke={routeStroke(route.id)}
             stroke-width={dimmed ? 2 : 5}
             stroke-linecap="round"
             stroke-linejoin="round"
             opacity={dimmed ? 0.25 : 1}
+            vector-effect="non-scaling-stroke"
           />
           {#if !dimmed && (routes.length <= 6 || route.id === highlightRoute)}
             {#each route.stops as stop (stop.id)}
@@ -382,9 +393,13 @@
                 cy={stop.y}
                 r="6.5"
                 fill="#ffffff"
-                stroke="var(--color-route)"
+                stroke={routeStroke(route.id)}
                 stroke-width="3"
               />
+            {/each}
+          {:else if highlightRoute === ''}
+            {#each route.stops as stop (stop.id)}
+              <circle cx={stop.x} cy={stop.y} r="2" fill="var(--color-route)" opacity="0.45" />
             {/each}
           {/if}
         {/each}
@@ -407,6 +422,7 @@
             stroke-dasharray="10 7"
             stroke-linecap="round"
             stroke-linejoin="round"
+            vector-effect="non-scaling-stroke"
           />
         {/if}
 
@@ -420,6 +436,7 @@
               stroke="var(--color-danger)"
               stroke-width="6"
               stroke-linecap="round"
+              vector-effect="non-scaling-stroke"
             />
           {/if}
         {/each}
@@ -443,17 +460,17 @@
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 12 : 9}
+              r={(bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 12 : 9) / scale}
               fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
               opacity="0.16"
             />
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={bus.vehicle_id === selectedVehicle ? 7 : 5}
+              r={(bus.vehicle_id === selectedVehicle ? 7 : 5) / scale}
               fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
               stroke="#ffffff"
-              stroke-width="2"
+              stroke-width={2 / scale}
             />
           </g>
         {/each}
@@ -462,7 +479,7 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r="13"
+            r={13 / scale}
             fill={marker.severity === 'critical'
               ? 'var(--color-danger)'
               : 'var(--color-warning)'}
@@ -471,12 +488,12 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r="8"
+            r={8 / scale}
             fill="none"
             stroke={marker.severity === 'critical'
               ? 'var(--color-danger)'
               : 'var(--color-warning)'}
-            stroke-width="3"
+            stroke-width={3 / scale}
           />
         {/each}
       </g>
