@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BackButton from '../components/BackButton.svelte';
   import { copy } from '../lib/i18n';
 
   const sections = $derived([
@@ -12,6 +13,8 @@
 </script>
 
 <section class="space-y-4">
+  <BackButton label={copy.privacy.back} />
+
   <header>
     <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.privacy.title}</h1>
     <p class="mt-1 text-sm text-muted">{copy.privacy.subtitle}</p>
@@ -26,7 +29,7 @@
     {/each}
   </div>
 
-  <a class="inline-block text-sm text-accent underline underline-offset-2" href="#/">
-    {copy.privacy.back}
+  <a class="inline-block text-sm text-accent underline underline-offset-2" href="#/cookies">
+    {copy.cookie.cookiePolicy}
   </a>
 </section>

@@ -129,9 +129,9 @@
       {/if}
       <div class={`space-y-4 transition-opacity ${rechecking ? 'opacity-40' : 'opacity-100'}`}>
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Metric label={copy.quality.precision} value={quality.precision.toFixed(2)} tone={quality.precision >= 0.9 ? 'success' : 'warning'} />
-      <Metric label={copy.quality.recall} value={quality.recall.toFixed(2)} tone={quality.recall >= 0.9 ? 'success' : 'warning'} />
-      <Metric label={copy.quality.f1} value={quality.f1.toFixed(2)} tone={quality.f1 >= 0.9 ? 'success' : 'warning'} />
+      <Metric label={copy.quality.precision} value={quality.precision.toFixed(2)} tip={copy.quality.precisionTip} tone={quality.precision >= 0.9 ? 'success' : 'warning'} />
+      <Metric label={copy.quality.recall} value={quality.recall.toFixed(2)} tip={copy.quality.recallTip} tone={quality.recall >= 0.9 ? 'success' : 'warning'} />
+      <Metric label={copy.quality.f1} value={quality.f1.toFixed(2)} tip={copy.quality.f1Tip} tone={quality.f1 >= 0.9 ? 'success' : 'warning'} />
       <Metric
         label={`${copy.quality.matched} / ${quality.ground_truth}`}
         value={`${quality.matched}`}

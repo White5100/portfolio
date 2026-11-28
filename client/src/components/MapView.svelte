@@ -11,6 +11,7 @@
     height?: string;
     selectedVehicle?: string;
     onselect?: (vehicleID: string) => void;
+    onclear?: () => void;
     deviationThresholdM?: number;
     highlightRoute?: string;
   };
@@ -23,6 +24,7 @@
     height = '520px',
     selectedVehicle = '',
     onselect = () => {},
+    onclear = () => {},
     deviationThresholdM = 0,
     highlightRoute = '',
   }: Props = $props();
@@ -31,11 +33,19 @@
   const TILE = 256;
   const TILE_COUNT = 2 ** ZOOM;
   const VIEW_W = 1000;
-  let frameW = $state(1000);
+  const MIN_SCALE = 1;
+  const MAX_SCALE = 24;
+  const KEY_PAN_PX = 90;  let frameW = $state(1000);
   let frameH = $state(600);
 
   const aspect = $derived(frameH > 0 ? frameW / frameH : 5 / 3);
   const VIEW_H = $derived(VIEW_W / aspect);
+  // How many SVG units one CSS pixel covers. Marker radii are divided by this
+  // and by the current zoom, so dots keep the same screen size at any zoom.
+  const unit = $derived(VIEW_W / Math.max(frameW, 1));
+  // The desktop viewport is much wider, so the same raster patch runs out of
+  // detail sooner. Phones can go deeper before the basemap starts to blur.
+  const maxScale = $derived(frameW >= 1024 ? 16 : MAX_SCALE);
 
   const fallback = { minLon: 73.36, maxLon: 73.43, minLat: 61.235, maxLat: 61.27 };
 
@@ -109,6 +119,9 @@
   }
 
   const SPRITE = { x: 5760, y: 2314, w: 15, h: 9 };
+  // Higher-detail z14 patch of central Surgut drawn over the z13 basemap.
+  // It is prefetched at build time, so the demo still needs no network tiles.
+  const DETAIL = { x: 11524, y: 4632, w: 17, h: 14, zoom: 14 };
 
   const sprite = $derived.by(() => {
     const scale = VIEW_W / view.width;
@@ -117,6 +130,17 @@
       y: (SPRITE.y * TILE - view.minY) * scale,
       width: SPRITE.w * TILE * scale,
       height: SPRITE.h * TILE * scale,
+    };
+  });
+
+  const detail = $derived.by(() => {
+    const scale = VIEW_W / view.width;
+    const k = 2 ** (ZOOM - DETAIL.zoom);
+    return {
+      x: (DETAIL.x * TILE * k - view.minX) * scale,
+      y: (DETAIL.y * TILE * k - view.minY) * scale,
+      width: DETAIL.w * TILE * k * scale,
+      height: DETAIL.h * TILE * k * scale,
     };
   });
 
@@ -178,7 +202,8 @@
     }),
   );
 
-  function nearestByTime(points: Point[], ts: string): Point | null {    const target = new Date(ts).getTime();
+  function nearestByTime(points: Point[], ts: string): Point | null {
+    const target = new Date(ts).getTime();
     if (Number.isNaN(target) || points.length === 0) {
       return null;
     }
@@ -229,8 +254,23 @@
   let ty = $state(0);
   let dragging = $state(false);
   let container: HTMLDivElement;
-  let drag = { clientX: 0, clientY: 0, tx: 0, ty: 0 };
   let hovered = $state<string>('');
+
+  type Tracked = { x: number; y: number; clientX: number; clientY: number };
+  type Pinch = {
+    distance: number;
+    cx: number;
+    cy: number;
+    scale: number;
+    tx: number;
+    ty: number;
+  };
+
+  let pointers = new Map<number, Tracked>();
+  let panStart = { clientX: 0, clientY: 0, tx: 0, ty: 0 };
+  let pinchStart: Pinch | null = null;
+  let moved = false;
+  let pressedVehicle = '';
 
   onMount(() => {
     const element = container;
@@ -240,10 +280,14 @@
   });
 
   function clampView(): void {
-    const minTx = VIEW_W * (1 - scale);
-    const minTy = VIEW_H * (1 - scale);
-    tx = Math.min(0, Math.max(minTx, tx));
-    ty = Math.min(0, Math.max(minTy, ty));
+    // A small margin keeps one-finger panning responsive even when the whole
+    // city fits the viewport, while the stitched basemap still stays in reach.
+    const marginX = VIEW_W * 0.35;
+    const marginY = VIEW_H * 0.35;
+    const minTx = VIEW_W * (1 - scale) - marginX;
+    const minTy = VIEW_H * (1 - scale) - marginY;
+    tx = Math.min(marginX, Math.max(minTx, tx));
+    ty = Math.min(marginY, Math.max(minTy, ty));
   }
 
   function resetView(): void {
@@ -252,7 +296,7 @@
     ty = 0;
   }
 
-  function toSvg(event: PointerEvent | WheelEvent): { x: number; y: number } {
+  function toSvg(event: { clientX: number; clientY: number }): { x: number; y: number } {
     const rect = container.getBoundingClientRect();
     return {
       x: ((event.clientX - rect.left) / rect.width) * VIEW_W,
@@ -261,7 +305,7 @@
   }
 
   function zoomAt(point: { x: number; y: number }, factor: number): void {
-    const next = Math.min(8, Math.max(1, scale * factor));
+    const next = Math.min(maxScale, Math.max(MIN_SCALE, scale * factor));
     const k = next / scale;
     tx = point.x - (point.x - tx) * k;
     ty = point.y - (point.y - ty) * k;
@@ -275,33 +319,163 @@
   }
 
   function onPointerDown(event: PointerEvent): void {
-    if (event.button !== 0) {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
       return;
     }
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a')) {
       return;
     }
-    dragging = true;
-    drag = { clientX: event.clientX, clientY: event.clientY, tx, ty };
+    pressedVehicle = target?.closest('g[role="button"]')?.getAttribute('aria-label') ?? '';
+    if (event.pointerType !== 'mouse') {
+      hovered = '';
+    }
+    container.focus({ preventScroll: true });
     container.setPointerCapture(event.pointerId);
+    const point = toSvg(event);
+    pointers.set(event.pointerId, {
+      x: point.x,
+      y: point.y,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
+    moved = false;
+    if (pointers.size === 1) {
+      dragging = true;
+      pinchStart = null;
+      panStart = { clientX: event.clientX, clientY: event.clientY, tx, ty };
+    } else if (pointers.size === 2) {
+      dragging = false;
+      const [a, b] = [...pointers.values()];
+      pinchStart = {
+        distance: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        cx: (a.x + b.x) / 2,
+        cy: (a.y + b.y) / 2,
+        scale,
+        tx,
+        ty,
+      };
+    }
   }
 
   function onPointerMove(event: PointerEvent): void {
+    const tracked = pointers.get(event.pointerId);
+    if (!tracked) {
+      return;
+    }
+    const point = toSvg(event);
+    pointers.set(event.pointerId, {
+      x: point.x,
+      y: point.y,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
+
+    if (pointers.size >= 2 && pinchStart) {
+      const [a, b] = [...pointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const cx = (a.x + b.x) / 2;
+      const cy = (a.y + b.y) / 2;
+      const next = Math.min(
+        maxScale,
+        Math.max(MIN_SCALE, (pinchStart.scale * distance) / pinchStart.distance),
+      );
+      const k = next / pinchStart.scale;
+      tx = cx - k * (pinchStart.cx - pinchStart.tx);
+      ty = cy - k * (pinchStart.cy - pinchStart.ty);
+      scale = next;
+      clampView();
+      moved = true;
+      return;
+    }
+
     if (!dragging) {
       return;
     }
     const rect = container.getBoundingClientRect();
-    tx = drag.tx + ((event.clientX - drag.clientX) / rect.width) * VIEW_W;
-    ty = drag.ty + ((event.clientY - drag.clientY) / rect.height) * VIEW_H;
+    const dx = event.clientX - panStart.clientX;
+    const dy = event.clientY - panStart.clientY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      moved = true;
+    }
+    tx = panStart.tx + (dx / rect.width) * VIEW_W;
+    ty = panStart.ty + (dy / rect.height) * VIEW_H;
     clampView();
   }
 
-  function onPointerUp(event: PointerEvent): void {
-    dragging = false;
+  function finishPointer(event: PointerEvent, allowClear: boolean): void {
+    if (!pointers.has(event.pointerId)) {
+      return;
+    }
+    pointers.delete(event.pointerId);
     if (container.hasPointerCapture(event.pointerId)) {
       container.releasePointerCapture(event.pointerId);
     }
+
+    if (pointers.size === 1) {
+      const [remaining] = [...pointers.values()];
+      pinchStart = null;
+      dragging = true;
+      moved = true;
+      panStart = {
+        clientX: remaining.clientX,
+        clientY: remaining.clientY,
+        tx,
+        ty,
+      };
+      return;
+    }
+
+    dragging = false;
+    pinchStart = null;
+    if (pointers.size === 0) {
+      if (!moved) {
+        if (pressedVehicle !== '') {
+          onselect(pressedVehicle);
+        } else if (allowClear) {
+          onclear();
+        }
+      }
+      pressedVehicle = '';
+      moved = false;
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    const step = (KEY_PAN_PX * unit) / scale;
+    switch (event.key) {
+      case 'ArrowLeft':
+        tx += step;
+        break;
+      case 'ArrowRight':
+        tx -= step;
+        break;
+      case 'ArrowUp':
+        ty += step;
+        break;
+      case 'ArrowDown':
+        ty -= step;
+        break;
+      case '+':
+      case '=':
+        zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1.4);
+        break;
+      case '-':
+      case '_':
+        zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1 / 1.4);
+        break;
+      case '0':
+      case 'Home':
+        resetView();
+        break;
+      case 'Escape':
+        onclear();
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    clampView();
   }
 
   const selectedBus = $derived(busMarkers.find((bus) => bus.vehicle_id === selectedVehicle) ?? null);
@@ -314,6 +488,7 @@
     }
     return 'var(--color-route)';
   }
+
   const hoveredPos = $derived(
     hoveredBus
       ? {
@@ -324,21 +499,29 @@
   );
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={container}
   bind:clientWidth={frameW}
   bind:clientHeight={frameH}
-  class="relative h-[52vh] min-h-[320px] touch-none overflow-hidden rounded-xl border border-border bg-map-bg sm:h-[var(--map-h)]"
+  class="relative h-[58vh] min-h-[340px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
   style={`--map-h:${height}`}
   role="application"
+  tabindex="0"
   aria-label={copy.map.ariaLabel}
+  aria-describedby="map-keyboard-hint"
   onpointerdown={onPointerDown}
   onpointermove={onPointerMove}
-  onpointerup={onPointerUp}
-  onpointercancel={onPointerUp}
+  onpointerup={(event) => finishPointer(event, true)}
+  onpointercancel={(event) => finishPointer(event, false)}
+  onkeydown={onKeyDown}
+  ondblclick={(event) => zoomAt(toSvg(event), 1.6)}
   class:cursor-grabbing={dragging}
   class:cursor-grab={!dragging}
 >
+  <span id="map-keyboard-hint" class="sr-only">{copy.map.keyboardHint}</span>
+
   {#if routes.length === 0 && track.length === 0}
     <div class="flex h-full items-center justify-center text-sm text-muted">
       {copy.common.empty}
@@ -360,6 +543,14 @@
             y={sprite.y}
             width={sprite.width}
             height={sprite.height}
+            preserveAspectRatio="none"
+          />
+          <image
+            href="/map/surgut-detail.webp"
+            x={detail.x}
+            y={detail.y}
+            width={detail.width}
+            height={detail.height}
             preserveAspectRatio="none"
           />
         </g>
@@ -386,20 +577,26 @@
             opacity={dimmed ? 0.25 : 1}
             vector-effect="non-scaling-stroke"
           />
-          {#if !dimmed && (routes.length <= 6 || route.id === highlightRoute)}
+          {#if !dimmed && (highlightRoute !== '' || scale >= 3)}
             {#each route.stops as stop (stop.id)}
               <circle
                 cx={stop.x}
                 cy={stop.y}
-                r="6.5"
+                r={(3.2 * unit) / scale}
                 fill="#ffffff"
                 stroke={routeStroke(route.id)}
-                stroke-width="3"
+                stroke-width={(1.4 * unit) / scale}
               />
             {/each}
-          {:else if highlightRoute === ''}
+          {:else if highlightRoute === '' && scale >= 2}
             {#each route.stops as stop (stop.id)}
-              <circle cx={stop.x} cy={stop.y} r="2" fill="var(--color-route)" opacity="0.45" />
+              <circle
+                cx={stop.x}
+                cy={stop.y}
+                r={(1.5 * unit) / scale}
+                fill={routeStroke(route.id)}
+                opacity="0.4"
+              />
             {/each}
           {/if}
         {/each}
@@ -413,6 +610,7 @@
             stroke-linecap="round"
             stroke-linejoin="round"
             opacity="0.9"
+            vector-effect="non-scaling-stroke"
           />
           <polyline
             points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
@@ -447,30 +645,35 @@
             tabindex="0"
             aria-label={bus.vehicle_id}
             class="cursor-pointer"
-            onpointerdown={(event) => event.stopPropagation()}
-            onpointerenter={() => (hovered = bus.vehicle_id)}
+            onpointerenter={(event) => {
+              if (event.pointerType === 'mouse') {
+                hovered = bus.vehicle_id;
+              }
+            }}
             onpointerleave={() => (hovered = '')}
-            onclick={() => onselect(bus.vehicle_id)}
             onkeydown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
                 onselect(bus.vehicle_id);
               }
             }}
           >
+            <circle cx={bus.x} cy={bus.y} r={(14 * unit) / scale} fill="transparent" />
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={(bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 12 : 9) / scale}
+              r={((bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 10 : 8) * unit) /
+                scale}
               fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
               opacity="0.16"
             />
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={(bus.vehicle_id === selectedVehicle ? 7 : 5) / scale}
+              r={((bus.vehicle_id === selectedVehicle ? 6 : 4.5) * unit) / scale}
               fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
               stroke="#ffffff"
-              stroke-width={2 / scale}
+              stroke-width={(2 * unit) / scale}
             />
           </g>
         {/each}
@@ -479,7 +682,7 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r={13 / scale}
+            r={(11 * unit) / scale}
             fill={marker.severity === 'critical'
               ? 'var(--color-danger)'
               : 'var(--color-warning)'}
@@ -488,16 +691,41 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r={8 / scale}
+            r={(7 * unit) / scale}
             fill="none"
             stroke={marker.severity === 'critical'
               ? 'var(--color-danger)'
               : 'var(--color-warning)'}
-            stroke-width={3 / scale}
+            stroke-width={(2.5 * unit) / scale}
           />
         {/each}
       </g>
     </svg>
+
+    {#if selectedBus}
+      <div
+        class="absolute top-2 left-2 z-10 flex max-w-[calc(100%-5.5rem)] items-center gap-2 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
+      >
+        <span
+          class="h-2 w-2 shrink-0 rounded-full"
+          class:bg-route={selectedBus.forward}
+          class:bg-direction-back={!selectedBus.forward}
+        ></span>
+        <span class="truncate font-semibold text-text">{selectedBus.vehicle_id}</span>
+        {#if selectedBus.route_id}
+          <span class="hidden truncate text-[11px] text-muted sm:inline">{selectedBus.route_id}</span>
+        {/if}
+        <button
+          type="button"
+          class="ml-1 grid h-6 w-6 shrink-0 place-items-center rounded-md text-base leading-none text-muted hover:bg-surface-2 hover:text-text"
+          aria-label={copy.map.clearSelection}
+          title={copy.map.clearSelection}
+          onclick={onclear}
+        >
+          ×
+        </button>
+      </div>
+    {/if}
 
     {#if hoveredBus && hoveredPos}
       <div
@@ -518,23 +746,26 @@
       <button
         type="button"
         aria-label={copy.map.zoomIn}
-        class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface text-base text-text shadow-sm hover:bg-surface-2"
-        onclick={() => zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1.3)}
+        title={`${copy.map.zoomIn} (+)`}
+        class="grid h-10 w-10 place-items-center rounded-lg border border-border bg-surface text-base text-text shadow-sm hover:bg-surface-2 sm:h-8 sm:w-8"
+        onclick={() => zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1.4)}
       >
         +
       </button>
       <button
         type="button"
         aria-label={copy.map.zoomOut}
-        class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface text-base text-text shadow-sm hover:bg-surface-2"
-        onclick={() => zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1 / 1.3)}
+        title={`${copy.map.zoomOut} (−)`}
+        class="grid h-10 w-10 place-items-center rounded-lg border border-border bg-surface text-base text-text shadow-sm hover:bg-surface-2 sm:h-8 sm:w-8"
+        onclick={() => zoomAt({ x: VIEW_W / 2, y: VIEW_H / 2 }, 1 / 1.4)}
       >
         −
       </button>
       <button
         type="button"
         aria-label={copy.map.resetView}
-        class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface text-[11px] text-text shadow-sm hover:bg-surface-2"
+        title={`${copy.map.resetView} (0)`}
+        class="grid h-10 w-10 place-items-center rounded-lg border border-border bg-surface text-[11px] text-text shadow-sm hover:bg-surface-2 sm:h-8 sm:w-8"
         onclick={resetView}
       >
         1:1
@@ -542,7 +773,7 @@
     </div>
 
     <div
-      class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-lg border border-border bg-surface/95 px-3 py-2 text-[11px] text-muted shadow-sm"
+      class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-2.5 gap-y-0.5 rounded-lg border border-border bg-surface/95 py-1.5 pr-16 pl-2.5 text-[10px] text-muted shadow-sm sm:gap-x-3 sm:gap-y-1 sm:py-2 sm:pr-20 sm:pl-3 sm:text-[11px]"
     >
       <span class="flex items-center gap-1.5">
         <span class="h-1 w-4 rounded-full bg-route"></span>{copy.map.planned}
@@ -564,15 +795,16 @@
           <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviation}
         </span>
       {/if}
+      <span class="hidden w-full text-[10px] leading-snug text-muted/80 sm:block">{copy.map.keyboardHint}</span>
+      <span class="w-full text-[10px] leading-snug text-muted/80 sm:hidden">{copy.map.touchHint}</span>
+      <a
+        class="ml-auto text-[10px] text-muted/80 hover:text-accent"
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {copy.map.attribution}
+      </a>
     </div>
-
-    <a
-      class="absolute right-2 bottom-2 rounded bg-surface/90 px-1.5 py-0.5 text-[10px] text-muted hover:text-accent"
-      href="https://www.openstreetmap.org/copyright"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {copy.map.attribution}
-    </a>
   {/if}
 </div>

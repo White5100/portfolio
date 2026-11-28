@@ -1,18 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { readConsent, saveConsent, type ConsentValue } from '../lib/consent';
   import { copy } from '../lib/i18n';
-
-  const STORAGE_KEY = 'rp-cookie-consent';
 
   let visible = $state(false);
   let details = $state(false);
 
   onMount(() => {
-    try {
-      visible = !localStorage.getItem(STORAGE_KEY);
-    } catch {
-      visible = true;
-    }
+    visible = readConsent() === null;
     const open = (): void => {
       details = true;
       visible = true;
@@ -21,34 +16,29 @@
     return () => window.removeEventListener('rp:cookie-settings', open);
   });
 
-  function choose(value: 'all' | 'necessary'): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, value);
-      document.cookie = `rp_consent=${value}; Max-Age=31536000; Path=/; SameSite=Lax`;
-    } catch {
-      // Storage may be blocked; the banner should still close.
-    }
+  function choose(value: ConsentValue): void {
+    saveConsent(value);
     visible = false;
   }
 </script>
 
 {#if visible}
-  <div class="fixed bottom-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2">
+  <div class="fixed bottom-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2">
     <div
       role="dialog"
       aria-labelledby="cookie-title"
       aria-describedby="cookie-text"
-      class="relative rounded-xl border border-border bg-surface p-4 shadow-lg sm:p-5"
+      class="relative max-h-[85dvh] overflow-y-auto rounded-xl border border-border bg-surface p-4 shadow-lg sm:p-5"
     >
       <button
         type="button"
-        class="absolute top-2 right-2 grid h-7 w-7 place-items-center rounded-md text-lg leading-none text-muted hover:bg-surface-2 hover:text-text"
+        class="absolute top-2 right-2 grid h-8 w-8 place-items-center rounded-md text-lg leading-none text-muted hover:bg-surface-2 hover:text-text"
         aria-label={copy.common.close}
         onclick={() => choose('necessary')}
       >
         ×
       </button>
-      <div class="flex items-start gap-3 pr-6">
+      <div class="flex items-start gap-3 pr-8">
         <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4Z" />
@@ -75,6 +65,9 @@
             >
               {copy.cookie.more}
             </button>
+            <a class="text-xs font-medium text-accent underline underline-offset-2" href="#/cookies">
+              {copy.cookie.cookiePolicy}
+            </a>
             <a class="text-xs font-medium text-accent underline underline-offset-2" href="#/privacy">
               {copy.cookie.policy}
             </a>
