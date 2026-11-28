@@ -489,7 +489,9 @@
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.reports.route}</dt>
-              <dd class="text-text">{selectedBus.route_id ?? '—'}</dd>
+              <dd class="text-text">
+                {(routes.find((r) => r.id === selectedBus?.route_id)?.name ?? selectedBus.route_id ?? '—').replace(/^Маршрут\s*/, '')}
+              </dd>
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.common.speed}</dt>
