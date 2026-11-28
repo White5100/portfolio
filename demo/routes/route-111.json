@@ -1,6 +1,6 @@
 {
   "id": "route-111",
-  "name": "Автобус №111",
+  "name": "Маршрут №111",
   "geometry": [
     [
       73.378768,
@@ -166,7 +166,7 @@
       "lon": 73.362163,
       "lat": 61.322989,
       "seq": 2,
-      "scheduled_offset_s": 660
+      "scheduled_offset_s": 658
     }
   ],
   "schedule": [

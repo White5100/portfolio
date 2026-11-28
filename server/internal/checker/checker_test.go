@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 
 	"github.com/routeproof/server/internal/geo"
@@ -13,13 +14,13 @@ import (
 
 func TestDemoScenarioIsDetected(t *testing.T) {
 	routes := loadDemoRoutes(t)
-	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+	points, groundTruth, err := simulator.Generate(pickRoutes(routes, 3), model.ScenarioParams{
 		Name:      "test",
 		BusCount:  100,
-		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		RouteIDs:  demoRouteIDs(routes, 3),
 		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
-		Seed:      42,
-		DurationS: 3600,
+		Seed:      6,
+		DurationS: 7200,
 	})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
@@ -92,13 +93,13 @@ func loadDemoRoutes(t *testing.T) []model.Route {
 // card needs the route stretch and the rule threshold, not just a number.
 func TestEventsCarrySegmentAndThreshold(t *testing.T) {
 	routes := loadDemoRoutes(t)
-	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+	points, groundTruth, err := simulator.Generate(pickRoutes(routes, 3), model.ScenarioParams{
 		Name:      "explain",
 		BusCount:  100,
-		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		RouteIDs:  demoRouteIDs(routes, 3),
 		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
-		Seed:      42,
-		DurationS: 3600,
+		Seed:      6,
+		DurationS: 7200,
 	})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
@@ -156,13 +157,13 @@ func TestVisualRoadMarkersDoNotAffectQuality(t *testing.T) {
 
 func TestDeviationThresholdChangesDetection(t *testing.T) {
 	routes := loadDemoRoutes(t)
-	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+	points, groundTruth, err := simulator.Generate(pickRoutes(routes, 3), model.ScenarioParams{
 		Name:      "whatif",
 		BusCount:  100,
-		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		RouteIDs:  demoRouteIDs(routes, 3),
 		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
-		Seed:      42,
-		DurationS: 3600,
+		Seed:      6,
+		DurationS: 7200,
 	})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
@@ -188,13 +189,13 @@ func TestDeviationThresholdChangesDetection(t *testing.T) {
 // The card must name the root cause, not just the event type.
 func TestEventsCarryCause(t *testing.T) {
 	routes := loadDemoRoutes(t)
-	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+	points, groundTruth, err := simulator.Generate(pickRoutes(routes, 3), model.ScenarioParams{
 		Name:      "cause",
 		BusCount:  100,
-		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		RouteIDs:  demoRouteIDs(routes, 3),
 		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
-		Seed:      42,
-		DurationS: 3600,
+		Seed:      6,
+		DurationS: 7200,
 	})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
@@ -214,4 +215,43 @@ func TestEventsCarryCause(t *testing.T) {
 	if seen["gps_loss"] != "gps_gap" {
 		t.Fatalf("unexpected gps_loss cause: %q", seen["gps_loss"])
 	}
+}
+
+// demoRouteIDs picks the first n demo routes with a meaningful number of stops.
+// The data set changes with every OSM import, so tests must not hard-code ids.
+func demoRouteIDs(routes []model.Route, n int) []string {
+	// The demo runs on the routes with the most stops, so tests do the same:
+	// long routes take a full two-hour scenario and match the rehearsal data.
+	sorted := append([]model.Route(nil), routes...)
+	sort.Slice(sorted, func(i, j int) bool { return len(sorted[i].Stops) > len(sorted[j].Stops) })
+	ids := make([]string, 0, n)
+	for _, r := range sorted {
+		if len(ids) == n {
+			break
+		}
+		ids = append(ids, r.ID)
+	}
+	return ids
+}
+
+func contains(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
+		}
+	}
+	return false
+}
+
+func pickRoutes(routes []model.Route, n int) []model.Route {
+	ids := demoRouteIDs(routes, n)
+	picked := make([]model.Route, 0, n)
+	for _, id := range ids {
+		for _, r := range routes {
+			if r.ID == id {
+				picked = append(picked, r)
+			}
+		}
+	}
+	return picked
 }

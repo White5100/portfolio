@@ -1,6 +1,6 @@
 {
   "id": "route-68",
-  "name": "Автобус №68",
+  "name": "Маршрут №68",
   "geometry": [
     [
       73.434444,
@@ -166,7 +166,7 @@
       "lon": 73.323976,
       "lat": 61.289063,
       "seq": 2,
-      "scheduled_offset_s": 796
+      "scheduled_offset_s": 791
     }
   ],
   "schedule": [

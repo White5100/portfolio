@@ -1,6 +1,6 @@
 {
   "id": "route-113",
-  "name": "Автобус №113",
+  "name": "Маршрут №113",
   "geometry": [
     [
       73.452233,
@@ -874,7 +874,7 @@
       "lon": 73.451507,
       "lat": 61.238281,
       "seq": 1,
-      "scheduled_offset_s": 0
+      "scheduled_offset_s": 5
     },
     {
       "id": "route-113-stop-2",
@@ -882,7 +882,7 @@
       "lon": 73.44636,
       "lat": 61.239783,
       "seq": 2,
-      "scheduled_offset_s": 44
+      "scheduled_offset_s": 56
     },
     {
       "id": "route-113-stop-3",
@@ -890,7 +890,7 @@
       "lon": 73.447677,
       "lat": 61.242268,
       "seq": 3,
-      "scheduled_offset_s": 114
+      "scheduled_offset_s": 92
     },
     {
       "id": "route-113-stop-4",
@@ -906,7 +906,7 @@
       "lon": 73.440685,
       "lat": 61.248222,
       "seq": 5,
-      "scheduled_offset_s": 204
+      "scheduled_offset_s": 200
     },
     {
       "id": "route-113-stop-6",
@@ -922,7 +922,7 @@
       "lon": 73.437539,
       "lat": 61.252105,
       "seq": 7,
-      "scheduled_offset_s": 285
+      "scheduled_offset_s": 258
     },
     {
       "id": "route-113-stop-8",
@@ -930,7 +930,7 @@
       "lon": 73.433644,
       "lat": 61.255268,
       "seq": 8,
-      "scheduled_offset_s": 309
+      "scheduled_offset_s": 306
     },
     {
       "id": "route-113-stop-9",
@@ -938,7 +938,7 @@
       "lon": 73.424154,
       "lat": 61.256793,
       "seq": 9,
-      "scheduled_offset_s": 423
+      "scheduled_offset_s": 377
     },
     {
       "id": "route-113-stop-10",
@@ -946,7 +946,7 @@
       "lon": 73.412256,
       "lat": 61.258218,
       "seq": 10,
-      "scheduled_offset_s": 468
+      "scheduled_offset_s": 459
     },
     {
       "id": "route-113-stop-11",
@@ -954,7 +954,7 @@
       "lon": 73.404867,
       "lat": 61.259052,
       "seq": 11,
-      "scheduled_offset_s": 516
+      "scheduled_offset_s": 510
     },
     {
       "id": "route-113-stop-12",
@@ -962,7 +962,7 @@
       "lon": 73.396439,
       "lat": 61.260127,
       "seq": 12,
-      "scheduled_offset_s": 518
+      "scheduled_offset_s": 568
     },
     {
       "id": "route-113-stop-13",
@@ -970,7 +970,7 @@
       "lon": 73.387352,
       "lat": 61.261094,
       "seq": 13,
-      "scheduled_offset_s": 640
+      "scheduled_offset_s": 630
     },
     {
       "id": "route-113-stop-14",
@@ -978,7 +978,7 @@
       "lon": 73.373117,
       "lat": 61.264763,
       "seq": 14,
-      "scheduled_offset_s": 763
+      "scheduled_offset_s": 746
     },
     {
       "id": "route-113-stop-15",
@@ -986,7 +986,7 @@
       "lon": 73.371594,
       "lat": 61.270575,
       "seq": 15,
-      "scheduled_offset_s": 796
+      "scheduled_offset_s": 832
     },
     {
       "id": "route-113-stop-16",
@@ -994,7 +994,7 @@
       "lon": 73.3757,
       "lat": 61.279766,
       "seq": 16,
-      "scheduled_offset_s": 925
+      "scheduled_offset_s": 963
     },
     {
       "id": "route-113-stop-17",
@@ -1002,7 +1002,7 @@
       "lon": 73.378554,
       "lat": 61.286133,
       "seq": 17,
-      "scheduled_offset_s": 1062
+      "scheduled_offset_s": 1053
     },
     {
       "id": "route-113-stop-18",
@@ -1018,7 +1018,7 @@
       "lon": 73.270225,
       "lat": 61.315819,
       "seq": 19,
-      "scheduled_offset_s": 2299
+      "scheduled_offset_s": 2292
     },
     {
       "id": "route-113-stop-20",
@@ -1026,7 +1026,7 @@
       "lon": 73.305888,
       "lat": 61.309938,
       "seq": 20,
-      "scheduled_offset_s": 2712
+      "scheduled_offset_s": 2710
     },
     {
       "id": "route-113-stop-21",
@@ -1034,7 +1034,7 @@
       "lon": 73.301298,
       "lat": 61.314077,
       "seq": 21,
-      "scheduled_offset_s": 2776
+      "scheduled_offset_s": 2773
     },
     {
       "id": "route-113-stop-22",
@@ -1050,7 +1050,7 @@
       "lon": 73.301736,
       "lat": 61.318638,
       "seq": 23,
-      "scheduled_offset_s": 2841
+      "scheduled_offset_s": 2839
     },
     {
       "id": "route-113-stop-24",
@@ -1058,7 +1058,7 @@
       "lon": 73.304013,
       "lat": 61.322989,
       "seq": 24,
-      "scheduled_offset_s": 2908
+      "scheduled_offset_s": 2905
     }
   ],
   "schedule": [

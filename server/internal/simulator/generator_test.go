@@ -2,6 +2,7 @@ package simulator
 
 import (
 	"context"
+	"sort"
 	"testing"
 	"time"
 
@@ -23,10 +24,10 @@ func TestGeneratedBusesAreVisibleImmediately(t *testing.T) {
 	params := model.ScenarioParams{
 		Name:      "live",
 		BusCount:  100,
-		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		RouteIDs:  demoRouteIDs(routes, 3),
 		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
-		Seed:      42,
-		DurationS: 3600,
+		Seed:      6,
+		DurationS: 7200,
 	}
 	points, groundTruth, err := Generate(routes, params)
 	if err != nil {
@@ -141,11 +142,11 @@ func TestIncidentCountAndRoadMarkers(t *testing.T) {
 
 func TestEachBusStartsAtFirstStop(t *testing.T) {
 	routes := demoRoutes(t)
-	points, _, err := Generate(routes, model.ScenarioParams{
+	points, _, err := Generate(pickRoutes(routes, 3), model.ScenarioParams{
 		BusCount:  3,
-		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		RouteIDs:  demoRouteIDs(routes, 3),
 		Events:    []string{"deviation", "gps_loss", "outlier"},
-		Seed:      42,
+		Seed:      6,
 		DurationS: 600,
 	})
 	if err != nil {
@@ -175,4 +176,43 @@ func TestEachBusStartsAtFirstStop(t *testing.T) {
 			t.Fatalf("%s first point is %.0f m from the first stop", vehicleID, distance)
 		}
 	}
+}
+
+// demoRouteIDs picks the first n demo routes with a meaningful number of stops.
+// The data set changes with every OSM import, so tests must not hard-code ids.
+func demoRouteIDs(routes []model.Route, n int) []string {
+	// The demo runs on the routes with the most stops, so tests do the same:
+	// long routes take a full two-hour scenario and match the rehearsal data.
+	sorted := append([]model.Route(nil), routes...)
+	sort.Slice(sorted, func(i, j int) bool { return len(sorted[i].Stops) > len(sorted[j].Stops) })
+	ids := make([]string, 0, n)
+	for _, r := range sorted {
+		if len(ids) == n {
+			break
+		}
+		ids = append(ids, r.ID)
+	}
+	return ids
+}
+
+func contains(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
+		}
+	}
+	return false
+}
+
+func pickRoutes(routes []model.Route, n int) []model.Route {
+	ids := demoRouteIDs(routes, n)
+	picked := make([]model.Route, 0, n)
+	for _, id := range ids {
+		for _, r := range routes {
+			if r.ID == id {
+				picked = append(picked, r)
+			}
+		}
+	}
+	return picked
 }

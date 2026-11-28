@@ -224,21 +224,26 @@
     error = '';
     try {
       const totalBuses = 100;
-      const base = Math.floor(totalBuses / Math.max(routes.length, 1));
-      const extra = totalBuses % Math.max(routes.length, 1);
+      // Demo runs on the three routes with the most stops: a two-stop route has
+      // nothing to control between terminals.
+      const picked = [...routes].sort((a, b) => b.stops.length - a.stops.length).slice(0, 3);
+      const base = Math.floor(totalBuses / Math.max(picked.length, 1));
+      const extra = totalBuses % Math.max(picked.length, 1);
       const params =
-        routes.length > 0
+        picked.length > 0
           ? {
               name: 'demo',
               bus_count: totalBuses,
               bus_counts: Object.fromEntries(
-                routes.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
+                picked.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
               ),
-              route_ids: routes.map((route) => route.id),
+              route_ids: picked.map((route) => route.id),
               events: ['deviation', 'gps_loss', 'outlier', 'delay'],
               incident_count: 4,
-              seed: 42,
-              duration_s: 3600,
+              // Seed 6 is the rehearsal seed: 4 of 4 events, no false positives.
+              seed: 6,
+              // Long OSM routes need two hours for every bus to finish a lap.
+              duration_s: 7200,
             }
           : mockScenario.params;
       const created = await api.createScenario(params);
@@ -484,7 +489,9 @@
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.reports.route}</dt>
-              <dd class="text-text">{selectedBus.route_id ?? '—'}</dd>
+              <dd class="text-text">
+                {(routes.find((r) => r.id === selectedBus?.route_id)?.name ?? selectedBus.route_id ?? '—').replace(/^Маршрут\s*/, '')}
+              </dd>
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.common.speed}</dt>

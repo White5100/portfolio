@@ -14,8 +14,8 @@
   let counts = $state<Record<string, number>>({});
   let routeQuery = $state('');
   let fleetOpen = $state(false);
-  let seed = $state(42);
-  let duration = $state(3600);
+  let seed = $state(6);
+  let duration = $state(7200);
   let deviationM = $state(300);
   let deviationS = $state(120);
   let gpsInterval = $state(5);

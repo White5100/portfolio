@@ -1,6 +1,6 @@
 {
   "id": "route-36",
-  "name": "Автобус №36",
+  "name": "Маршрут №36",
   "geometry": [
     [
       73.468248,
@@ -514,7 +514,7 @@
       "lon": 73.285176,
       "lat": 61.265237,
       "seq": 2,
-      "scheduled_offset_s": 1767
+      "scheduled_offset_s": 1762
     }
   ],
   "schedule": [

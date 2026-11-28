@@ -1102,7 +1102,9 @@
         ></span>
         <span class="truncate font-semibold text-text">{selectedBus.vehicle_id}</span>
         {#if selectedBus.route_id}
-          <span class="hidden truncate text-[11px] text-muted sm:inline">{selectedBus.route_id}</span>
+          <span class="hidden truncate text-[11px] text-muted sm:inline">
+            {(routes.find((r) => r.id === selectedBus?.route_id)?.name ?? selectedBus.route_id)?.replace(/^Маршрут\s*/, '')}
+          </span>
         {/if}
         <button
           type="button"

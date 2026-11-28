@@ -1,6 +1,6 @@
 {
   "id": "route-22A",
-  "name": "Автобус №22А",
+  "name": "Маршрут №22А",
   "geometry": [
     [
       73.434444,
@@ -358,7 +358,7 @@
       "lon": 73.371183,
       "lat": 61.238825,
       "seq": 2,
-      "scheduled_offset_s": 1475
+      "scheduled_offset_s": 1462
     }
   ],
   "schedule": [

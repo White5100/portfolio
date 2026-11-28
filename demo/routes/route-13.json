@@ -1,6 +1,6 @@
 {
   "id": "route-13",
-  "name": "Автобус №13",
+  "name": "Маршрут №13",
   "geometry": [
     [
       73.434444,
@@ -190,7 +190,7 @@
       "lon": 73.465404,
       "lat": 61.253919,
       "seq": 2,
-      "scheduled_offset_s": 611
+      "scheduled_offset_s": 609
     }
   ],
   "schedule": [

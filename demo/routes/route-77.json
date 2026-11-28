@@ -1,6 +1,6 @@
 {
   "id": "route-77",
-  "name": "Автобус №77",
+  "name": "Маршрут №77",
   "geometry": [
     [
       73.37149,
@@ -734,7 +734,7 @@
       "lon": 73.371183,
       "lat": 61.238825,
       "seq": 1,
-      "scheduled_offset_s": 0
+      "scheduled_offset_s": 5
     },
     {
       "id": "route-77-stop-2",
@@ -742,7 +742,7 @@
       "lon": 73.369209,
       "lat": 61.240916,
       "seq": 2,
-      "scheduled_offset_s": 37
+      "scheduled_offset_s": 43
     },
     {
       "id": "route-77-stop-3",
@@ -750,7 +750,7 @@
       "lon": 73.371264,
       "lat": 61.243311,
       "seq": 3,
-      "scheduled_offset_s": 77
+      "scheduled_offset_s": 90
     },
     {
       "id": "route-77-stop-4",
@@ -766,7 +766,7 @@
       "lon": 73.347502,
       "lat": 61.265187,
       "seq": 5,
-      "scheduled_offset_s": 535
+      "scheduled_offset_s": 504
     },
     {
       "id": "route-77-stop-6",
@@ -774,7 +774,7 @@
       "lon": 73.350986,
       "lat": 61.268431,
       "seq": 6,
-      "scheduled_offset_s": 552
+      "scheduled_offset_s": 555
     },
     {
       "id": "route-77-stop-7",
@@ -782,7 +782,7 @@
       "lon": 73.353025,
       "lat": 61.270646,
       "seq": 7,
-      "scheduled_offset_s": 587
+      "scheduled_offset_s": 600
     },
     {
       "id": "route-77-stop-8",
@@ -790,7 +790,7 @@
       "lon": 73.357308,
       "lat": 61.270649,
       "seq": 8,
-      "scheduled_offset_s": 587
+      "scheduled_offset_s": 629
     },
     {
       "id": "route-77-stop-9",
@@ -798,7 +798,7 @@
       "lon": 73.363094,
       "lat": 61.2706,
       "seq": 9,
-      "scheduled_offset_s": 676
+      "scheduled_offset_s": 668
     },
     {
       "id": "route-77-stop-10",
@@ -806,7 +806,7 @@
       "lon": 73.370167,
       "lat": 61.268452,
       "seq": 10,
-      "scheduled_offset_s": 746
+      "scheduled_offset_s": 742
     },
     {
       "id": "route-77-stop-11",
@@ -814,7 +814,7 @@
       "lon": 73.372318,
       "lat": 61.264952,
       "seq": 11,
-      "scheduled_offset_s": 812
+      "scheduled_offset_s": 794
     },
     {
       "id": "route-77-stop-12",
@@ -822,7 +822,7 @@
       "lon": 73.380504,
       "lat": 61.257781,
       "seq": 12,
-      "scheduled_offset_s": 902
+      "scheduled_offset_s": 908
     },
     {
       "id": "route-77-stop-13",
@@ -830,7 +830,7 @@
       "lon": 73.389149,
       "lat": 61.254791,
       "seq": 13,
-      "scheduled_offset_s": 980
+      "scheduled_offset_s": 985
     },
     {
       "id": "route-77-stop-14",
@@ -838,7 +838,7 @@
       "lon": 73.393974,
       "lat": 61.252173,
       "seq": 14,
-      "scheduled_offset_s": 1058
+      "scheduled_offset_s": 1056
     },
     {
       "id": "route-77-stop-15",
@@ -846,7 +846,7 @@
       "lon": 73.393526,
       "lat": 61.247337,
       "seq": 15,
-      "scheduled_offset_s": 1122
+      "scheduled_offset_s": 1130
     },
     {
       "id": "route-77-stop-16",
@@ -854,7 +854,7 @@
       "lon": 73.399835,
       "lat": 61.241747,
       "seq": 16,
-      "scheduled_offset_s": 1224
+      "scheduled_offset_s": 1219
     },
     {
       "id": "route-77-stop-17",
@@ -862,7 +862,7 @@
       "lon": 73.406621,
       "lat": 61.236773,
       "seq": 17,
-      "scheduled_offset_s": 1338
+      "scheduled_offset_s": 1302
     },
     {
       "id": "route-77-stop-18",
@@ -870,7 +870,7 @@
       "lon": 73.417087,
       "lat": 61.235854,
       "seq": 18,
-      "scheduled_offset_s": 1393
+      "scheduled_offset_s": 1392
     },
     {
       "id": "route-77-stop-19",
@@ -878,7 +878,7 @@
       "lon": 73.426571,
       "lat": 61.236432,
       "seq": 19,
-      "scheduled_offset_s": 1450
+      "scheduled_offset_s": 1458
     },
     {
       "id": "route-77-stop-20",
@@ -886,7 +886,7 @@
       "lon": 73.437225,
       "lat": 61.234638,
       "seq": 20,
-      "scheduled_offset_s": 1526
+      "scheduled_offset_s": 1533
     },
     {
       "id": "route-77-stop-21",
@@ -894,7 +894,7 @@
       "lon": 73.444375,
       "lat": 61.23374,
       "seq": 21,
-      "scheduled_offset_s": 1576
+      "scheduled_offset_s": 1583
     },
     {
       "id": "route-77-stop-22",
@@ -902,7 +902,7 @@
       "lon": 73.449724,
       "lat": 61.233074,
       "seq": 22,
-      "scheduled_offset_s": 1615
+      "scheduled_offset_s": 1620
     },
     {
       "id": "route-77-stop-23",
@@ -910,7 +910,7 @@
       "lon": 73.456542,
       "lat": 61.231644,
       "seq": 23,
-      "scheduled_offset_s": 1670
+      "scheduled_offset_s": 1678
     },
     {
       "id": "route-77-stop-24",
@@ -918,7 +918,7 @@
       "lon": 73.453157,
       "lat": 61.229077,
       "seq": 24,
-      "scheduled_offset_s": 1721
+      "scheduled_offset_s": 1729
     },
     {
       "id": "route-77-stop-25",
@@ -926,7 +926,7 @@
       "lon": 73.412302,
       "lat": 61.231135,
       "seq": 25,
-      "scheduled_offset_s": 1998
+      "scheduled_offset_s": 2006
     },
     {
       "id": "route-77-stop-26",
@@ -934,7 +934,7 @@
       "lon": 73.396997,
       "lat": 61.233681,
       "seq": 26,
-      "scheduled_offset_s": 2066
+      "scheduled_offset_s": 2115
     },
     {
       "id": "route-77-stop-27",
@@ -942,7 +942,7 @@
       "lon": 73.378157,
       "lat": 61.23645,
       "seq": 27,
-      "scheduled_offset_s": 2271
+      "scheduled_offset_s": 2264
     },
     {
       "id": "route-77-stop-28",
@@ -950,7 +950,7 @@
       "lon": 73.371183,
       "lat": 61.238825,
       "seq": 28,
-      "scheduled_offset_s": 2342
+      "scheduled_offset_s": 2329
     }
   ],
   "schedule": [

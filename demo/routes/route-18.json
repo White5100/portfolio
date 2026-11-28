@@ -1,6 +1,6 @@
 {
   "id": "route-18",
-  "name": "Автобус №18",
+  "name": "Маршрут №18",
   "geometry": [
     [
       73.508614,
@@ -390,7 +390,7 @@
       "lon": 73.51646,
       "lat": 61.253684,
       "seq": 2,
-      "scheduled_offset_s": 250
+      "scheduled_offset_s": 246
     },
     {
       "id": "route-18-stop-3",
@@ -398,7 +398,7 @@
       "lon": 73.522894,
       "lat": 61.248531,
       "seq": 3,
-      "scheduled_offset_s": 378
+      "scheduled_offset_s": 380
     },
     {
       "id": "route-18-stop-4",

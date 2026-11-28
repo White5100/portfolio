@@ -1,6 +1,6 @@
 {
   "id": "route-88",
-  "name": "Автобус №88",
+  "name": "Маршрут №88",
   "geometry": [
     [
       73.434256,
@@ -242,7 +242,7 @@
       "lon": 73.434494,
       "lat": 61.276761,
       "seq": 1,
-      "scheduled_offset_s": 10
+      "scheduled_offset_s": 5
     },
     {
       "id": "route-88-stop-2",
@@ -250,7 +250,7 @@
       "lon": 73.451824,
       "lat": 61.24331,
       "seq": 2,
-      "scheduled_offset_s": 786
+      "scheduled_offset_s": 782
     }
   ],
   "schedule": [
