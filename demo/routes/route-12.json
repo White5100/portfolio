@@ -29,7 +29,7 @@
   ],
   "stops": [
     {
-      "id": "r12-s1",
+      "id": "route-12-s1",
       "name": "Западный рынок",
       "lon": 73.37,
       "lat": 61.26,
@@ -37,43 +37,123 @@
       "scheduled_offset_s": 0
     },
     {
-      "id": "r12-s2",
+      "id": "route-12-s2",
+      "name": "Улица Нефтяников",
+      "lon": 73.373333,
+      "lat": 61.259333,
+      "seq": 2,
+      "scheduled_offset_s": 24
+    },
+    {
+      "id": "route-12-s3",
+      "name": "Кинотеатр «Галактика»",
+      "lon": 73.376667,
+      "lat": 61.258667,
+      "seq": 3,
+      "scheduled_offset_s": 48
+    },
+    {
+      "id": "route-12-s4",
       "name": "Школа искусств",
       "lon": 73.38,
       "lat": 61.258,
-      "seq": 2,
-      "scheduled_offset_s": 75
+      "seq": 4,
+      "scheduled_offset_s": 72
     },
     {
-      "id": "r12-s3",
+      "id": "route-12-s5",
+      "name": "Площадь Дружбы",
+      "lon": 73.383333,
+      "lat": 61.257333,
+      "seq": 5,
+      "scheduled_offset_s": 96
+    },
+    {
+      "id": "route-12-s6",
+      "name": "Мемориал Славы",
+      "lon": 73.386667,
+      "lat": 61.256667,
+      "seq": 6,
+      "scheduled_offset_s": 120
+    },
+    {
+      "id": "route-12-s7",
       "name": "Драмтеатр",
       "lon": 73.39,
       "lat": 61.256,
-      "seq": 3,
-      "scheduled_offset_s": 150
+      "seq": 7,
+      "scheduled_offset_s": 144
     },
     {
-      "id": "r12-s4",
+      "id": "route-12-s8",
+      "name": "Улица 30 лет Победы",
+      "lon": 73.393333,
+      "lat": 61.255333,
+      "seq": 8,
+      "scheduled_offset_s": 168
+    },
+    {
+      "id": "route-12-s9",
+      "name": "Речной порт",
+      "lon": 73.396667,
+      "lat": 61.254667,
+      "seq": 9,
+      "scheduled_offset_s": 192
+    },
+    {
+      "id": "route-12-s10",
       "name": "Центральный рынок",
       "lon": 73.4,
       "lat": 61.254,
-      "seq": 4,
-      "scheduled_offset_s": 210
+      "seq": 10,
+      "scheduled_offset_s": 216
     },
     {
-      "id": "r12-s5",
+      "id": "route-12-s11",
+      "name": "Ледовый дворец",
+      "lon": 73.403333,
+      "lat": 61.253333,
+      "seq": 11,
+      "scheduled_offset_s": 240
+    },
+    {
+      "id": "route-12-s12",
+      "name": "Парк Победы",
+      "lon": 73.406667,
+      "lat": 61.252667,
+      "seq": 12,
+      "scheduled_offset_s": 264
+    },
+    {
+      "id": "route-12-s13",
       "name": "Гостиница",
       "lon": 73.41,
       "lat": 61.252,
-      "seq": 5,
-      "scheduled_offset_s": 285
+      "seq": 13,
+      "scheduled_offset_s": 288
     },
     {
-      "id": "r12-s6",
+      "id": "route-12-s14",
+      "name": "Восточная проходная",
+      "lon": 73.413333,
+      "lat": 61.251333,
+      "seq": 14,
+      "scheduled_offset_s": 312
+    },
+    {
+      "id": "route-12-s15",
+      "name": "Улица Бажова",
+      "lon": 73.416667,
+      "lat": 61.250667,
+      "seq": 15,
+      "scheduled_offset_s": 336
+    },
+    {
+      "id": "route-12-s16",
       "name": "Восточный микрорайон",
       "lon": 73.42,
       "lat": 61.25,
-      "seq": 6,
+      "seq": 16,
       "scheduled_offset_s": 360
     }
   ],
