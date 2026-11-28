@@ -35,6 +35,10 @@ func main() {
 	}
 
 	store := simulator.NewStore(pool)
+	if err := store.Load(ctx); err != nil {
+		slog.Error("load simulator state failed", "error", err)
+		os.Exit(1)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", httpx.HealthHandler(cfg.Service, cfg.Version, cfg.Commit, func(ctx context.Context) error {
 		return db.Ping(ctx, pool)
