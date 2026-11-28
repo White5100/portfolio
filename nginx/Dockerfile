@@ -18,7 +18,7 @@ RUN wget -q "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz" \
     && mkdir -p /src/nginx /src/openssl \
     && tar -xzf "nginx-${NGINX_VERSION}.tar.gz" --strip-components=1 -C /src/nginx \
     && tar -xzf "openssl-${OPENSSL_VERSION}.tar.gz" --strip-components=1 -C /src/openssl \
-    && git clone --depth=1 --recurse-submodules https://github.com/google/ngx_brotli.git
+    && git clone --depth=1 --recurse-submodules --shallow-submodules https://github.com/google/ngx_brotli.git
 
 RUN cd /src/ngx_brotli/deps/brotli \
     && mkdir -p out \
