@@ -45,10 +45,6 @@
       copied = '';
     }, 1800);
   }
-
-  function openCookieSettings(): void {
-    window.dispatchEvent(new Event('rp:cookie-settings'));
-  }
 </script>
 
 <div class="flex min-h-dvh flex-col bg-bg text-text">
@@ -114,13 +110,7 @@
           target="_blank"
           rel="noopener noreferrer">{copy.footer.source}</a
         >
-        <button
-          type="button"
-          class="underline underline-offset-2 hover:text-accent"
-          onclick={openCookieSettings}>{copy.cookie.settings}</button
-        >
-        <a class="underline underline-offset-2 hover:text-accent" href="#/cookies">{copy.cookie.cookiePolicy}</a>
-        <a class="underline underline-offset-2 hover:text-accent" href="#/privacy">{copy.cookie.policy}</a>
+        <a class="underline underline-offset-2 hover:text-accent" href="#/cookies">{copy.footer.cookie}</a>
       </div>
     </div>
   </footer>
