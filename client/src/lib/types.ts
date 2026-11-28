@@ -25,10 +25,17 @@ export interface Route {
 export interface ScenarioParams {
   name: string;
   bus_count: number;
+  bus_counts?: Record<string, number>;
   route_ids: string[];
   events: string[];
   seed: number;
   duration_s: number;
+  deviation_m?: number;
+  deviation_s?: number;
+  gps_interval_s?: number;
+  gps_loss_s?: number;
+  outlier_m?: number;
+  delay_s?: number;
 }
 
 export interface Scenario {

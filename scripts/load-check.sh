@@ -54,7 +54,7 @@ echo "RouteProof load check: $BASE_URL, автобусов $BUSES, повтор�
 # Прогреваем стек, чтобы первый запрос не портил статистику.
 json "$BASE_URL/api/health" >/dev/null
 
-scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"load\",\"bus_count\":$BUSES,\"route_ids\":[\"route-1\",\"route-5\",\"route-12\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":42,\"duration_s\":3600}")"
+scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"load\",\"bus_count\":$BUSES,\"route_ids\":[\"route-10\",\"route-11\",\"route-45\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":42,\"duration_s\":3600}")"
 scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
 [ -n "$scenario_id" ] || { echo "FAIL: сценарий не создан" >&2; exit 1; }
 

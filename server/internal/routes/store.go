@@ -120,6 +120,7 @@ func (s *Store) SeedFromDir(ctx context.Context, dir string) (int, error) {
 		return 0, fmt.Errorf("no route files in %q: check DEMO_ROUTES_DIR (local runs default to ../demo/routes from server/)", dir)
 	}
 	seeded := 0
+	ids := make([]string, 0, len(files))
 	for _, file := range files {
 		content, err := os.ReadFile(file)
 		if err != nil {
@@ -132,7 +133,14 @@ func (s *Store) SeedFromDir(ctx context.Context, dir string) (int, error) {
 		if err := s.Upsert(ctx, route); err != nil {
 			return seeded, err
 		}
+		ids = append(ids, route.ID)
 		seeded++
+	}
+	// The demo route files are the source of truth: drop routes that were
+	// removed from the directory so an updated dataset does not leave stale
+	// geometry in the database.
+	if _, err := s.pool.Exec(ctx, `delete from routes where id <> all($1)`, ids); err != nil {
+		return seeded, fmt.Errorf("delete stale routes: %w", err)
 	}
 	return seeded, nil
 }

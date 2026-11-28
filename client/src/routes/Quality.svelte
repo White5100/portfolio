@@ -112,6 +112,22 @@
   {:else if !quality || !scenario}
     <EmptyState title={copy.common.empty} hint={copy.quality.noScenario} />
   {:else}
+    <div class="relative space-y-4">
+      {#if rechecking}
+        <div
+          class="absolute inset-0 z-20 grid place-items-center rounded-xl bg-bg/55 backdrop-blur-[1px]"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            class="flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm text-text shadow-sm"
+          >
+            <span class="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-accent"></span>
+            {copy.quality.recalculating}
+          </span>
+        </div>
+      {/if}
+      <div class={`space-y-4 transition-opacity ${rechecking ? 'opacity-40' : 'opacity-100'}`}>
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Metric label={copy.quality.precision} value={quality.precision.toFixed(2)} tone={quality.precision >= 0.9 ? 'success' : 'warning'} />
       <Metric label={copy.quality.recall} value={quality.recall.toFixed(2)} tone={quality.recall >= 0.9 ? 'success' : 'warning'} />
@@ -201,6 +217,8 @@
       <Metric label={copy.quality.groundTruth} value={String(quality.ground_truth)} />
       <Metric label={copy.quality.detected} value={String(quality.detected)} />
       <Metric label={copy.quality.missed} value={String(quality.missed)} tone={quality.missed > 0 ? 'danger' : 'success'} />
+    </div>
+      </div>
     </div>
   {/if}
 </section>

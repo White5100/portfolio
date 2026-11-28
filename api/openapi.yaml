@@ -494,6 +494,13 @@ components:
           minimum: 1
           maximum: 500
           default: 100
+        bus_counts:
+          type: object
+          description: Buses per route_id; when set, overrides bus_count.
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 500
         route_ids:
           type: array
           items:
@@ -510,6 +517,36 @@ components:
         duration_s:
           type: integer
           default: 3600
+        deviation_m:
+          type: number
+          minimum: 50
+          maximum: 1000
+          default: 300
+        deviation_s:
+          type: integer
+          minimum: 30
+          maximum: 600
+          default: 120
+        gps_interval_s:
+          type: integer
+          minimum: 2
+          maximum: 15
+          default: 5
+        gps_loss_s:
+          type: integer
+          minimum: 30
+          maximum: 1800
+          default: 360
+        outlier_m:
+          type: number
+          minimum: 100
+          maximum: 5000
+          default: 1000
+        delay_s:
+          type: integer
+          minimum: 60
+          maximum: 1800
+          default: 420
 
     ScenarioCreated:
       type: object

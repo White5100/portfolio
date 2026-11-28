@@ -36,13 +36,13 @@ func main() {
 
 	store := routes.NewStore(pool)
 	if pool != nil {
-		if count, err := store.Count(ctx); err == nil && count == 0 {
-			seeded, seedErr := store.SeedFromDir(ctx, cfg.DemoRoutesDir)
-			if seedErr != nil {
-				slog.Warn("demo seed failed", "error", seedErr)
-			} else {
-				slog.Info("demo routes seeded", "count", seeded)
-			}
+		// Demo route files are authoritative: upsert them on every start so a
+		// new dataset (for example, real OSM geometry) replaces old rows.
+		seeded, seedErr := store.SeedFromDir(ctx, cfg.DemoRoutesDir)
+		if seedErr != nil {
+			slog.Warn("demo seed failed", "error", seedErr)
+		} else {
+			slog.Info("demo routes seeded", "count", seeded)
 		}
 	}
 

@@ -751,6 +751,10 @@ export interface components {
             name: string;
             /** @default 100 */
             bus_count: number;
+            /** @description Buses per route_id; when set, overrides bus_count. */
+            bus_counts?: {
+                [key: string]: number;
+            };
             route_ids: string[];
             events: ("deviation" | "gps_loss" | "outlier" | "delay")[];
             /**
@@ -760,6 +764,18 @@ export interface components {
             seed: number;
             /** @default 3600 */
             duration_s: number;
+            /** @default 300 */
+            deviation_m: number;
+            /** @default 120 */
+            deviation_s: number;
+            /** @default 5 */
+            gps_interval_s: number;
+            /** @default 360 */
+            gps_loss_s: number;
+            /** @default 1000 */
+            outlier_m: number;
+            /** @default 420 */
+            delay_s: number;
         };
         ScenarioCreated: {
             id?: string;

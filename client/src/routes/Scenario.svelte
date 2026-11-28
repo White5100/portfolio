@@ -9,11 +9,16 @@
   const allEvents = ['deviation', 'gps_loss', 'outlier', 'delay'];
 
   let routes = $state<Route[]>([]);
-  let selectedRoutes = $state<string[]>([]);
   let selectedEvents = $state<string[]>([...allEvents]);
-  let busCount = $state(30);
+  let counts = $state<Record<string, number>>({});
   let seed = $state(42);
   let duration = $state(3600);
+  let deviationM = $state(300);
+  let deviationS = $state(120);
+  let gpsInterval = $state(5);
+  let gpsLoss = $state(360);
+  let outlierM = $state(1000);
+  let delayS = $state(420);
   let creating = $state(false);
   let error = $state('');
   let created = $state<ScenarioCreated | null>(null);
@@ -27,8 +32,12 @@
     } catch {
       routes = mockRoutes;
     }
-    selectedRoutes = routes.map((route) => route.id);
+    counts = Object.fromEntries(routes.map((route) => [route.id, 10]));
   });
+
+  const totalBuses = $derived(
+    routes.reduce((sum, route) => sum + Math.max(0, Number(counts[route.id] ?? 0)), 0),
+  );
 
   function toggle(list: string[], value: string): string[] {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
@@ -48,9 +57,10 @@
       if (points.length < 2) {
         throw new Error(copy.scenario.importTooFew);
       }
+      const route = routes.find((item) => Number(counts[item.id] ?? 0) > 0) ?? routes[0];
       const result = await api.importTrack({
         name: file.name.replace(/\.csv$/i, ''),
-        route_id: selectedRoutes[0] ?? routes[0]?.id ?? '',
+        route_id: route?.id ?? '',
         points,
       });
       importStatus = `${copy.scenario.importDone}: ${result.points} ${copy.scenario.importPoints} · ${result.id}`;
@@ -101,13 +111,25 @@
     error = '';
     created = null;
     try {
+      const activeRoutes = routes
+        .filter((route) => Number(counts[route.id] ?? 0) > 0)
+        .map((route) => route.id);
       created = await api.createScenario({
         name: 'demo',
-        bus_count: Number(busCount),
-        route_ids: selectedRoutes,
+        bus_count: totalBuses,
+        bus_counts: Object.fromEntries(
+          routes.map((route) => [route.id, Math.max(0, Number(counts[route.id] ?? 0))]),
+        ),
+        route_ids: activeRoutes,
         events: selectedEvents,
         seed: Number(seed),
         duration_s: Number(duration),
+        deviation_m: Number(deviationM),
+        deviation_s: Number(deviationS),
+        gps_interval_s: Number(gpsInterval),
+        gps_loss_s: Number(gpsLoss),
+        outlier_m: Number(outlierM),
+        delay_s: Number(delayS),
       });
     } catch (caught) {
       error = errorMessage(caught);
@@ -162,76 +184,119 @@
     <form
       class="space-y-4"
       aria-label={copy.scenario.title}
-      toolname="create-routeproof-scenario"
-      tooldescription="Create a deterministic route-control bus telemetry scenario with routes and ground-truth events."
+      toolname="create-route-control-scenario"
+      tooldescription="Create a deterministic bus telemetry scenario with routes, per-route fleet counts and ground-truth events."
       onsubmit={(event) => {
         event.preventDefault();
         void create();
       }}
     >
-      <div class="grid gap-4 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3">
-        <label class="block text-xs text-muted">
-          {copy.scenario.busCount}
-          <input
-            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
-            type="number"
-            name="bus_count"
-            toolparamdescription="Number of simulated buses, 1-500"
-            min="1"
-            max="500"
-            bind:value={busCount}
-          />
-        </label>
-        <label class="block text-xs text-muted">
-          {copy.scenario.seed}
-          <input
-            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
-            type="number"
-            name="seed"
-            toolparamdescription="Deterministic random seed for the scenario"
-            bind:value={seed}
-          />
-        </label>
-        <label class="block text-xs text-muted">
-          {copy.scenario.duration}
-          <input
-            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
-            type="number"
-            name="duration_s"
-            toolparamdescription="Scenario duration in seconds, a multiple of 60"
-            min="60"
-            step="60"
-            bind:value={duration}
-          />
-        </label>
-      </div>
-
       <div class="rounded-xl border border-border bg-surface p-4">
-        <h2 class="text-sm font-semibold">{copy.scenario.routes}</h2>
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">{copy.scenario.fleet}</h2>
+            <p class="mt-1 text-xs text-muted">{copy.scenario.perRoute}</p>
+          </div>
+          <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+            {copy.scenario.total}: {totalBuses}
+          </span>
+        </div>
         {#if routes.length === 0}
           <div class="mt-3">
             <EmptyState title={copy.common.empty} />
           </div>
         {:else}
-          <div class="mt-3 flex flex-wrap gap-2">
-            {#each routes as route}
-              <button
-                type="button"
-                aria-pressed={selectedRoutes.includes(route.id)}
-                class={`rounded-lg border px-3 py-2 text-xs transition ${
-                  selectedRoutes.includes(route.id)
-                    ? 'border-accent/50 bg-accent/15 text-accent'
-                    : 'border-border bg-bg text-muted hover:text-text'
-                }`}
-                onclick={() => {
-                  selectedRoutes = toggle(selectedRoutes, route.id);
-                }}
-              >
-                {route.name}
-              </button>
+          <div class="mt-3 space-y-2">
+            {#each routes as route (route.id)}
+              <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2">
+                <span class="min-w-0 text-sm">
+                  <span class="block truncate font-medium">{route.name}</span>
+                  <span class="text-[11px] text-muted">{route.stops.length} {copy.scenario.stopsShort}</span>
+                </span>
+                <input
+                  class="w-20 rounded-lg border border-border bg-surface px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-accent"
+                  type="number"
+                  min="0"
+                  max="200"
+                  name={`buses_${route.id}`}
+                  toolparamdescription={`Number of buses on route ${route.name}`}
+                  bind:value={counts[route.id]}
+                />
+              </label>
             {/each}
           </div>
         {/if}
+      </div>
+
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <h2 class="text-sm font-semibold">{copy.scenario.tuning}</h2>
+        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <label class="block text-xs text-muted">
+            {copy.scenario.deviationM}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="50"
+              max="1000"
+              step="50"
+              bind:value={deviationM}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.deviationS}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="30"
+              max="600"
+              step="30"
+              bind:value={deviationS}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.gpsInterval}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="2"
+              max="15"
+              bind:value={gpsInterval}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.gpsLoss}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="30"
+              max="1800"
+              step="60"
+              bind:value={gpsLoss}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.outlierM}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="100"
+              max="5000"
+              step="100"
+              bind:value={outlierM}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.delayS}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="60"
+              max="1800"
+              step="60"
+              bind:value={delayS}
+            />
+          </label>
+        </div>
       </div>
 
       <div class="rounded-xl border border-border bg-surface p-4">
@@ -244,7 +309,7 @@
               class={`rounded-lg border px-3 py-2 text-xs transition ${
                 selectedEvents.includes(event)
                   ? 'border-warning/50 bg-warning/10 text-warning'
-                  : 'border-border bg-bg text-muted hover:text-text'
+                  : 'border-border bg-surface-2 text-muted hover:text-text'
               }`}
               onclick={() => {
                 selectedEvents = toggle(selectedEvents, event);
@@ -254,12 +319,33 @@
             </button>
           {/each}
         </div>
+        <div class="mt-4 grid grid-cols-2 gap-3">
+          <label class="block text-xs text-muted">
+            {copy.scenario.seed}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              bind:value={seed}
+            />
+            <span class="mt-1 block text-[11px] leading-snug text-muted">{copy.scenario.seedHint}</span>
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.duration}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="60"
+              step="60"
+              bind:value={duration}
+            />
+          </label>
+        </div>
       </div>
 
       <button
         type="submit"
-        class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-accent/90 disabled:opacity-50"
-        disabled={creating || selectedRoutes.length === 0 || selectedEvents.length === 0}
+        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-accent/90 disabled:opacity-50 sm:w-auto"
+        disabled={creating || totalBuses === 0 || selectedEvents.length === 0}
       >
         {creating ? copy.scenario.creating : copy.scenario.create}
       </button>

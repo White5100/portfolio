@@ -34,6 +34,33 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	if len(params.Events) == 0 {
 		params.Events = []string{"deviation", "gps_loss", "outlier", "delay"}
 	}
+	params.GPSIntervalS = clampInt(params.GPSIntervalS, 2, 15, 5)
+	params.DeviationM = clampFloat(params.DeviationM, 50, 1000, 300)
+	params.DeviationS = clampInt(params.DeviationS, 30, 600, 120)
+	params.GPSLossS = clampInt(params.GPSLossS, 30, 1800, 360)
+	params.OutlierM = clampFloat(params.OutlierM, 100, 5000, 1000)
+	params.DelayS = clampInt(params.DelayS, 60, 1800, 420)
+
+	// Per-route counts take priority over the flat bus_count. This is the
+	// setting the operator uses to model a realistic fleet per route.
+	plan := make([]model.Route, 0, params.BusCount)
+	if len(params.BusCounts) > 0 {
+		for _, route := range routes {
+			count := params.BusCounts[route.ID]
+			for i := 0; i < count; i++ {
+				plan = append(plan, route)
+			}
+		}
+	}
+	if len(plan) == 0 {
+		for i := 0; i < params.BusCount; i++ {
+			plan = append(plan, routes[i%len(routes)])
+		}
+	}
+	if len(plan) == 0 {
+		return nil, nil, fmt.Errorf("no buses requested")
+	}
+	params.BusCount = len(plan)
 
 	rng := rand.New(rand.NewSource(params.Seed))
 	// Playback is relative to "now": the demo must show moving buses the
@@ -48,8 +75,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 		eventIDs[id] = true
 	}
 
-	for i := 0; i < params.BusCount; i++ {
-		route := routes[i%len(routes)]
+	for i, route := range plan {
 		routePoints := toGeo(route.Geometry)
 		if len(routePoints) < 2 {
 			continue
@@ -80,7 +106,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 		startTime := base.Add(time.Duration(i%30) * 2 * time.Second)
 		busPoints, busEvents := simulateBus(
 			vehicleID, route.ID, routePoints, total,
-			startTime, params.DurationS, eventType, rng,
+			startTime, params, eventType, rng,
 		)
 		points = append(points, busPoints...)
 		events = append(events, busEvents...)
@@ -88,38 +114,71 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	return points, events, nil
 }
 
+func clampInt(value, min, max, fallback int) int {
+	if value <= 0 {
+		return fallback
+	}
+	if value < min {
+		return min
+	}
+	if value > max {
+		return max
+	}
+	return value
+}
+
+func clampFloat(value, min, max, fallback float64) float64 {
+	if value <= 0 {
+		return fallback
+	}
+	if value < min {
+		return min
+	}
+	if value > max {
+		return max
+	}
+	return value
+}
+
 func simulateBus(
 	vehicleID, routeID string,
 	route []geo.Pt,
 	total float64,
 	start time.Time,
-	duration int,
+	params model.ScenarioParams,
 	eventType string,
 	rng *rand.Rand,
 ) ([]model.Point, []model.Event) {
-	const stepS = 5
+	stepS := params.GPSIntervalS
 
-	speed := 7 + rng.Float64()*2 // m/s, roughly 25-32 km/h
+	speed := 8.0 // m/s; matches the demo schedule offsets
 	tripDuration := total / speed
 	deviationStart := int(0.20 * tripDuration)
-	deviationEnd := deviationStart + 120
+	deviationEnd := deviationStart + params.DeviationS
 	gpsStart := int(0.40 * tripDuration)
-	gpsEnd := gpsStart + 360
+	gpsEnd := gpsStart + params.GPSLossS
 	outlierStart := int(0.70 * tripDuration)
 	outlierEnd := outlierStart + 30
 	delayStart := int(0.35 * tripDuration)
-	delayEnd := delayStart + 420
+	delayEnd := delayStart + params.DelayS
 
 	distance := 0.0
 	direction := 1.0
-	points := make([]model.Point, 0, duration/stepS+1)
+	loop := geo.RouteLengthMeters([]geo.Pt{route[0], route[len(route)-1]}) < 50
+	points := make([]model.Point, 0, params.DurationS/stepS+1)
 	events := make([]model.Event, 0, 1)
 
 	// The bus shuttles between the terminals: it drives to the last stop, turns
 	// around and drives back. This keeps the live map moving for the whole demo
 	// window without teleporting the vehicle to the start of the route.
 	advance := func() {
-		distance += direction * speed * stepS
+		distance += direction * speed * float64(stepS)
+		if loop {
+			if distance >= total {
+				distance -= total
+			}
+			return
+		}
 		if distance >= total {
 			distance = total - (distance - total)
 			direction = -1
@@ -130,7 +189,7 @@ func simulateBus(
 		}
 	}
 
-	for second := 0; second < duration; second += stepS {
+	for second := 0; second < params.DurationS; second += stepS {
 		ts := start.Add(time.Duration(second) * time.Second)
 
 		paused := eventType == "delay" && second >= delayStart && second < delayEnd
@@ -165,10 +224,10 @@ func simulateBus(
 			if progress < 0 {
 				progress = 0
 			}
-			point = geo.OffsetPoint(point, course+90, 300*progress)
+			point = geo.OffsetPoint(point, course+90, params.DeviationM*progress)
 		}
 		if eventType == "outlier" && second >= outlierStart && second < outlierEnd {
-			point = geo.OffsetPoint(point, rng.Float64()*360, 1000)
+			point = geo.OffsetPoint(point, rng.Float64()*360, params.OutlierM)
 			isOutlier = true
 		}
 		if eventType == "gps_loss" && second >= gpsStart && second < gpsEnd {
@@ -201,11 +260,11 @@ func simulateBus(
 			StartTS:      start.Add(time.Duration(deviationStart) * time.Second),
 			EndTS:        start.Add(time.Duration(deviationEnd) * time.Second),
 			DurationS:    deviationEnd - deviationStart,
-			MaxDistanceM: 300,
+			MaxDistanceM: params.DeviationM,
 			Severity:     "critical",
 			GroundTruth:  true,
-			Explanation:  "Заложенный сход с маршрута на 300 м в течение 2 минут",
-			Evidence:     map[string]any{"source": "generator", "event": "deviation"},
+			Explanation:  fmt.Sprintf("Заложенный сход с маршрута на %.0f м в течение %d с", params.DeviationM, params.DeviationS),
+			Evidence:     map[string]any{"source": "generator", "event": "deviation", "deviation_m": params.DeviationM, "deviation_s": params.DeviationS},
 		})
 	case "gps_loss":
 		events = append(events, model.Event{
@@ -216,8 +275,8 @@ func simulateBus(
 			DurationS:   gpsEnd - gpsStart,
 			Severity:    "critical",
 			GroundTruth: true,
-			Explanation: "Заложенная потеря GPS на 6 минут",
-			Evidence:    map[string]any{"source": "generator", "event": "gps_loss"},
+			Explanation: fmt.Sprintf("Заложенная потеря GPS на %d с", params.GPSLossS),
+			Evidence:    map[string]any{"source": "generator", "event": "gps_loss", "gps_loss_s": params.GPSLossS},
 		})
 	case "outlier":
 		events = append(events, model.Event{
@@ -228,8 +287,8 @@ func simulateBus(
 			DurationS:   outlierEnd - outlierStart,
 			Severity:    "warning",
 			GroundTruth: true,
-			Explanation: "Заложенные выбросы координат",
-			Evidence:    map[string]any{"source": "generator", "event": "outlier"},
+			Explanation: fmt.Sprintf("Заложенные выбросы координат на %.0f м", params.OutlierM),
+			Evidence:    map[string]any{"source": "generator", "event": "outlier", "outlier_m": params.OutlierM},
 		})
 	case "delay":
 		events = append(events, model.Event{
@@ -240,8 +299,8 @@ func simulateBus(
 			DurationS:   delayEnd - delayStart,
 			Severity:    "critical",
 			GroundTruth: true,
-			Explanation: "Заложенное опоздание 7 минут на остановке",
-			Evidence:    map[string]any{"source": "generator", "event": "delay"},
+			Explanation: fmt.Sprintf("Заложенное опоздание %d с на остановке", params.DelayS),
+			Evidence:    map[string]any{"source": "generator", "event": "delay", "delay_s": params.DelayS},
 		})
 	}
 

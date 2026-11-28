@@ -33,7 +33,7 @@
 </script>
 
 {#if visible}
-  <div class="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-3xl sm:right-auto sm:left-4 sm:mx-0 sm:max-w-md">
+  <div class="fixed bottom-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2">
     <div
       role="dialog"
       aria-labelledby="cookie-title"
