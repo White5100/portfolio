@@ -32,7 +32,11 @@
     } catch {
       routes = mockRoutes;
     }
-    counts = Object.fromEntries(routes.map((route) => [route.id, 10]));
+    const base = Math.floor(100 / Math.max(routes.length, 1));
+    const extra = 100 % Math.max(routes.length, 1);
+    counts = Object.fromEntries(
+      routes.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
+    );
   });
 
   const totalBuses = $derived(
