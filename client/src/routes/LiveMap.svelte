@@ -60,14 +60,19 @@
   const visibleEvents = $derived(
     events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
   );
-  const eventCount = $derived(visibleEvents.length);
-  // Road markers (accident/congestion) are visual-only, so they must not
-  // inflate the "found of total" denominator.
+  // Road markers (accident/congestion) are visual-only and the feed can also
+  // contain several detected events per truth, so the "of total" metric is
+  // based on the ground truth, not on the rendered feed.
   const detectableTruthCount = $derived(
     scenario ? scenario.ground_truth.filter((event) => !event.visual_only).length : 0,
   );
-  const visibleDetectableCount = $derived(
-    visibleEvents.filter((event) => !event.visual_only).length,
+  const visibleTruthCount = $derived(
+    scenario
+      ? scenario.ground_truth.filter(
+          (event) =>
+            !event.visual_only && new Date(event.start_ts).getTime() <= clockMs,
+        ).length
+      : 0,
   );
   // Only the search box narrows the fleet. Selecting a bus must not hide the
   // others: otherwise the picker shows only buses of that one route and it
@@ -507,9 +512,9 @@
         <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.points}` : ''} />
         <Metric
           label={copy.live.events}
-          value={String(eventCount)}
-          hint={scenario ? `${visibleDetectableCount} ${copy.live.ofTrips} ${detectableTruthCount} ${copy.live.incidents}` : ''}
-          tone={eventCount > 0 ? 'warning' : 'default'}
+          value={String(visibleTruthCount)}
+          hint={scenario ? `${visibleTruthCount} ${copy.live.ofTrips} ${detectableTruthCount} ${copy.live.incidents}` : ''}
+          tone={visibleTruthCount > 0 ? 'warning' : 'default'}
         />
       </div>
 
