@@ -27,36 +27,43 @@
   }
 
   const modeLabel = $derived(
-    mode === 'live' ? 'API ok' : mode === 'loading' ? '…' : copy.common.demoMode,
+    mode === 'live' ? copy.common.apiOk : mode === 'loading' ? '…' : copy.common.demoMode,
   );
   const modeClass = $derived(
     mode === 'live'
-      ? 'border-success/40 bg-success/10 text-success'
-      : 'border-warning/40 bg-warning/10 text-warning',
+      ? 'border-success/30 bg-success/10 text-success'
+      : 'border-warning/30 bg-warning/10 text-warning',
   );
 </script>
 
-<header class="border-b border-border bg-surface/80 backdrop-blur">
-  <div class="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-4 px-3 py-3 lg:px-6">
+<header class="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
+  <div class="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-4 px-3 py-2.5 lg:px-6">
     <a href="#/" class="flex min-w-0 items-center gap-3">
-      <span
-        class="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-accent/40 bg-accent/15 text-sm font-semibold text-accent"
-      >
-        RP
+      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent text-white">
+        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 18c4.5 0 4-12 8-12s3.5 12 8 12" stroke-linecap="round" />
+          <circle cx="4" cy="18" r="2" fill="currentColor" stroke="none" />
+          <circle cx="20" cy="18" r="2" fill="currentColor" stroke="none" />
+        </svg>
       </span>
       <span class="min-w-0">
-        <span class="block truncate text-sm font-semibold tracking-tight">{copy.appName}</span>
-        <span class="hidden truncate text-xs text-muted sm:block">{copy.tagline}</span>
+        <span class="block truncate text-[15px] leading-tight font-semibold tracking-tight">
+          {copy.appName}
+        </span>
+        <span class="hidden truncate text-[11px] text-muted sm:block">{copy.tagline}</span>
       </span>
     </a>
 
-    <div class="flex items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2">
       {#if health?.commit}
-        <span class="hidden rounded-md border border-border px-2 py-1 text-[11px] text-muted md:inline">
+        <span
+          class="hidden rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-muted md:inline"
+        >
           {health.commit}
         </span>
       {/if}
-      <span class={`rounded-md border px-2 py-1 text-[11px] ${modeClass}`}>
+      <span class={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${modeClass}`}>
+        <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
         {modeLabel}
       </span>
     </div>

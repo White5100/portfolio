@@ -1,22 +1,30 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0b0f14;
-  --color-surface: #111821;
-  --color-surface-2: #16202b;
-  --color-border: #243244;
-  --color-text: #e6edf5;
-  --color-muted: #8fa3b8;
-  --color-accent: #4da3ff;
-  --color-accent-soft: #1b3a5c;
-  --color-danger: #ff5c5c;
-  --color-warning: #ffb020;
-  --color-success: #35c46a;
-  --color-outlier: #b06cff;
-  --color-route: #4da3ff;
-  --color-track: #a9bacd;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --radius-lg: 14px;
+  --color-bg: #f1f4f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #f5f8fc;
+  --color-border: #d7e0ec;
+  --color-text: #16233a;
+  --color-muted: #5a6b82;
+  --color-accent: #0d4cd3;
+  --color-accent-soft: #e8f0ff;
+  --color-danger: #c5221f;
+  --color-warning: #9a5b00;
+  --color-success: #147a45;
+  --color-outlier: #7a3ec8;
+  --color-route: #0d4cd3;
+  --color-track: #5b6b82;
+  --color-map-bg: #eef3f8;
+  --color-map-water: #c7e2f4;
+  --color-map-park: #dcecdc;
+  --color-map-road: #ffffff;
+  --color-map-road-edge: #d5dee9;
+  --color-map-road-major: #f7dfae;
+  --color-map-building: #e7edf4;
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial,
+    sans-serif;
+  --radius-lg: 12px;
 }
 
 html,
@@ -31,6 +39,7 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 * {
@@ -43,8 +52,13 @@ select {
   font: inherit;
 }
 
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 ::selection {
-  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
 
 .scrollbar-thin {

@@ -54,7 +54,7 @@
 
 <section class="space-y-4">
   <header>
-    <h1 class="text-xl font-semibold tracking-tight">{copy.scenario.title}</h1>
+    <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.scenario.title}</h1>
     <p class="mt-1 text-sm text-muted">{copy.scenario.subtitle}</p>
   </header>
 
@@ -69,17 +69,17 @@
       class="space-y-4"
       aria-label={copy.scenario.title}
       toolname="create-routeproof-scenario"
-      tooldescription="Create a deterministic RouteProof bus telemetry scenario with routes and ground-truth events."
+      tooldescription="Create a deterministic route-control bus telemetry scenario with routes and ground-truth events."
       onsubmit={(event) => {
         event.preventDefault();
         void create();
       }}
     >
-      <div class="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-3">
+      <div class="grid gap-4 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3">
         <label class="block text-xs text-muted">
           {copy.scenario.busCount}
           <input
-            class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
             type="number"
             name="bus_count"
             toolparamdescription="Number of simulated buses, 1-500"
@@ -91,7 +91,7 @@
         <label class="block text-xs text-muted">
           {copy.scenario.seed}
           <input
-            class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
             type="number"
             name="seed"
             toolparamdescription="Deterministic random seed for the scenario"
@@ -101,7 +101,7 @@
         <label class="block text-xs text-muted">
           {copy.scenario.duration}
           <input
-            class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
             type="number"
             name="duration_s"
             toolparamdescription="Scenario duration in seconds, a multiple of 60"
@@ -112,7 +112,7 @@
         </label>
       </div>
 
-      <div class="rounded-lg border border-border bg-surface p-4">
+      <div class="rounded-xl border border-border bg-surface p-4">
         <h2 class="text-sm font-semibold">{copy.scenario.routes}</h2>
         {#if routes.length === 0}
           <div class="mt-3">
@@ -140,7 +140,7 @@
         {/if}
       </div>
 
-      <div class="rounded-lg border border-border bg-surface p-4">
+      <div class="rounded-xl border border-border bg-surface p-4">
         <h2 class="text-sm font-semibold">{copy.scenario.events}</h2>
         <div class="mt-3 flex flex-wrap gap-2">
           {#each allEvents as event}
@@ -164,7 +164,7 @@
 
       <button
         type="submit"
-        class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-bg transition hover:opacity-90 disabled:opacity-50"
+        class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-accent/90 disabled:opacity-50"
         disabled={creating || selectedRoutes.length === 0 || selectedEvents.length === 0}
       >
         {creating ? copy.scenario.creating : copy.scenario.create}
@@ -201,7 +201,7 @@
           </a>
         </div>
       {:else}
-        <div class="rounded-lg border border-border bg-surface p-4 text-xs text-muted">
+        <div class="rounded-xl border border-border bg-surface p-4 text-xs text-muted">
           <p>{copy.scenario.hint1}</p>
           <p class="mt-2">{copy.scenario.hint2}</p>
         </div>

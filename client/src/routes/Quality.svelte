@@ -95,7 +95,7 @@
 
 <section class="space-y-4">
   <header>
-    <h1 class="text-xl font-semibold tracking-tight">{copy.quality.title}</h1>
+    <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.quality.title}</h1>
     <p class="mt-1 text-sm text-muted">{copy.quality.subtitle}</p>
   </header>
 
@@ -106,7 +106,7 @@
   {/if}
 
   {#if loading}
-    <div class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+    <div class="rounded-xl border border-border bg-surface p-8 text-center text-sm text-muted">
       {copy.common.loading}
     </div>
   {:else if !quality || !scenario}
@@ -124,7 +124,7 @@
       />
     </div>
 
-    <div class="rounded-lg border border-border bg-surface p-4">
+    <div class="rounded-xl border border-border bg-surface p-4">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 class="text-sm font-semibold">{copy.quality.whatIf}</h2>
@@ -158,7 +158,7 @@
       </p>
     </div>
 
-    <div class="rounded-lg border border-border bg-surface">
+    <div class="rounded-xl border border-border bg-surface">
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 class="text-sm font-semibold">{copy.quality.table}</h2>
         <span class="text-[11px] text-muted">{scenario.name}</span>

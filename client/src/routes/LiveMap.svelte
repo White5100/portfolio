@@ -176,19 +176,19 @@
 <section class="space-y-4">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-xl font-semibold tracking-tight">{copy.live.title}</h1>
+      <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.live.title}</h1>
       <p class="mt-1 text-sm text-muted">{copy.live.subtitle}</p>
     </div>
     <div class="flex flex-wrap gap-2">
       <button
-        class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-bg transition hover:opacity-90 disabled:opacity-50"
+        class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-accent/90 disabled:opacity-50"
         onclick={generateDemo}
         disabled={generating}
       >
         {generating ? copy.live.generating : copy.live.generate}
       </button>
       <button
-        class="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2"
+        class="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2"
         onclick={reset}
       >
         {copy.live.reset}
@@ -204,7 +204,7 @@
 
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
     <div class="space-y-3">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
         <Metric label={copy.live.routes} value={String(routes.length)} hint={demo ? copy.common.demoMode : copy.common.live} />
         <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.points}` : ''} />
         <Metric
@@ -219,7 +219,7 @@
     </div>
 
     <aside class="space-y-3">
-      <div class="rounded-lg border border-border bg-surface p-3">
+      <div class="rounded-xl border border-border bg-surface p-3">
         <div class="mb-2 flex items-center justify-between">
           <h2 class="text-sm font-semibold">{copy.live.events}</h2>
           <span class="text-[11px] text-muted">{events.length}</span>
@@ -244,7 +244,7 @@
         {/if}
       </div>
 
-      <div class="rounded-lg border border-border bg-surface p-3">
+      <div class="rounded-xl border border-border bg-surface p-3">
         <h2 class="text-sm font-semibold">{copy.live.selectBus}</h2>
         {#if selectedBus}
           <dl class="mt-2 space-y-1 text-xs text-muted">
@@ -275,7 +275,7 @@
       </div>
 
       {#if scenario}
-        <div class="rounded-lg border border-border bg-surface p-3 text-xs text-muted">
+        <div class="rounded-xl border border-border bg-surface p-3 text-xs text-muted">
           <div class="flex justify-between gap-2">
             <span>{copy.live.scenario}</span>
             <span class="text-text">{scenario.id}</span>

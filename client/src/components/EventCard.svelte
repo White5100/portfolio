@@ -34,7 +34,7 @@
   );
 </script>
 
-<article class="rounded-lg border border-border bg-surface p-3">
+<article class="rounded-xl border border-border bg-surface p-3">
   <div class="flex items-start justify-between gap-2">
     <div class="min-w-0">
       <div class="text-sm font-medium">{label}</div>

@@ -12,9 +12,29 @@
 
   let { routes = [], buses = [], track = [], events = [], height = '520px' }: Props = $props();
 
+  const ZOOM = 14;
+  const TILE = 256;
+  const TILE_COUNT = 2 ** ZOOM;
+  const VIEW_W = 1000;
+  let frameW = $state(1000);
+  let frameH = $state(600);
+
+  const aspect = $derived(frameH > 0 ? frameW / frameH : 5 / 3);
+  const VIEW_H = $derived(VIEW_W / aspect);
+
   const fallback = { minLon: 73.36, maxLon: 73.43, minLat: 61.235, maxLat: 61.27 };
 
-  const bbox = $derived.by(() => {
+  function worldX(lon: number): number {
+    return ((lon + 180) / 360) * TILE_COUNT * TILE;
+  }
+
+  function worldY(lat: number): number {
+    const rad = (lat * Math.PI) / 180;
+    const mercator = Math.log(Math.tan(rad) + 1 / Math.cos(rad));
+    return ((1 - mercator / Math.PI) / 2) * TILE_COUNT * TILE;
+  }
+
+  const dataBounds = $derived.by(() => {
     const coords: [number, number][] = [];
     for (const route of routes) {
       coords.push(...route.geometry);
@@ -26,33 +46,76 @@
       coords.push([bus.lon, bus.lat]);
     }
     if (coords.length === 0) {
-      return fallback;
+      return null;
     }
-    let minLon = Number.POSITIVE_INFINITY;
-    let maxLon = Number.NEGATIVE_INFINITY;
-    let minLat = Number.POSITIVE_INFINITY;
-    let maxLat = Number.NEGATIVE_INFINITY;
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
     for (const [lon, lat] of coords) {
-      minLon = Math.min(minLon, lon);
-      maxLon = Math.max(maxLon, lon);
-      minLat = Math.min(minLat, lat);
-      maxLat = Math.max(maxLat, lat);
+      const x = worldX(lon);
+      const y = worldY(lat);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
     }
-    const padLon = Math.max((maxLon - minLon) * 0.08, 0.002);
-    const padLat = Math.max((maxLat - minLat) * 0.08, 0.002);
+    return { minX, maxX, minY, maxY };
+  });
+
+  // Fit the data into a 1000x600 view, then expand the shorter side so the
+  // OSM tiles always fill the whole frame.
+  const view = $derived.by(() => {
+    const base = dataBounds
+      ? dataBounds
+      : {
+          minX: worldX(fallback.minLon),
+          maxX: worldX(fallback.maxLon),
+          minY: worldY(fallback.maxLat),
+          maxY: worldY(fallback.minLat),
+        };
+    const wantedW = Math.max(base.maxX - base.minX, 1) * 1.16;
+    const wantedH = Math.max(base.maxY - base.minY, 1) * 1.16;
+    const width = Math.max(wantedW, wantedH * aspect);
+    const height = width / aspect;
+    const cx = (base.minX + base.maxX) / 2;
+    const cy = (base.minY + base.maxY) / 2;
     return {
-      minLon: minLon - padLon,
-      maxLon: maxLon + padLon,
-      minLat: minLat - padLat,
-      maxLat: maxLat + padLat,
+      minX: cx - width / 2,
+      minY: cy - height / 2,
+      width,
+      height,
     };
   });
 
   function project(lon: number, lat: number): { x: number; y: number } {
-    const x = ((lon - bbox.minLon) / (bbox.maxLon - bbox.minLon)) * 1000;
-    const y = (1 - (lat - bbox.minLat) / (bbox.maxLat - bbox.minLat)) * 600;
-    return { x, y };
+    return {
+      x: ((worldX(lon) - view.minX) / view.width) * VIEW_W,
+      y: ((worldY(lat) - view.minY) / view.height) * VIEW_H,
+    };
   }
+
+  const tileImages = $derived.by(() => {
+    const firstX = Math.floor(view.minX / TILE);
+    const lastX = Math.floor((view.minX + view.width) / TILE);
+    const firstY = Math.floor(view.minY / TILE);
+    const lastY = Math.floor((view.minY + view.height) / TILE);
+    const scale = VIEW_W / view.width;
+    const size = TILE * scale;
+    const tiles: { key: string; href: string; x: number; y: number; size: number }[] = [];
+    for (let x = firstX; x <= lastX; x += 1) {
+      for (let y = firstY; y <= lastY; y += 1) {
+        tiles.push({
+          key: `${x}/${y}`,
+          href: `/map/tiles/${ZOOM}/${x}/${y}.png`,
+          x: (x * TILE - view.minX) * scale,
+          y: (y * TILE - view.minY) * scale,
+          size,
+        });
+      }
+    }
+    return tiles;
+  });
 
   const routePaths = $derived(
     routes.map((route) => ({
@@ -94,49 +157,66 @@
     }
     return best;
   }
-
-  const gridX = Array.from({ length: 11 }, (_, index) => index * 100);
-  const gridY = Array.from({ length: 7 }, (_, index) => index * 100);
 </script>
 
 <div
-  class="relative overflow-hidden rounded-lg border border-border bg-surface"
-  style={`height:${height}`}
+  bind:clientWidth={frameW}
+  bind:clientHeight={frameH}
+  class="relative h-[340px] overflow-hidden rounded-xl border border-border bg-map-bg sm:h-[var(--map-h)]"
+  style={`--map-h:${height}`}
 >
   {#if routes.length === 0 && track.length === 0}
     <div class="flex h-full items-center justify-center text-sm text-muted">
       {copy.common.empty}
     </div>
   {:else}
-    <svg viewBox="0 0 1000 600" class="h-full w-full" role="img" aria-label={copy.map.ariaLabel}>
-      <rect width="1000" height="600" fill="var(--color-surface-2)" />
-      <g stroke="var(--color-border)" stroke-width="1" opacity="0.45">
-        {#each gridX as x}
-          <line x1={x} y1="0" x2={x} y2="600" />
-        {/each}
-        {#each gridY as y}
-          <line x1="0" y1={y} x2="1000" y2={y} />
+    <svg
+      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+      preserveAspectRatio="xMidYMid slice"
+      class="h-full w-full"
+      role="img"
+      aria-label={copy.map.ariaLabel}
+    >
+      <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
+
+      <g style="filter:saturate(0.4) contrast(0.96) brightness(1.03)">
+        {#each tileImages as tile (tile.key)}
+          <image
+            href={tile.href}
+            x={tile.x}
+            y={tile.y}
+            width={tile.size}
+            height={tile.size}
+            preserveAspectRatio="none"
+          />
         {/each}
       </g>
 
-      {#each routePaths as route}
+      {#each routePaths as route (route.id)}
+        <polyline
+          points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
+          fill="none"
+          stroke="#ffffff"
+          stroke-width="10"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
         <polyline
           points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
           fill="none"
           stroke="var(--color-route)"
-          stroke-width="4"
+          stroke-width="5"
           stroke-linecap="round"
           stroke-linejoin="round"
-          opacity="0.85"
         />
-        {#each route.stops as stop}
+        {#each route.stops as stop (stop.id)}
           <circle
             cx={stop.x}
             cy={stop.y}
-            r="6"
-            fill="var(--color-success)"
-            stroke="var(--color-bg)"
-            stroke-width="2"
+            r="6.5"
+            fill="#ffffff"
+            stroke="var(--color-route)"
+            stroke-width="3"
           />
         {/each}
       {/each}
@@ -145,57 +225,85 @@
         <polyline
           points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
           fill="none"
+          stroke="#ffffff"
+          stroke-width="9"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          opacity="0.9"
+        />
+        <polyline
+          points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
+          fill="none"
           stroke="var(--color-track)"
-          stroke-width="3"
+          stroke-width="4"
+          stroke-dasharray="10 7"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
       {/if}
 
-      {#each busMarkers as bus}
-        <g>
-          <circle cx={bus.x} cy={bus.y} r="9" fill="var(--color-accent)" opacity="0.2" />
-          <circle
-            cx={bus.x}
-            cy={bus.y}
-            r="5"
-            fill="var(--color-accent)"
-            stroke="var(--color-bg)"
-            stroke-width="2"
-          />
-        </g>
+      {#each busMarkers as bus (bus.vehicle_id)}
+        <circle
+          cx={bus.x}
+          cy={bus.y}
+          r="9"
+          fill="var(--color-accent)"
+          opacity="0.16"
+        />
+        <circle
+          cx={bus.x}
+          cy={bus.y}
+          r="5"
+          fill="var(--color-accent)"
+          stroke="#ffffff"
+          stroke-width="2"
+        />
       {/each}
 
       {#each eventMarkers as marker}
         <circle
           cx={marker.x}
           cy={marker.y}
-          r="12"
+          r="13"
+          fill={marker.severity === 'critical' ? 'var(--color-danger)' : 'var(--color-warning)'}
+          opacity="0.12"
+        />
+        <circle
+          cx={marker.x}
+          cy={marker.y}
+          r="8"
           fill="none"
           stroke={marker.severity === 'critical'
             ? 'var(--color-danger)'
             : 'var(--color-warning)'}
           stroke-width="3"
-          opacity="0.9"
         />
       {/each}
     </svg>
-  {/if}
 
-  <div
-    class="absolute bottom-3 left-3 flex flex-wrap gap-3 rounded-lg border border-border bg-bg/85 px-3 py-2 text-[11px] text-muted backdrop-blur"
-  >
-    <span class="flex items-center gap-1">
-      <span class="h-0.5 w-4 bg-route"></span>{copy.map.planned}
-    </span>
-    <span class="flex items-center gap-1">
-      <span class="h-0.5 w-4 bg-track"></span>{copy.map.track}
-    </span>
-    <span class="flex items-center gap-1">
-      <span class="h-2 w-2 rounded-full bg-success"></span>{copy.map.stop}
-    </span>
-    <span class="flex items-center gap-1">
-      <span class="h-2 w-2 rounded-full bg-accent"></span>{copy.map.bus}
-    </span>
-  </div>
+    <div
+      class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border bg-surface/95 px-3 py-2 text-[11px] text-muted shadow-sm"
+    >
+      <span class="flex items-center gap-1.5">
+        <span class="h-1 w-4 rounded-full bg-route"></span>{copy.map.planned}
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="h-0.5 w-4 border-t-2 border-dashed border-track"></span>{copy.map.track}
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="h-2 w-2 rounded-full border-2 border-route bg-surface"></span>{copy.map.stop}
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="h-2 w-2 rounded-full bg-accent"></span>{copy.map.bus}
+      </span>
+    </div>
+
+    <a
+      class="absolute right-2 bottom-2 rounded bg-surface/90 px-1.5 py-0.5 text-[10px] text-muted hover:text-accent"
+      href="https://www.openstreetmap.org/copyright"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {copy.map.attribution}    </a>
+  {/if}
 </div>
