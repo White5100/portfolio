@@ -58,6 +58,8 @@ export const copy = {
     loading: 'Загрузка…',
     error: 'Ошибка',
     retry: 'Повторить',
+    copy: 'Копировать',
+    copied: 'Скопировано',
     skipToContent: 'К содержанию',
     apiOk: 'API работает',
     empty: 'Пока нет данных',
@@ -264,6 +266,8 @@ export const copy = {
     zoomIn: 'Приблизить',
     zoomOut: 'Отдалить',
     resetView: 'Сбросить вид',
+    onlySelected: 'Только выбранный',
+    showAllBuses: 'Все автобусы',
     clearSelection: 'Показать все автобусы',
     keyboardHint:
       'Стрелки — сдвиг карты, плюс и минус — масштаб, 0 — сбросить вид, Esc — выйти из выбора автобуса',
@@ -271,8 +275,8 @@ export const copy = {
   },
   filters: {
     title: 'Автобусы',
-    search: 'Поиск по номеру',
-    placeholder: 'Например, bus-17',
+    search: 'Поиск по автобусу или маршруту',
+    placeholder: 'Например, автобус 12',
     allRoutes: 'Все маршруты',
     found: 'Найдено',
     empty: 'Ничего не найдено',
