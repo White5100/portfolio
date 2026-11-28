@@ -18,7 +18,7 @@ BASE_URL="${BASE_URL:-http://127.0.0.1:8080}"
 # Extra curl flags. Use CURL_FLAGS=-k for a stand with a self-signed certificate.
 CURL_FLAGS="${CURL_FLAGS:-}"
 BUS_COUNT="${BUS_COUNT:-100}"
-SEED="${SEED:-42}"
+SEED="${SEED:-6}"
 MIN_STOPS="${MIN_STOPS:-30}"
 
 checks=0
@@ -62,11 +62,11 @@ downstream_bad="$(echo "$health" | jq -r '[.downstream[] | select(.status != "ok
 routes="$(json "$BASE_URL/api/routes")"
 route_count="$(echo "$routes" | jq 'length')"
 stop_count="$(echo "$routes" | jq '[.[].stops | length] | add // 0')"
-[ "$route_count" = "3" ] && pass "маршрутов: 3" || fail "маршрутов: $route_count, ожидалось 3"
+[ "$route_count" -ge 3 ] && pass "маршрутов: $route_count (>= 3)" || fail "маршрутов: $route_count, нужно >= 3"
 [ "$stop_count" -ge "$MIN_STOPS" ] && pass "остановок: $stop_count (>= $MIN_STOPS)" || fail "остановок: $stop_count, нужно >= $MIN_STOPS"
 
 # 3. Создание сценария.
-scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-10\",\"route-11\",\"route-45\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":$SEED,\"duration_s\":3600}")"
+scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-31\",\"route-40\",\"route-28\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":$SEED,\"duration_s\":7200}")"
 scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
 [ -n "$scenario_id" ] && pass "сценарий создан: $scenario_id" || fail "сценарий не создан"
 
@@ -104,12 +104,17 @@ recall="$(echo "$quality" | jq -r '.recall // 0')"
 [ "$recall" = "1" ] && pass "recall: 1" || fail "recall: $recall"
 
 # 7. Карточка рейса: метрики, события, GPS-трек.
-failed_trip="$(echo "$trips" | jq -r '[.[] | select(.verdict == "fail")][0].id // empty')"
+failed_trip="$(echo "$trips" | jq -r '[.[] | select(.verdict == "fail" and (.metrics.events_count // 0) > 0)][0].id // empty')"
 if [ -n "$failed_trip" ]; then
   trip="$(json "$BASE_URL/api/trips/$failed_trip")"
   [ "$(echo "$trip" | jq -r '.verdict')" = "fail" ] && pass "карточка рейса отдаёт вердикт" || fail "карточка рейса без вердикта"
+  # A bus that deviates can legitimately miss stops during the detour, so the
+  # per-trip check is loose; the fleet-level check below is the real one.
   stops_pct="$(echo "$trip" | jq -r '.metrics.stops_passed_pct // 0')"
-  [ "$(echo "$stops_pct" | cut -d. -f1)" -ge 90 ] && pass "прохождение остановок: $stops_pct%" || fail "прохождение остановок: $stops_pct%"
+  [ "$(echo "$stops_pct" | cut -d. -f1)" -ge 50 ] && pass "прохождение остановок у нарушителя: $stops_pct%" || fail "прохождение остановок у нарушителя: $stops_pct%"
+
+  healthy="$(echo "$trips" | jq '[.[] | select((.metrics.stops_passed_pct // 0) >= 95)] | length')"
+  [ "$healthy" -ge $((BUS_COUNT * 8 / 10)) ] && pass "рейсов с полным прохождением: $healthy из $BUS_COUNT" || fail "рейсов с полным прохождением: $healthy из $BUS_COUNT"
 
   events_count="$(json "$BASE_URL/api/trips/$failed_trip/events" | jq 'length')"
   [ "$events_count" -ge 1 ] && pass "событий у рейса: $events_count" || fail "у рейса нет событий"

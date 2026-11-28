@@ -1,6 +1,6 @@
 {
   "id": "route-116",
-  "name": "Автобус №116",
+  "name": "Маршрут №116",
   "geometry": [
     [
       73.478715,
@@ -498,7 +498,7 @@
       "lon": 73.467668,
       "lat": 61.261562,
       "seq": 2,
-      "scheduled_offset_s": 1443
+      "scheduled_offset_s": 1156
     }
   ],
   "schedule": [

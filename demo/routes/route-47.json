@@ -1,6 +1,6 @@
 {
   "id": "route-47",
-  "name": "Автобус №47",
+  "name": "Маршрут №47",
   "geometry": [
     [
       73.434256,
@@ -270,7 +270,7 @@
       "lon": 73.434494,
       "lat": 61.276761,
       "seq": 1,
-      "scheduled_offset_s": 10
+      "scheduled_offset_s": 5
     },
     {
       "id": "route-47-stop-2",
@@ -278,7 +278,7 @@
       "lon": 73.428411,
       "lat": 61.241004,
       "seq": 2,
-      "scheduled_offset_s": 1234
+      "scheduled_offset_s": 1210
     }
   ],
   "schedule": [

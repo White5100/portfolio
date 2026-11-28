@@ -170,6 +170,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	}
 	trip.ScheduledStart = scheduleBase
 	passes := make([]stopPass, 0, len(stops))
+	cursor := 0
 	passed := 0
 	missed := 0
 	onTime := 0
@@ -178,11 +179,12 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	lastDelay := time.Time{}
 
 	for _, stop := range stops {
-		actual, found := firstPass(clean, stop, cfg.StopRadiusM)
+		actual, next, found := firstPassFrom(clean, stop, cfg.StopRadiusM, cursor)
 		if !found {
 			missed++
 			continue
 		}
+		cursor = next
 		passed++
 		passes = append(passes, stopPass{stop: stop, at: actual})
 		planned := scheduleBase.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
@@ -435,6 +437,20 @@ func outlierRuns(points []model.Point) [][]model.Point {
 		runs = append(runs, []model.Point{sorted[i]})
 	}
 	return runs
+}
+
+// firstPassFrom finds the first point at or after `from` within the radius and
+// returns its index, so stops are matched strictly in route order. Without this
+// a loop route matches its terminal stops while the bus is still at the depot
+// on the first lap, and every later stop looks tens of minutes early.
+func firstPassFrom(points []model.Point, stop model.Stop, radiusM float64, from int) (time.Time, int, bool) {
+	stopPoint := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
+	for i := from; i < len(points); i++ {
+		if geo.HaversineMeters(stopPoint, geo.Pt{Lon: points[i].Lon, Lat: points[i].Lat}) <= radiusM {
+			return points[i].TS, i, true
+		}
+	}
+	return time.Time{}, from, false
 }
 
 func firstPass(points []model.Point, stop model.Stop, radiusM float64) (time.Time, bool) {

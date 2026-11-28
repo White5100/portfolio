@@ -1,6 +1,6 @@
 {
   "id": "route-29",
-  "name": "Автобус №29",
+  "name": "Маршрут №29",
   "geometry": [
     [
       73.367972,
@@ -342,7 +342,7 @@
       "lon": 73.367815,
       "lat": 61.256259,
       "seq": 1,
-      "scheduled_offset_s": 2
+      "scheduled_offset_s": 0
     },
     {
       "id": "route-29-stop-2",

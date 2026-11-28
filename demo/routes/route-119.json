@@ -1,6 +1,6 @@
 {
   "id": "route-119",
-  "name": "Автобус №119",
+  "name": "Маршрут №119",
   "geometry": [
     [
       73.477253,
@@ -518,7 +518,7 @@
       "lon": 73.367815,
       "lat": 61.256259,
       "seq": 2,
-      "scheduled_offset_s": 1002
+      "scheduled_offset_s": 995
     }
   ],
   "schedule": [

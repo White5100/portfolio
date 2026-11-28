@@ -1,6 +1,6 @@
 {
   "id": "route-99",
-  "name": "Автобус №99",
+  "name": "Маршрут №99",
   "geometry": [
     [
       73.335165,
@@ -310,7 +310,7 @@
       "lon": 73.336108,
       "lat": 61.270655,
       "seq": 1,
-      "scheduled_offset_s": 0
+      "scheduled_offset_s": 6
     },
     {
       "id": "route-99-stop-2",
@@ -318,7 +318,7 @@
       "lon": 73.434494,
       "lat": 61.276761,
       "seq": 2,
-      "scheduled_offset_s": 955
+      "scheduled_offset_s": 958
     }
   ],
   "schedule": [

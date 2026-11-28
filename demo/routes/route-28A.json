@@ -1,6 +1,6 @@
 {
   "id": "route-28A",
-  "name": "Автобус №28А",
+  "name": "Маршрут №28А",
   "geometry": [
     [
       73.409628,
@@ -174,7 +174,7 @@
       "lon": 73.410478,
       "lat": 61.250434,
       "seq": 1,
-      "scheduled_offset_s": 0
+      "scheduled_offset_s": 6
     },
     {
       "id": "route-28A-stop-2",
@@ -182,7 +182,7 @@
       "lon": 73.434494,
       "lat": 61.276761,
       "seq": 2,
-      "scheduled_offset_s": 475
+      "scheduled_offset_s": 474
     }
   ],
   "schedule": [
