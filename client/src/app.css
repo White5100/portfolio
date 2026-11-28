@@ -125,3 +125,15 @@ html[data-theme="dark"] .map-basemap {
     animation: none;
   }
 }
+
+/* Сжатие в центр: старый слой лежит сверху и уходит внутрь, новый — резкий. */
+html.vt-collapse::view-transition-old(root) {
+  z-index: 2;
+  transform-origin: 50% 50%;
+}
+
+html.vt-collapse::view-transition-new(root) {
+  z-index: 1;
+  filter: none;
+  opacity: 1;
+}

@@ -5,11 +5,12 @@
 // читаются по-разному: растворение, жалюзи, косая шторка, вспышка с зумом.
 
 export type Theme = 'light' | 'dark';
-export type ThemeAnim = 'dissolve' | 'blinds' | 'wipe' | 'zoom';
+export type ThemeAnim = 'collapse' | 'dissolve' | 'blinds' | 'wipe' | 'zoom';
 
-export const themeAnims: ThemeAnim[] = ['dissolve', 'blinds', 'wipe', 'zoom'];
+export const themeAnims: ThemeAnim[] = ['collapse', 'dissolve', 'blinds', 'wipe', 'zoom'];
 
 export const themeAnimLabels: Record<ThemeAnim, string> = {
+  collapse: 'Сжатие в центр',
   dissolve: 'Растворение',
   blinds: 'Жалюзи',
   wipe: 'Шторка со скосом',
@@ -50,7 +51,7 @@ export function readAnim(): ThemeAnim {
   } catch (error) {
     void error;
   }
-  return 'dissolve';
+  return 'collapse';
 }
 
 export function saveAnim(anim: ThemeAnim): void {
@@ -59,6 +60,27 @@ export function saveAnim(anim: ThemeAnim): void {
   } catch (error) {
     void error;
   }
+}
+
+function runCollapse(): void {
+  // Старая тема сжимается к центру и исчезает, новая появляется сразу
+  // резкой: никакого блюра ни в процессе, ни после.
+  const root = document.documentElement;
+  root.classList.add('vt-collapse');
+  document.documentElement
+    .animate(
+      [
+        { transform: 'scale(1)', opacity: 1 },
+        { transform: 'scale(0.72)', opacity: 0 },
+      ],
+      {
+        duration: 720,
+        easing: 'cubic-bezier(.4, 0, .2, 1)',
+        fill: 'both',
+        pseudoElement: '::view-transition-old(root)',
+      },
+    )
+    .finished.finally(() => root.classList.remove('vt-collapse'));
 }
 
 function runDreamyTransition(): void {
@@ -186,6 +208,9 @@ export function toggleTheme(anim: ThemeAnim): void {
   const transition = doc.startViewTransition(apply);
   void transition.ready.then(() => {
     switch (anim) {
+      case 'collapse':
+        runCollapse();
+        break;
       case 'blinds':
         runBlinds();
         break;
