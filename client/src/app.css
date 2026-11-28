@@ -105,11 +105,6 @@ html[data-theme="dark"] {
   --color-map-signal: #e7eefb;
 }
 
-html[data-theme="dark"] .map-basemap {
-  filter: invert(1) hue-rotate(180deg) brightness(0.6) contrast(0.95) saturate(0.35);
-  opacity: 0.55;
-}
-
 /* Смена темы: старый слой сверху, новый под ним — резкий. */
 ::view-transition-old(root),
 ::view-transition-new(root) {

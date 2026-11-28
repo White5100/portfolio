@@ -19,7 +19,7 @@
   aria-label={copy.nav.main}
 >
   <div
-    class="grid grid-cols-3 gap-1 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
+    class="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
   >
     <div class="hidden px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase lg:block">
       {copy.nav.sections}
