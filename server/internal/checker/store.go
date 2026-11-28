@@ -319,3 +319,80 @@ func (s *Store) Quality(scenarioID string) (model.Quality, bool) {
 	quality, ok := s.quality[scenarioID]
 	return quality, ok
 }
+
+// Hotspot — участок между двумя остановками, где чаще всего случаются события.
+type Hotspot struct {
+	RouteID  string   `json:"route_id"`
+	FromSeq  int      `json:"from_seq"`
+	ToSeq    int      `json:"to_seq"`
+	FromStop string   `json:"from_stop"`
+	ToStop   string   `json:"to_stop"`
+	Count    int      `json:"count"`
+	Critical int      `json:"critical"`
+	Types    []string `json:"types"`
+}
+
+// Hotspots группирует события сценария по участкам «от остановки к остановке».
+// Нужны для тепловой карты проблемных участков.
+func (s *Store) Hotspots(scenarioID string) []Hotspot {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	trips := s.trips[scenarioID]
+	if trips == nil {
+		return []Hotspot{}
+	}
+
+	type key struct {
+		route          string
+		fromSeq, toSeq int
+	}
+	order := make([]key, 0)
+	index := make(map[key]*Hotspot)
+	types := make(map[key]map[string]bool)
+
+	for _, trip := range trips {
+		for _, event := range s.eventIndex[trip.ID] {
+			if event.Segment == nil {
+				continue
+			}
+			fromSeq, okFrom := event.Segment["from_seq"].(float64)
+			toSeq, okTo := event.Segment["to_seq"].(float64)
+			if !okFrom || !okTo {
+				continue
+			}
+			k := key{trip.RouteID, int(fromSeq), int(toSeq)}
+			spot, exists := index[k]
+			if !exists {
+				fromStop, _ := event.Segment["from_stop"].(string)
+				toStop, _ := event.Segment["to_stop"].(string)
+				spot = &Hotspot{
+					RouteID:  trip.RouteID,
+					FromSeq:  int(fromSeq),
+					ToSeq:    int(toSeq),
+					FromStop: fromStop,
+					ToStop:   toStop,
+				}
+				index[k] = spot
+				types[k] = make(map[string]bool)
+				order = append(order, k)
+			}
+			spot.Count++
+			if event.Severity == "critical" {
+				spot.Critical++
+			}
+			types[k][event.Type] = true
+		}
+	}
+
+	result := make([]Hotspot, 0, len(order))
+	for _, k := range order {
+		spot := *index[k]
+		spot.Types = make([]string, 0, len(types[k]))
+		for t := range types[k] {
+			spot.Types = append(spot.Types, t)
+		}
+		result = append(result, spot)
+	}
+	return result
+}

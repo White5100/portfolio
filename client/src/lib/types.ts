@@ -168,3 +168,15 @@ export interface Health {
   commit: string;
   downstream?: Record<string, { status: string; db?: string; error?: string }>;
 }
+
+/** Problem stretch between two stops, aggregated from the scenario events. */
+export interface Hotspot {
+  route_id: string;
+  from_seq: number;
+  to_seq: number;
+  from_stop: string;
+  to_stop: string;
+  count: number;
+  critical: number;
+  types: string[];
+}
