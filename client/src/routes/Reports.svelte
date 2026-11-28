@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import VerdictBadge from '../components/VerdictBadge.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy } from '../lib/i18n';
@@ -25,8 +26,13 @@
     }),
   );
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
     loading = true;
+    error = '';
     try {
       const scenarios = await api.scenarios();
       scenarios.sort(
@@ -46,7 +52,7 @@
     } finally {
       loading = false;
     }
-  });
+  }
 
   function minutes(seconds: number): string {
     return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
@@ -87,9 +93,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load()} />
   {/if}
 
   {#if loading}

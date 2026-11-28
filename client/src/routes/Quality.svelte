@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy, eventLabels } from '../lib/i18n';
@@ -15,8 +16,13 @@
   let rechecking = $state(false);
   let recheckSummary = $state<{ pass: number; fail: number; events: number } | null>(null);
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
     loading = true;
+    error = '';
     try {
       const scenarios = await api.scenarios();
       scenarios.sort(
@@ -37,7 +43,7 @@
     } finally {
       loading = false;
     }
-  });
+  }
 
   // What-if: recompute events and verdicts with another deviation threshold.
   // The scenario is not regenerated, so the jury sees the rule at work.
@@ -99,9 +105,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load()} />
   {/if}
 
   {#if loading}

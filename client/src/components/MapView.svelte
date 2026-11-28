@@ -16,6 +16,7 @@
     highlightRoute?: string;
     deviationToggle?: boolean;
     hotspots?: Hotspot[];
+    loading?: boolean;
   };
 
   type TrafficLight = { id: string; lat: number; lon: number };
@@ -27,6 +28,7 @@
     track = [],
     events = [],
     height = '520px',
+    loading = false,
     selectedVehicle = '',
     onselect = () => {},
     onclear = () => {},
@@ -936,9 +938,9 @@
   <span id="map-keyboard-hint" class="sr-only">{copy.map.keyboardHint}</span>
 
   {#if routes.length === 0 && track.length === 0}
-    <div class="flex h-full items-center justify-center text-sm text-white/65">
-      {copy.common.empty}
-    </div>
+    <div class="flex h-full items-center justify-center p-4 text-center text-sm text-muted"><span class="rounded-lg bg-surface/85 px-3 py-2">
+      {loading ? copy.common.loading : copy.common.empty}
+    </span></div>
   {:else}
     <svg
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}

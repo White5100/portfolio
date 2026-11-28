@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import { api, errorMessage } from '../lib/api';
   import { copy } from '../lib/i18n';
   import type { Health, Route, Scenario, ScenarioCreated } from '../lib/types';
@@ -43,7 +44,13 @@ curl -X POST https://cool-domain.online/api/scenarios \\
     }
   }
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
+    loading = true;
+    error = '';
     try {
       const [h, r, s] = await Promise.all([api.health(), api.routes(), api.scenarios()]);
       health = h;
@@ -55,7 +62,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
     } finally {
       loading = false;
     }
-  });
+  }
 
   async function simulate(): Promise<void> {
     creating = true;
@@ -86,9 +93,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-      {error}
-    </div>
+    <ErrorBanner message={error} tone="danger" onretry={() => void load()} />
   {/if}
 
   <div class="grid gap-3 sm:grid-cols-3">

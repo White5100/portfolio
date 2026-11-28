@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import EventCard from '../components/EventCard.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import MapView from '../components/MapView.svelte';
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
@@ -598,9 +599,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load()} />
   {/if}
 
   {#if demo}
@@ -772,6 +771,7 @@
 
       <div class="order-2 sm:order-4">
         <MapView
+          loading={loading}
           {routes}
           buses={filteredBuses}
           events={visibleEvents}
