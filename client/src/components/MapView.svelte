@@ -1157,9 +1157,10 @@
             x2={line.to.x}
             y2={line.to.y}
             stroke={line.spot.critical > 0 ? 'var(--color-danger)' : 'var(--color-warning)'}
-            stroke-width={((5 + Math.min(line.spot.count, 6) * 1.4) * unit) / scale}
+            stroke-width={10 + Math.min(line.spot.count, 6) * 2.5}
             stroke-linecap="round"
-            opacity="0.3"
+            opacity="0.6"
+            vector-effect="non-scaling-stroke"
             pointer-events="none"
           />
         {/each}

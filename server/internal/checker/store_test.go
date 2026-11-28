@@ -10,8 +10,8 @@ import (
 func TestHotspotsAggregateBySegment(t *testing.T) {
 	store := NewStore(nil)
 	segment := map[string]any{
-		"from_seq":  float64(1),
-		"to_seq":    float64(2),
+		"from_seq":  1,
+		"to_seq":    2,
 		"from_stop": "А",
 		"to_stop":   "Б",
 	}
