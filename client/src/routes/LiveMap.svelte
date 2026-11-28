@@ -24,8 +24,12 @@
   let live = $state(true);
   let speed = $state(1);
   let clockMs = $state(Date.now());
+  let stale = $state(false);
+  let updatedAt = $state('');
 
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let pollToken = 0;
+  let stateController: AbortController | null = null;
 
   const startMs = $derived(
     scenario ? new Date(scenario.created_at).getTime() - 120_000 : Date.now(),
@@ -101,6 +105,8 @@
     events = mockEvents;
     scenario = mockScenario;
     demo = true;
+    stale = false;
+    updatedAt = '';
   }
 
   async function selectScenario(id: string): Promise<void> {
@@ -116,6 +122,8 @@
     live = initial.live;
     speed = 1;
     clockMs = initial.at;
+    stale = false;
+    updatedAt = '';
     demo = false;
     // Detected events and polling are not on the critical render path.
     void loadDetectedEvents(id, loadedScenario.ground_truth);
@@ -166,25 +174,77 @@
     }
   }
 
-  async function refreshState(id: string, at?: number): Promise<void> {
+  async function refreshState(id: string, at?: number): Promise<boolean> {
+    // Never stack state requests: a slow response is cancelled by the next
+    // one, and the recursive timer below waits for completion before rescheduling.
+    stateController?.abort();
+    const controller = new AbortController();
+    stateController = controller;
     try {
-      const state = await api.state(id, at ? new Date(at).toISOString() : undefined);
+      const state = await api.state(
+        id,
+        at ? new Date(at).toISOString() : undefined,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        return false;
+      }
       buses = state.buses;
+      stale = false;
+      updatedAt = new Date().toLocaleTimeString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      return true;
     } catch {
-      // Keep the last known positions; the UI already shows the API status.
+      if (!controller.signal.aborted) {
+        stale = true;
+      }
+      return false;
+    } finally {
+      if (stateController === controller) {
+        stateController = null;
+      }
     }
   }
 
   function startPolling(id: string): void {
     stopPolling();
-    timer = setInterval(() => {
+    const token = ++pollToken;
+
+    const schedule = (): void => {
+      if (token === pollToken) {
+        timer = setTimeout(tick, 1000);
+      }
+    };
+
+    const tick = async (): Promise<void> => {
+      if (token !== pollToken) {
+        return;
+      }
+      // A hidden tab does not need a state request every second; resume on the
+      // next tick after the user returns.
+      if (document.visibilityState !== 'visible') {
+        schedule();
+        return;
+      }
       if (live) {
         clockMs = Date.now();
       } else {
         clockMs = Math.min(endMs, clockMs + 1000 * speed);
       }
-      void refreshState(id, clockMs);
-    }, 1000);
+      await refreshState(id, clockMs);
+      schedule();
+    };
+
+    schedule();
+  }
+
+  function retryNow(): void {
+    if (scenario) {
+      void refreshState(scenario.id, clockMs);
+    }
   }
 
   function setSpeed(value: number): void {
@@ -213,10 +273,13 @@
   }
 
   function stopPolling(): void {
+    pollToken += 1;
     if (timer) {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = null;
     }
+    stateController?.abort();
+    stateController = null;
   }
 
   async function generateDemo(): Promise<void> {
@@ -260,6 +323,8 @@
       live = initial.live;
       speed = 1;
       clockMs = initial.at;
+      stale = false;
+      updatedAt = '';
       demo = false;
       void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
@@ -343,6 +408,26 @@
     </div>
   {/if}
 
+  {#if stale}
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+      role="status"
+      aria-live="polite"
+    >
+      <span>
+        <strong>{copy.live.stale}.</strong>
+        {copy.live.staleHint}
+      </span>
+      <button
+        type="button"
+        class="rounded-md border border-warning/40 bg-surface px-2.5 py-1 text-[11px] font-medium text-warning hover:bg-warning/10"
+        onclick={retryNow}
+      >
+        {copy.common.retry}
+      </button>
+    </div>
+  {/if}
+
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
     <div class="flex flex-col gap-3">
       <div class="order-1 grid grid-cols-3 gap-2 sm:gap-3">
@@ -392,6 +477,11 @@
             <span class="text-[11px] text-muted">
               {live ? copy.live.liveNow : `${copy.live.playing} ×${speed}`}
             </span>
+            {#if updatedAt}
+              <span class="text-[10px] text-muted">
+                {stale ? copy.live.stale : `${copy.live.updated} ${updatedAt}`}
+              </span>
+            {/if}
           </div>
           <div class="flex flex-wrap items-center gap-1">
             {#each [1, 2, 5, 10] as value}

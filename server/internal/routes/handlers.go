@@ -2,6 +2,7 @@ package routes
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/routeproof/server/internal/httpx"
@@ -25,7 +26,8 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	items, err := h.store.List(r.Context())
 	if err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "db_unavailable", err.Error())
+		slog.ErrorContext(r.Context(), "list routes failed", "error", err)
+		httpx.Error(w, r, http.StatusServiceUnavailable, "db_unavailable", "routes database is unavailable")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, items)
@@ -39,7 +41,8 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "db_unavailable", err.Error())
+		slog.ErrorContext(r.Context(), "get route failed", "error", err, "route_id", id)
+		httpx.Error(w, r, http.StatusServiceUnavailable, "db_unavailable", "routes database is unavailable")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, route)
@@ -48,7 +51,8 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) seed(w http.ResponseWriter, r *http.Request) {
 	count, err := h.store.SeedFromDir(r.Context(), h.demoRoutesDir)
 	if err != nil {
-		httpx.Error(w, r, http.StatusInternalServerError, "seed_failed", err.Error())
+		slog.ErrorContext(r.Context(), "seed routes failed", "error", err)
+		httpx.Error(w, r, http.StatusInternalServerError, "seed_failed", "failed to seed routes")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"seeded": count})

@@ -67,8 +67,10 @@ export const api = {
     request<{ id: string; status: string }>(`/scenarios/${id}/start`, { method: 'POST' }),
   resetScenario: (id: string) =>
     request<{ id: string; status: string }>(`/scenarios/${id}/reset`, { method: 'POST' }),
-  state: (id: string, at?: string) =>
-    request<ScenarioState>(`/scenarios/${id}/state${at ? `?t=${encodeURIComponent(at)}` : ''}`),
+  state: (id: string, at?: string, signal?: AbortSignal) =>
+    request<ScenarioState>(`/scenarios/${id}/state${at ? `?t=${encodeURIComponent(at)}` : ''}`, {
+      signal,
+    }),
   importTrack: (payload: { name: string; route_id: string; points: ImportPoint[] }) =>
     request<ImportResult>('/import', {
       method: 'POST',

@@ -13,7 +13,7 @@
     "dev:services": "docker compose up --build gateway routes simulator checker reports",
     "build:client": "bun run --cwd client build",
     "preview:client": "bun run --cwd client preview",
-    "lint": "biome check .",
+    "lint": "biome check . && bun scripts/lint-svelte.ts",
     "lint:fix": "biome check --write .",
     "gen:api": "bun x openapi-typescript api/openapi.yaml -o client/src/lib/api-schema.d.ts",
     "typecheck": "bun run --cwd client check",

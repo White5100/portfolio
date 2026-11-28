@@ -5,12 +5,11 @@ WORKDIR /src
 
 RUN apk add --no-cache git ca-certificates
 
-COPY server/go.mod ./
+COPY server/go.mod server/go.sum ./
 RUN go mod download
 
 COPY server/ ./
-RUN go mod tidy
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/service ./cmd/${SERVICE}
+RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/service ./cmd/${SERVICE}
 
 FROM alpine:3.24.4
 
