@@ -493,11 +493,11 @@
         class="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4 text-left transition hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
         onclick={() => (fleetOpen = true)}
       >
-        <span class="min-w-0">
+        <span class="w-full min-w-0 sm:w-auto">
           <span class="block text-sm font-semibold">{copy.scenario.fleet}</span>
           <span class="mt-1 block text-xs text-muted">{copy.scenario.perRoute}</span>
         </span>
-        <span class="flex flex-wrap gap-1 sm:shrink-0 sm:justify-end">
+        <span class="flex w-full flex-wrap gap-1 sm:w-auto sm:shrink-0 sm:justify-end">
           <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
             {copy.scenario.activeRoutes}: {activeRouteCount}
           </span>
