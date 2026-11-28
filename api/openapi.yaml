@@ -180,6 +180,33 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /scenarios/{id}/recheck:
+    post:
+      summary: Recompute events and verdicts with different rule thresholds
+      description: |
+        What-if: the scenario points are not regenerated, only the checker
+        rules change. Omitting a field keeps its default value.
+      tags: [quality]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ThresholdOverrides"
+      responses:
+        "200":
+          description: Recomputed result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecheckResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /trips:
     get:
       summary: List trips
@@ -637,3 +664,41 @@ components:
           type: integer
         detected:
           type: integer
+
+    ThresholdOverrides:
+      type: object
+      description: Optional checker rule thresholds for a what-if recompute.
+      properties:
+        deviation_threshold_m:
+          type: number
+          description: Distance from the route that counts as a deviation.
+        min_duration_s:
+          type: integer
+          description: Minimum deviation duration to report the event.
+        gps_gap_s:
+          type: integer
+          description: Silence long enough to count as a GPS loss.
+        stop_radius_m:
+          type: number
+          description: Radius that counts as passing a stop.
+        schedule_tolerance_s:
+          type: integer
+          description: Allowed lateness before a stop is considered late.
+
+    RecheckResult:
+      type: object
+      properties:
+        scenario_id:
+          type: string
+        quality:
+          $ref: "#/components/schemas/Quality"
+        trips_pass:
+          type: integer
+        trips_fail:
+          type: integer
+        events:
+          type: integer
+        config:
+          type: object
+          additionalProperties:
+            type: number

@@ -17,6 +17,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/api/scenarios/{id}` | Статус, параметры, ground truth |
 | `GET` | `/api/scenarios/{id}/state?t=` | Состояние автобусов на момент t |
 | `GET` | `/api/scenarios/{id}/quality` | Precision/recall vs ground truth |
+| `POST` | `/api/scenarios/{id}/recheck` | Пересчёт событий и вердикта с другими порогами (what-if) |
 | `GET` | `/api/trips` | Список рейсов (`scenario_id`, фильтры) |
 | `GET` | `/api/trips/{id}` | Рейс, метрики, вердикт |
 | `GET` | `/api/trips/{id}/events` | События рейса |
@@ -58,6 +59,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/internal/trips/{id}/events` | События |
 | `GET` | `/internal/trips/{id}/points` | GPS-трек рейса (из simulator) |
 | `GET` | `/internal/quality/{scenario_id}` | Качество vs ground truth |
+| `POST` | `/internal/scenarios/{id}/recheck` | Пересчёт с порогами из тела (`ThresholdOverrides`) |
 | `GET` | `/health` | Health |
 
 ### reports

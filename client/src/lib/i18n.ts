@@ -108,6 +108,12 @@ export const copy = {
     notFound: 'Пропущено',
     noScenario: 'Сначала создайте сценарий.',
     apiFallback: 'Показан демо-результат.',
+    whatIf: 'Порог схода',
+    whatIfHint: 'Пересчитать события и вердикты без перегенерации сценария',
+    whatIfIdle: 'Двигайте ползунок — правила пересчитаются на этом же сценарии.',
+    recalculating: 'Пересчитываем…',
+    recheckResult: 'Рейсы',
+    eventsShort: 'событий',
   },
   reports: {
     title: 'Отчёты',

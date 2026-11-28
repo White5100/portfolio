@@ -375,6 +375,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scenarios/{id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recompute events and verdicts with different rule thresholds
+         * @description What-if: the scenario points are not regenerated, only the checker
+         *     rules change. Omitting a field keeps its default value.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ScenarioID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ThresholdOverrides"];
+                };
+            };
+            responses: {
+                /** @description Recomputed result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecheckResult"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trips": {
         parameters: {
             query?: never;
@@ -760,6 +808,29 @@ export interface components {
             false_positives?: number;
             ground_truth?: number;
             detected?: number;
+        };
+        /** @description Optional checker rule thresholds for a what-if recompute. */
+        ThresholdOverrides: {
+            /** @description Distance from the route that counts as a deviation. */
+            deviation_threshold_m?: number;
+            /** @description Minimum deviation duration to report the event. */
+            min_duration_s?: number;
+            /** @description Silence long enough to count as a GPS loss. */
+            gps_gap_s?: number;
+            /** @description Radius that counts as passing a stop. */
+            stop_radius_m?: number;
+            /** @description Allowed lateness before a stop is considered late. */
+            schedule_tolerance_s?: number;
+        };
+        RecheckResult: {
+            scenario_id?: string;
+            quality?: components["schemas"]["Quality"];
+            trips_pass?: number;
+            trips_fail?: number;
+            events?: number;
+            config?: {
+                [key: string]: number;
+            };
         };
     };
     responses: {

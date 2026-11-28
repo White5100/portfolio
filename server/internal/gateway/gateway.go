@@ -45,6 +45,9 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request) {
 		h.routes.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/scenarios/") && strings.HasSuffix(r.URL.Path, "/quality"):
 		h.checker.ServeHTTP(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/scenarios/") && strings.HasSuffix(r.URL.Path, "/recheck"):
+		// What-if recompute lives in the checker, not in the simulator.
+		h.checker.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/scenarios"):
 		h.sim.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/trips"):
