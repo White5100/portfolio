@@ -539,6 +539,9 @@
                   type="search"
                   placeholder={copy.scenario.routeSearchPlaceholder}
                   bind:value={routeQuery}
+                  onkeydown={(event) => {
+                    if (event.key === 'Enter') event.preventDefault();
+                  }}
                 />
               </label>
               <div class="mt-2 flex flex-wrap gap-1.5">
@@ -601,7 +604,7 @@
                         −
                       </button>
                       <label>
-                        <span class="sr-only">{copy.scenario.addBus}: {route.name}</span>
+                        <span class="sr-only">{copy.scenario.busCount}: {route.name}</span>
                         <input
                           class="w-14 rounded-lg border border-border bg-surface px-1.5 py-1.5 text-center text-sm tabular-nums outline-none focus:border-accent"
                           type="number"
@@ -612,6 +615,9 @@
                           value={count}
                           oninput={(event) =>
                             setCount(route.id, Number(event.currentTarget.value))}
+                          onkeydown={(event) => {
+                            if (event.key === 'Enter') event.preventDefault();
+                          }}
                         />
                       </label>
                       <button

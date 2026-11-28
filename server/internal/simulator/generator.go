@@ -556,7 +556,16 @@ func eventSegment(routeID string, routePoints []geo.Pt, stops []model.Stop, poin
 	}
 
 	distance, index := geo.DistanceToRouteMeters(routePoints, reference)
-	fromStop := nearestStopName(stops, reference)
+	// Snapping the marker to the route vertex keeps GPS outliers and GPS gaps
+	// from putting the event icon kilometres away from the affected stretch.
+	markerPoint := routePoints[index]
+	if index+1 < len(routePoints) {
+		next := routePoints[index+1]
+		if geo.HaversineMeters(next, reference) < geo.HaversineMeters(markerPoint, reference) {
+			markerPoint = next
+		}
+	}
+	fromStop := nearestStopName(stops, markerPoint)
 	ahead := index + 6
 	if ahead >= len(routePoints) {
 		ahead = len(routePoints) - 1
@@ -570,8 +579,8 @@ func eventSegment(routeID string, routePoints []geo.Pt, stops []model.Stop, poin
 		"route_id":      routeID,
 		"segment_index": index,
 		"distance_m":    math.Round(distance),
-		"lon":           reference.Lon,
-		"lat":           reference.Lat,
+		"lon":           markerPoint.Lon,
+		"lat":           markerPoint.Lat,
 	}
 	if fromStop != "" {
 		segment["from_stop"] = fromStop
