@@ -1,14 +1,22 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
+$bun = (Get-Command bun -ErrorAction SilentlyContinue).Source
+if (-not $bun) {
+    $bun = Join-Path $env:USERPROFILE ".bun\bin\bun.exe"
+}
+if (-not (Test-Path $bun)) {
+    throw "bun not found. Install bun or add it to PATH."
+}
+
 Write-Host "== lint =="
-bun run lint
+& $bun run lint
 
 Write-Host "== client typecheck =="
-bun run --cwd client check
+& $bun run --cwd client check
 
 Write-Host "== client build =="
-bun run --cwd client build
+& $bun run --cwd client build
 
 Write-Host "== go =="
 if (Get-Command go -ErrorAction SilentlyContinue) {
@@ -23,9 +31,15 @@ if (Get-Command go -ErrorAction SilentlyContinue) {
     }
 }
 else {
-    Write-Host "go not found locally; using docker"
-    docker run --rm -v "$($PWD.Path)\server:/src" -w /src golang:1.24-alpine `
-        sh -c "go vet ./... && go test ./... && go build ./..."
+    Write-Host "go not found locally; trying docker"
+    docker info *> $null
+    if ($LASTEXITCODE -eq 0) {
+        docker run --rm -v "$($PWD.Path)\server:/src" -w /src golang:1.24-alpine `
+            sh -c "go vet ./... && go test ./... && go build ./..."
+    }
+    else {
+        Write-Warning "go and docker daemon are unavailable; Go checks skipped"
+    }
 }
 
 Write-Host "== compose config =="

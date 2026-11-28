@@ -62,8 +62,12 @@ if command -v gofmt >/dev/null 2>&1; then
   fi
 fi
 
-if [ -d node_modules ] && command -v bun >/dev/null 2>&1; then
-  bun run lint >/dev/null 2>&1 || {
+BUN_BIN="$(command -v bun 2>/dev/null || true)"
+if [ -z "$BUN_BIN" ] && [ -x "$HOME/.bun/bin/bun" ]; then
+  BUN_BIN="$HOME/.bun/bin/bun"
+fi
+if [ -n "$BUN_BIN" ] && [ -d node_modules ]; then
+  "$BUN_BIN" run lint >/dev/null 2>&1 || {
     echo "pre-commit: bun run lint failed"
     exit 1
   }

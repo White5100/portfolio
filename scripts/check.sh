@@ -2,22 +2,32 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+BUN_BIN="$(command -v bun 2>/dev/null || true)"
+if [ -z "$BUN_BIN" ] && [ -x "$HOME/.bun/bin/bun" ]; then
+  BUN_BIN="$HOME/.bun/bin/bun"
+fi
+if [ -z "$BUN_BIN" ]; then
+  echo "bun not found. Install bun or add it to PATH." >&2
+  exit 1
+fi
+
 echo "== lint =="
-bun run lint
+"$BUN_BIN" run lint
 
 echo "== client typecheck =="
-bun run --cwd client check
+"$BUN_BIN" run --cwd client check
 
 echo "== client build =="
-bun run --cwd client build
+"$BUN_BIN" run --cwd client build
 
 echo "== go =="
 if command -v go >/dev/null 2>&1; then
   (cd server && go vet ./... && go test ./... && go build ./...)
-else
-  echo "go not found locally; using docker"
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker run --rm -v "$PWD/server:/src" -w /src golang:1.24-alpine \
     sh -c "go vet ./... && go test ./... && go build ./..."
+else
+  echo "go and docker daemon are unavailable; Go checks skipped"
 fi
 
 echo "== compose config =="
