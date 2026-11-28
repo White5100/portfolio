@@ -608,7 +608,7 @@
               {:else}
                 <div
                   id="bus-search-results"
-                  class="absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg"
+                  class="scroll-visible absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg"
                   role="listbox"
                 >
                   {#each suggestions as bus, index (bus.vehicle_id)}
@@ -718,7 +718,7 @@
         {:else if visibleEvents.length === 0}
           <EmptyState title={copy.live.noEvents} hint={copy.live.addEventHint} />
         {:else}
-          <div class="scrollbar-thin max-h-[480px] space-y-2 overflow-y-auto pr-1">
+          <div class="scroll-visible max-h-[480px] space-y-2 overflow-y-auto pr-1">
             {#each visibleEvents as event}
               <button
                 class="block w-full text-left"
