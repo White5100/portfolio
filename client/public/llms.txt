@@ -1,0 +1,30 @@
+# RouteProof
+
+> RouteProof — симулятор телематики и интеллектуальный контроль выполнения маршрутов общественного транспорта. Генерирует GPS-треки автобусов, закладывает события и сравнивает найденные нарушения с эталонной разметкой.
+
+## Что внутри
+
+- Симулятор: детерминированные сценарии на 30–100 автобусов, 3 маршрута, seed, ground truth.
+- Контролёр: сход с маршрута, потеря GPS, выбросы координат, опоздание, пропуск остановок.
+- Карта: план, факт, остановки, автобусы и события без внешних тайлов.
+- Качество: precision, recall, F1 и сравнение detected vs ground truth.
+- Экспорт: JSON и CSV.
+
+## Документация
+
+- [План проекта](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md)
+- [Архитектура](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/architecture.md)
+- [API](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/api.md)
+- [Правила чекера](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/checker-rules.md)
+- [Демо-сценарий](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/demo-script.md)
+
+## Исходный код
+
+- [GitLab](https://gitlab.com/niktar411/routeproof)
+- [GitHub](https://github.com/niktar411/HAKATON-28-11-2026)
+
+## API
+
+- [Health](https://cool-domain.online/api/health)
+- [Маршруты](https://cool-domain.online/api/routes)
+- [Сценарии](https://cool-domain.online/api/scenarios)

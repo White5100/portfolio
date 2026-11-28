@@ -14,7 +14,7 @@
   }
 </script>
 
-<nav class="hidden w-52 shrink-0 lg:block">
+<nav class="hidden w-52 shrink-0 lg:block" aria-label={copy.nav.main}>
   <div class="sticky top-4 space-y-1">
     {#each items as item}
       <a

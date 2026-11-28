@@ -2,10 +2,16 @@ export const copy = {
   appName: 'RouteProof',
   tagline: 'Симулятор и контроль маршрутов',
   nav: {
+    main: 'Основная навигация',
     live: 'Live-карта',
     scenario: 'Сценарий',
     quality: 'Качество',
     reports: 'Отчёты',
+  },
+  footer: {
+    project: 'О проекте',
+    source: 'GitLab',
+    note: 'RouteProof — демо-стенд хакатона',
   },
   common: {
     loading: 'Загрузка…',
