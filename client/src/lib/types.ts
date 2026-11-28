@@ -50,6 +50,24 @@ export interface ScenarioCreated {
   ground_truth_count: number;
 }
 
+/** One row of an uploaded GPS track. */
+export interface ImportPoint {
+  ts: string;
+  lat: number;
+  lon: number;
+}
+
+export interface ImportResult {
+  id: string;
+  name: string;
+  status: string;
+  route_id: string;
+  vehicle_id: string;
+  points: number;
+  duration_s: number;
+  ground_truth_count: number;
+}
+
 export interface Point {
   vehicle_id: string;
   route_id?: string;

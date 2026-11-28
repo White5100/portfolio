@@ -1,5 +1,7 @@
 import type {
   Health,
+  ImportPoint,
+  ImportResult,
   Point,
   Quality,
   RecheckResult,
@@ -67,6 +69,11 @@ export const api = {
     request<{ id: string; status: string }>(`/scenarios/${id}/reset`, { method: 'POST' }),
   state: (id: string, at?: string) =>
     request<ScenarioState>(`/scenarios/${id}/state${at ? `?t=${encodeURIComponent(at)}` : ''}`),
+  importTrack: (payload: { name: string; route_id: string; points: ImportPoint[] }) =>
+    request<ImportResult>('/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   quality: (id: string) => request<Quality>(`/scenarios/${id}/quality`),
   trips: (scenarioID?: string) =>
     request<Trip[]>(`/trips${scenarioID ? `?scenario_id=${encodeURIComponent(scenarioID)}` : ''}`),

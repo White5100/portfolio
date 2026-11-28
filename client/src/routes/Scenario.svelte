@@ -4,7 +4,7 @@
   import { api, errorMessage } from '../lib/api';
   import { copy, eventLabels } from '../lib/i18n';
   import { mockRoutes } from '../lib/mock';
-  import type { Route, ScenarioCreated } from '../lib/types';
+  import type { ImportPoint, Route, ScenarioCreated } from '../lib/types';
 
   const allEvents = ['deviation', 'gps_loss', 'outlier', 'delay'];
 
@@ -17,6 +17,9 @@
   let creating = $state(false);
   let error = $state('');
   let created = $state<ScenarioCreated | null>(null);
+  let importing = $state(false);
+  let importStatus = $state('');
+  let importError = $state('');
 
   onMount(async () => {
     try {
@@ -29,6 +32,68 @@
 
   function toggle(list: string[], value: string): string[] {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  async function importCsv(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    importing = true;
+    importError = '';
+    importStatus = '';
+    try {
+      const points = parseCsv(await file.text());
+      if (points.length < 2) {
+        throw new Error(copy.scenario.importTooFew);
+      }
+      const result = await api.importTrack({
+        name: file.name.replace(/\.csv$/i, ''),
+        route_id: selectedRoutes[0] ?? routes[0]?.id ?? '',
+        points,
+      });
+      importStatus = `${copy.scenario.importDone}: ${result.points} ${copy.scenario.importPoints} · ${result.id}`;
+      created = {
+        id: result.id,
+        name: result.name,
+        status: result.status,
+        bus_count: 1,
+        points: result.points,
+        ground_truth_count: 0,
+      };
+    } catch (caught) {
+      importError = errorMessage(caught);
+    } finally {
+      importing = false;
+      input.value = '';
+    }
+  }
+
+  // CSV columns: time, lat, lon. Semicolon or comma, header row optional.
+  function parseCsv(text: string): ImportPoint[] {
+    const points: ImportPoint[] = [];
+    for (const line of text.split(/\r?\n/)) {
+      if (line.trim() === '') {
+        continue;
+      }
+      const cells = line.split(/[;,]/).map((cell) => cell.trim());
+      if (cells.length < 3) {
+        continue;
+      }
+      const lat = Number(cells[1]);
+      const lon = Number(cells[2]);
+      // A header row falls out naturally: "lat"/"lon" are not numbers.
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        continue;
+      }
+      let ts = cells[0].replace(' ', 'T');
+      if (!/(Z|[+-]\d{2}:?\d{2})$/.test(ts)) {
+        ts += 'Z';
+      }
+      points.push({ ts, lat, lon });
+    }
+    return points;
   }
 
   async function create(): Promise<void> {
@@ -63,6 +128,35 @@
       {error}
     </div>
   {/if}
+
+  <div class="rounded-xl border border-border bg-surface p-4">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-sm font-semibold">{copy.scenario.importTitle}</h2>
+        <p class="mt-1 text-[11px] text-muted">{copy.scenario.importHint}</p>
+      </div>
+      <label
+        class={`cursor-pointer rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text transition hover:bg-surface-2 ${
+          importing ? 'pointer-events-none opacity-60' : ''
+        }`}
+      >
+        {importing ? copy.scenario.importing : copy.scenario.importButton}
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          class="sr-only"
+          disabled={importing}
+          onchange={importCsv}
+        />
+      </label>
+    </div>
+    {#if importError}
+      <p class="mt-2 text-xs text-danger">{importError}</p>
+    {/if}
+    {#if importStatus}
+      <p class="mt-2 text-xs text-accent">{importStatus}</p>
+    {/if}
+  </div>
 
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
     <form

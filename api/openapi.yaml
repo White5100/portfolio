@@ -59,6 +59,30 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /import:
+    post:
+      summary: Import an external GPS track as a scenario
+      description: |
+        Creates a scenario from an uploaded track instead of generating one.
+        The track is judged by the same rules. Ground truth stays empty because
+        real data comes without an answer key.
+      tags: [scenarios]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportTrackRequest"
+      responses:
+        "201":
+          description: Scenario created from the track
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportTrackResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   /scenarios:
     get:
       summary: List scenarios
@@ -684,6 +708,53 @@ components:
         schedule_tolerance_s:
           type: integer
           description: Allowed lateness before a stop is considered late.
+
+    ImportTrackRequest:
+      type: object
+      required: [points]
+      properties:
+        name:
+          type: string
+        route_id:
+          type: string
+          description: Route the track belongs to; defaults to the first route.
+        vehicle_id:
+          type: string
+          description: Identifier stored with every point; defaults to external-1.
+        points:
+          type: array
+          minItems: 2
+          items:
+            type: object
+            required: [ts, lat, lon]
+            properties:
+              ts:
+                type: string
+                format: date-time
+              lat:
+                type: number
+              lon:
+                type: number
+
+    ImportTrackResult:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        route_id:
+          type: string
+        vehicle_id:
+          type: string
+        points:
+          type: integer
+        duration_s:
+          type: integer
+        ground_truth_count:
+          type: integer
 
     RecheckResult:
       type: object
