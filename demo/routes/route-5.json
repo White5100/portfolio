@@ -29,7 +29,7 @@
   ],
   "stops": [
     {
-      "id": "r5-s1",
+      "id": "route-5-s1",
       "name": "Южный автовокзал",
       "lon": 73.39,
       "lat": 61.24,
@@ -37,43 +37,123 @@
       "scheduled_offset_s": 0
     },
     {
-      "id": "r5-s2",
+      "id": "route-5-s2",
+      "name": "Улица Маяковского",
+      "lon": 73.390667,
+      "lat": 61.241667,
+      "seq": 2,
+      "scheduled_offset_s": 24
+    },
+    {
+      "id": "route-5-s3",
+      "name": "Рынок «Южный»",
+      "lon": 73.391333,
+      "lat": 61.243333,
+      "seq": 3,
+      "scheduled_offset_s": 48
+    },
+    {
+      "id": "route-5-s4",
       "name": "Поликлиника",
       "lon": 73.392,
       "lat": 61.245,
-      "seq": 2,
-      "scheduled_offset_s": 75
+      "seq": 4,
+      "scheduled_offset_s": 72
     },
     {
-      "id": "r5-s3",
+      "id": "route-5-s5",
+      "name": "Улица Гагарина",
+      "lon": 73.392667,
+      "lat": 61.246667,
+      "seq": 5,
+      "scheduled_offset_s": 96
+    },
+    {
+      "id": "route-5-s6",
+      "name": "Детский сад «Ромашка»",
+      "lon": 73.393333,
+      "lat": 61.248333,
+      "seq": 6,
+      "scheduled_offset_s": 120
+    },
+    {
+      "id": "route-5-s7",
       "name": "Центр",
       "lon": 73.394,
       "lat": 61.25,
-      "seq": 3,
-      "scheduled_offset_s": 135
+      "seq": 7,
+      "scheduled_offset_s": 144
     },
     {
-      "id": "r5-s4",
+      "id": "route-5-s8",
+      "name": "Стадион «Труд»",
+      "lon": 73.394667,
+      "lat": 61.251667,
+      "seq": 8,
+      "scheduled_offset_s": 168
+    },
+    {
+      "id": "route-5-s9",
+      "name": "ТЦ «Сити Молл»",
+      "lon": 73.395333,
+      "lat": 61.253333,
+      "seq": 9,
+      "scheduled_offset_s": 192
+    },
+    {
+      "id": "route-5-s10",
       "name": "Школа № 1",
       "lon": 73.396,
       "lat": 61.255,
-      "seq": 4,
-      "scheduled_offset_s": 210
+      "seq": 10,
+      "scheduled_offset_s": 216
     },
     {
-      "id": "r5-s5",
+      "id": "route-5-s11",
+      "name": "Улица Профсоюзов",
+      "lon": 73.396667,
+      "lat": 61.256667,
+      "seq": 11,
+      "scheduled_offset_s": 240
+    },
+    {
+      "id": "route-5-s12",
+      "name": "Музыкальная школа",
+      "lon": 73.397333,
+      "lat": 61.258333,
+      "seq": 12,
+      "scheduled_offset_s": 264
+    },
+    {
+      "id": "route-5-s13",
       "name": "Северный рынок",
       "lon": 73.398,
       "lat": 61.26,
-      "seq": 5,
-      "scheduled_offset_s": 285
+      "seq": 13,
+      "scheduled_offset_s": 288
     },
     {
-      "id": "r5-s6",
+      "id": "route-5-s14",
+      "name": "Аптека",
+      "lon": 73.398667,
+      "lat": 61.261667,
+      "seq": 14,
+      "scheduled_offset_s": 312
+    },
+    {
+      "id": "route-5-s15",
+      "name": "Северный парк",
+      "lon": 73.399333,
+      "lat": 61.263333,
+      "seq": 15,
+      "scheduled_offset_s": 336
+    },
+    {
+      "id": "route-5-s16",
       "name": "Северный микрорайон",
       "lon": 73.4,
       "lat": 61.265,
-      "seq": 6,
+      "seq": 16,
       "scheduled_offset_s": 360
     }
   ],
