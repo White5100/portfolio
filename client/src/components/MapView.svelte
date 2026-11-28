@@ -336,6 +336,7 @@
         rawY: actual.y,
         routeX: onRoute?.x ?? null,
         routeY: onRoute?.y ?? null,
+        routeIndex: snap?.index ?? -1,
         distanceM: snap?.distanceM ?? 0,
         offRoute,
         outlier,
@@ -343,6 +344,31 @@
       };
     }),
   );
+
+  // A map-only toggle: keep the whole fleet in view or leave just the selected
+  // vehicle. It appears only while a bus is selected and never filters the
+  // picker above the map.
+  let solo = $state(false);
+  let soloOwner = $state('');
+
+  const soloActive = $derived(solo && selectedVehicle !== '' && soloOwner === selectedVehicle);
+  const shownBusMarkers = $derived(
+    soloActive
+      ? busMarkers.filter((bus) => bus.vehicle_id === selectedVehicle)
+      : busMarkers,
+  );
+
+  function toggleSolo(): void {
+    solo = !soloActive;
+    soloOwner = selectedVehicle;
+  }
+
+  $effect(() => {
+    if (selectedVehicle === '') {
+      solo = false;
+      soloOwner = '';
+    }
+  });
 
   const eventMarkers = $derived(
     events.flatMap((event) => {
@@ -415,6 +441,12 @@
   let dragging = $state(false);
   let container: HTMLDivElement;
   let hovered = $state<string>('');
+
+  // Markers grow with the zoom level (0% far away, +15% at the closest zoom)
+  // while the road polylines keep their width.
+  const objectGrow = $derived(
+    1 + (0.15 * Math.log2(Math.max(scale, 1))) / Math.log2(Math.max(maxScale, 2)),
+  );
 
   type Tracked = { x: number; y: number; clientX: number; clientY: number };
   type Pinch = {
@@ -661,43 +693,133 @@
     selectedBackward ? 'var(--color-direction-back)' : 'var(--color-route)',
   );
 
-  const arrowMarkers = $derived.by(() => {
-    if (highlightRoute === '') {
-      return [];
+  type Vec = { x: number; y: number };
+  type PathOnRoute = { points: Vec[]; lengths: number[]; total: number };
+
+  const selectedColor = $derived(
+    selectedBus
+      ? selectedBus.offRoute
+        ? 'var(--color-danger)'
+        : selectedBus.outlier
+          ? 'var(--color-warning)'
+          : directionColor
+      : directionColor,
+  );
+
+  // Direction arrows are drawn only for the selected bus: a short comet that
+  // grows out of the bus, stretches into an arrow along its travel direction,
+  // then pulls its tail forward and vanishes at the tip.
+  const cometPath = $derived.by<PathOnRoute | null>(() => {
+    const bus = selectedBus;
+    if (!bus || !bus.route_id || bus.routeIndex < 0) {
+      return null;
     }
-    const route = routePaths.find((item) => item.id === highlightRoute);
-    if (!route || route.points.length < 2) {
-      return [];
+    const route = routes.find((item) => item.id === bus.route_id);
+    if (!route || route.geometry.length < 2) {
+      return null;
     }
-    const points = selectedBackward ? [...route.points].reverse() : route.points;
-    const spacing = (150 * unit) / scale;
-    const offset = (11 * unit) / scale;
-    const arrows: Array<{ x: number; y: number; angle: number }> = [];
-    let travelled = 0;
-    let next = spacing * 0.45;
+    const geometry = route.geometry.map(([lon, lat]) => project(lon, lat));
+    const start: Vec =
+      bus.routeX !== null && bus.routeY !== null
+        ? { x: bus.routeX, y: bus.routeY }
+        : { x: bus.x, y: bus.y };
+    const points: Vec[] = [start];
+    if (bus.forward) {
+      for (let i = bus.routeIndex + 1; i < geometry.length; i += 1) {
+        points.push(geometry[i]);
+      }
+    } else {
+      for (let i = bus.routeIndex; i >= 0; i -= 1) {
+        points.push(geometry[i]);
+      }
+    }
+    const lengths = [0];
     for (let i = 1; i < points.length; i += 1) {
-      const a = points[i - 1];
-      const b = points[i];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const length = Math.hypot(dx, dy);
-      if (length === 0) {
-        continue;
-      }
-      while (next <= travelled + length) {
-        const t = (next - travelled) / length;
-        const nx = -dy / length;
-        const ny = dx / length;
-        arrows.push({
-          x: a.x + dx * t + nx * offset,
-          y: a.y + dy * t + ny * offset,
-          angle: (Math.atan2(dy, dx) * 180) / Math.PI,
-        });
-        next += spacing;
-      }
-      travelled += length;
+      const dx = points[i].x - points[i - 1].x;
+      const dy = points[i].y - points[i - 1].y;
+      lengths.push(lengths[i - 1] + Math.hypot(dx, dy));
     }
-    return arrows;
+    const total = lengths[lengths.length - 1] ?? 0;
+    if (total < 1) {
+      return null;
+    }
+    return { points, lengths, total };
+  });
+
+  function pointOnPath(path: PathOnRoute, distance: number): Vec & { angle: number } {
+    const target = Math.max(0, Math.min(distance, path.total));
+    let index = 1;
+    while (index < path.points.length - 1 && (path.lengths[index] ?? 0) < target) {
+      index += 1;
+    }
+    const a = path.points[index - 1];
+    const b = path.points[index];
+    const segment = (path.lengths[index] ?? 0) - (path.lengths[index - 1] ?? 0);
+    const along = (target - (path.lengths[index - 1] ?? 0)) / (segment || 1);
+    return {
+      x: a.x + (b.x - a.x) * along,
+      y: a.y + (b.y - a.y) * along,
+      angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+    };
+  }
+
+  function slicePath(path: PathOnRoute, from: number, to: number): Vec[] {
+    const points: Vec[] = [pointOnPath(path, from)];
+    for (let i = 1; i < path.points.length; i += 1) {
+      const distance = path.lengths[i] ?? 0;
+      if (distance > from && distance < to) {
+        points.push(path.points[i]);
+      }
+    }
+    points.push(pointOnPath(path, to));
+    return points;
+  }
+
+  function easeOutCubic(t: number): number {
+    return 1 - (1 - t) ** 3;
+  }
+
+  function easeInCubic(t: number): number {
+    return t ** 3;
+  }
+
+  const COMET_CYCLE_MS = 2400;
+  let cometPhase = $state(0);
+
+  $effect(() => {
+    if (selectedVehicle === '') {
+      cometPhase = 0;
+      return;
+    }
+    let frame = requestAnimationFrame(function step(now: number): void {
+      cometPhase = (now % COMET_CYCLE_MS) / COMET_CYCLE_MS;
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const comet = $derived.by(() => {
+    const path = cometPath;
+    if (!path) {
+      return null;
+    }
+    const maxLength = Math.min(path.total, (150 * objectGrow * unit) / scale);
+    let from = 0;
+    let to = 0;
+    if (cometPhase < 0.45) {
+      to = maxLength * easeOutCubic(cometPhase / 0.45);
+    } else if (cometPhase < 0.58) {
+      to = maxLength;
+    } else if (cometPhase < 0.95) {
+      to = maxLength;
+      from = maxLength * easeInCubic((cometPhase - 0.58) / 0.37);
+    } else {
+      return null;
+    }
+    if (to - from < 0.2) {
+      return { points: [] as Vec[], head: pointOnPath(path, to), dot: true };
+    }
+    return { points: slicePath(path, from, to), head: pointOnPath(path, to), dot: false };
   });
 
   const selectedArrow = $derived.by(() => {
@@ -705,16 +827,12 @@
       return null;
     }
     const radians = (selectedBus.course * Math.PI) / 180;
-    const distance = (24 * unit) / scale;
+    const distance = (24 * objectGrow * unit) / scale;
     return {
       x: selectedBus.x + Math.sin(radians) * distance,
       y: selectedBus.y - Math.cos(radians) * distance,
       angle: selectedBus.course - 90,
-      color: selectedBus.offRoute
-        ? 'var(--color-danger)'
-        : selectedBus.outlier
-          ? 'var(--color-warning)'
-          : directionColor,
+      color: selectedColor,
     };
   });
 
@@ -831,10 +949,10 @@
               <circle
                 cx={stop.x}
                 cy={stop.y}
-                r={(3.2 * unit) / scale}
+                r={(3.2 * objectGrow * unit) / scale}
                 fill="var(--color-surface)"
                 stroke={routeStroke(route.id)}
-                stroke-width={(1.4 * unit) / scale}
+                stroke-width={(1.4 * objectGrow * unit) / scale}
               />
             {/each}
           {:else if highlightRoute === '' && scale >= 2}
@@ -842,7 +960,7 @@
               <circle
                 cx={stop.x}
                 cy={stop.y}
-                r={(1.5 * unit) / scale}
+                r={(1.5 * objectGrow * unit) / scale}
                 fill={routeStroke(route.id)}
                 opacity="0.4"
               />
@@ -875,7 +993,7 @@
         {#each lightMarkers as light (light.id)}
           {#if scale >= 8}
             <g
-              transform={`translate(${light.x} ${light.y}) scale(${unit / scale})`}
+              transform={`translate(${light.x} ${light.y}) scale(${(unit / scale) * objectGrow})`}
               pointer-events="none"
             >
               <rect
@@ -896,10 +1014,10 @@
             <circle
               cx={light.x}
               cy={light.y}
-              r={(2 * unit) / scale}
+              r={(2 * objectGrow * unit) / scale}
               fill="var(--color-map-signal)"
               stroke="var(--color-surface)"
-              stroke-width={(0.8 * unit) / scale}
+              stroke-width={(0.8 * objectGrow * unit) / scale}
               pointer-events="none"
             />
           {/if}
@@ -943,26 +1061,46 @@
           {/if}
         {/each}
 
-        {#if arrowMarkers.length > 0}
-          {#each arrowMarkers as arrow}
+        {#if comet}
+          {#if comet.dot}
+            <circle
+              cx={comet.head.x}
+              cy={comet.head.y}
+              r={(4 * objectGrow * unit) / scale}
+              fill={selectedColor}
+              stroke="var(--color-surface)"
+              stroke-width={(1.2 * objectGrow * unit) / scale}
+              pointer-events="none"
+            />
+          {:else if comet.points.length > 1}
+            <polyline
+              points={comet.points.map((point) => `${point.x},${point.y}`).join(' ')}
+              fill="none"
+              stroke={selectedColor}
+              stroke-width={(4 * objectGrow * unit) / scale}
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              opacity="0.95"
+              pointer-events="none"
+            />
             <g
-              transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${unit / scale})`}
+              transform={`translate(${comet.head.x} ${comet.head.y}) rotate(${comet.head.angle}) scale(${(objectGrow * unit) / scale})`}
               pointer-events="none"
             >
               <path
-                d="M 8 0 L -5 -5 L -5 5 Z"
-                fill={directionColor}
+                d="M 10 0 L -5 -6 L -5 6 Z"
+                fill={selectedColor}
                 stroke="var(--color-surface)"
                 stroke-width="1.3"
                 stroke-linejoin="round"
               />
             </g>
-          {/each}
+          {/if}
         {/if}
 
         {#if selectedArrow}
           <g
-            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${unit / scale})`}
+            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${(objectGrow * unit) / scale})`}
             pointer-events="none"
           >
             <path
@@ -975,7 +1113,7 @@
           </g>
         {/if}
 
-        {#each busMarkers as bus (bus.vehicle_id)}
+        {#each shownBusMarkers as bus (bus.vehicle_id)}
           {#if bus.offRoute && bus.routeX !== null && bus.routeY !== null}
             <line
               x1={bus.routeX}
@@ -992,7 +1130,7 @@
           {/if}
         {/each}
 
-        {#each busMarkers as bus (bus.vehicle_id)}
+        {#each shownBusMarkers as bus (bus.vehicle_id)}
           {@const color = bus.offRoute
             ? 'var(--color-danger)'
             : bus.outlier
@@ -1019,11 +1157,13 @@
               }
             }}
           >
-            <circle cx={bus.x} cy={bus.y} r={(14 * unit) / scale} fill="transparent" />
+            <circle cx={bus.x} cy={bus.y} r={(14 * objectGrow * unit) / scale} fill="transparent" />
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 10 : 8) * unit) /
+              r={((bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 10 : 8) *
+                objectGrow *
+                unit) /
                 scale}
               fill={color}
               opacity={bus.offRoute || bus.outlier ? 0.25 : 0.16}
@@ -1031,10 +1171,13 @@
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle ? 6 : bus.offRoute ? 5.2 : 4.5) * unit) / scale}
+              r={((bus.vehicle_id === selectedVehicle ? 6 : bus.offRoute ? 5.2 : 4.5) *
+                objectGrow *
+                unit) /
+                scale}
               fill={color}
               stroke="var(--color-surface)"
-              stroke-width={(2 * unit) / scale}
+              stroke-width={(2 * objectGrow * unit) / scale}
             />
           </g>
         {/each}
@@ -1043,7 +1186,7 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r={(11 * unit) / scale}
+            r={(11 * objectGrow * unit) / scale}
             fill={marker.color}
             opacity="0.12"
             pointer-events="none"
@@ -1051,37 +1194,37 @@
           <circle
             cx={marker.x}
             cy={marker.y}
-            r={(7 * unit) / scale}
+            r={(7 * objectGrow * unit) / scale}
             fill="none"
             stroke={marker.color}
-            stroke-width={(2.5 * unit) / scale}
+            stroke-width={(2.5 * objectGrow * unit) / scale}
             pointer-events="none"
           />
         {/each}
 
         {#each incidentSegments as segment (segment.key)}
           {#if scale >= 1.8}
-            {@const labelWidth = (segment.label.length * 6 + 16) * (unit / scale)}
+            {@const labelWidth = (segment.label.length * 6 + 16) * ((objectGrow * unit) / scale)}
             <g
-              transform={`translate(${segment.x} ${segment.y - (13 * unit) / scale})`}
+              transform={`translate(${segment.x} ${segment.y - (13 * objectGrow * unit) / scale})`}
               pointer-events="none"
             >
               <rect
                 x={-labelWidth / 2}
-                y={(-8 * unit) / scale}
+                y={(-8 * objectGrow * unit) / scale}
                 width={labelWidth}
-                height={(16 * unit) / scale}
-                rx={(4 * unit) / scale}
+                height={(16 * objectGrow * unit) / scale}
+                rx={(4 * objectGrow * unit) / scale}
                 fill="var(--color-surface)"
                 stroke={segment.color}
-                stroke-width={(unit * 0.9) / scale}
+                stroke-width={(0.9 * objectGrow * unit) / scale}
               />
               <text
                 x="0"
                 y="0"
                 text-anchor="middle"
                 dominant-baseline="middle"
-                font-size={(10 * unit) / scale}
+                font-size={(10 * objectGrow * unit) / scale}
                 fill={segment.color}
               >
                 {segment.label}
@@ -1094,7 +1237,7 @@
 
     {#if selectedBus}
       <div
-        class="absolute top-2 left-2 z-10 flex max-w-[calc(100%-5.5rem)] items-center gap-2 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
+        class="absolute top-2 left-2 z-10 flex max-w-[calc(100%-11rem)] items-center gap-2 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
       >
         <span
           class="h-2 w-2 shrink-0 rounded-full"
@@ -1119,6 +1262,18 @@
           ×
         </button>
       </div>
+    {/if}
+
+    {#if selectedVehicle !== ''}
+      <button
+        type="button"
+        class="absolute top-2 right-2 z-10 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs font-medium text-text shadow-sm backdrop-blur transition hover:bg-surface-2"
+        aria-pressed={soloActive}
+        title={soloActive ? copy.map.showAllBuses : copy.map.onlySelected}
+        onclick={toggleSolo}
+      >
+        {soloActive ? copy.map.showAllBuses : copy.map.onlySelected}
+      </button>
     {/if}
 
     {#if hoveredBus && hoveredPos}
