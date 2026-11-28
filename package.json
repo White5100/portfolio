@@ -23,6 +23,7 @@
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "e2e": "sh scripts/e2e-demo.sh",
+    "load": "sh scripts/load-check.sh",
     "seed": "cd server && go run ./cmd/seed",
     "demo:reset": "docker compose down -v && docker compose up -d postgres",
     "hooks:install": "git config core.hooksPath .githooks"

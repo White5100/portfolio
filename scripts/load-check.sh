@@ -1,0 +1,103 @@
+#!/bin/sh
+# Нагрузочная проверка демо: 100 автобусов, замер /state и /trips (P1-07).
+#
+# Доказательство для жюри: live-карта опрашивает /state раз в секунду, значит
+# ответ должен укладываться в бюджет кадра с большим запасом.
+#
+# Использование:
+#   sh scripts/load-check.sh                  # http://127.0.0.1:8080
+#   BASE_URL=https://localhost CURL_FLAGS=-k sh scripts/load-check.sh
+#
+# Переменные: BUSES (100), ROUNDS (50), P95_STATE_MS (300), P95_TRIPS_MS (800).
+
+set -eu
+
+# Numbers from curl use a dot; ru_RU locale makes mawk read "0.011" as 0.
+export LC_ALL=C
+
+BASE_URL="${BASE_URL:-http://127.0.0.1:8080}"
+CURL_FLAGS="${CURL_FLAGS:-}"
+BUSES="${BUSES:-100}"
+ROUNDS="${ROUNDS:-50}"
+P95_STATE_MS="${P95_STATE_MS:-300}"
+P95_TRIPS_MS="${P95_TRIPS_MS:-800}"
+
+json() {
+  curl -fsS $CURL_FLAGS -m 60 -H 'Content-Type: application/json' "$@"
+}
+
+percentile() {
+  # $1 = файл с числами (секунды), $2 = процентиль (0..100) -> миллисекунды
+  sort -n "$1" | awk -v p="$2" '
+    { values[NR] = $1 }
+    END {
+      if (NR == 0) { print 0; exit }
+      idx = int((p / 100) * NR + 0.999999)
+      if (idx < 1) idx = 1
+      if (idx > NR) idx = NR
+      printf "%.0f\n", values[idx] * 1000
+    }'
+}
+
+measure() {
+  # $1 = url, $2 = файл, $3 = число повторов
+  : > "$2"
+  i=0
+  while [ "$i" -lt "$3" ]; do
+    curl -s $CURL_FLAGS -o /dev/null -w '%{time_total}\n' -m 30 "$1" >> "$2"
+    i=$((i + 1))
+  done
+}
+
+echo "RouteProof load check: $BASE_URL, автобусов $BUSES, повторов $ROUNDS"
+
+# Прогреваем стек, чтобы первый запрос не портил статистику.
+json "$BASE_URL/api/health" >/dev/null
+
+scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"load\",\"bus_count\":$BUSES,\"route_ids\":[\"route-1\",\"route-5\",\"route-12\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"seed\":42,\"duration_s\":3600}")"
+scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
+[ -n "$scenario_id" ] || { echo "FAIL: сценарий не создан" >&2; exit 1; }
+
+points="$(echo "$scenario" | jq -r '.points // 0')"
+echo "сценарий $scenario_id, точек $points"
+
+tmp_state="$(mktemp)"
+tmp_trips="$(mktemp)"
+trap 'rm -f "$tmp_state" "$tmp_trips"' EXIT
+
+measure "$BASE_URL/api/scenarios/$scenario_id/state" "$tmp_state" "$ROUNDS"
+measure "$BASE_URL/api/trips?scenario_id=$scenario_id" "$tmp_trips" "$ROUNDS"
+
+state_p50="$(percentile "$tmp_state" 50)"
+state_p95="$(percentile "$tmp_state" 95)"
+state_max="$(sort -n "$tmp_state" | tail -1 | awk '{printf "%.0f", $1 * 1000}')"
+trips_p50="$(percentile "$tmp_trips" 50)"
+trips_p95="$(percentile "$tmp_trips" 95)"
+trips_max="$(sort -n "$tmp_trips" | tail -1 | awk '{printf "%.0f", $1 * 1000}')"
+
+failures=0
+
+echo
+echo "GET /api/scenarios/{id}/state   p50 ${state_p50} ms · p95 ${state_p95} ms · max ${state_max} ms"
+if [ "$state_p95" -le "$P95_STATE_MS" ]; then
+  echo "  ok   p95 ${state_p95} ms <= ${P95_STATE_MS} ms (бюджет кадра 1000 ms)"
+else
+  echo "  FAIL p95 ${state_p95} ms > ${P95_STATE_MS} ms"
+  failures=$((failures + 1))
+fi
+
+echo "GET /api/trips?scenario_id=…    p50 ${trips_p50} ms · p95 ${trips_p95} ms · max ${trips_max} ms"
+if [ "$trips_p95" -le "$P95_TRIPS_MS" ]; then
+  echo "  ok   p95 ${trips_p95} ms <= ${P95_TRIPS_MS} ms"
+else
+  echo "  FAIL p95 ${trips_p95} ms > ${P95_TRIPS_MS} ms"
+  failures=$((failures + 1))
+fi
+
+echo
+if [ "$failures" -eq 0 ]; then
+  echo "PASS: 100 автобусов укладываются в бюджет"
+  exit 0
+fi
+echo "FAIL: $failures проверок не прошли"
+exit 1
