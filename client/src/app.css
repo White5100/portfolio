@@ -46,6 +46,9 @@ body {
 
 .map-basemap {
   filter: saturate(0.4) contrast(0.96) brightness(1.03);
+  /* Отдельный слой: обновление автобусов не перерисовывает большие картинки. */
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 * {
@@ -104,28 +107,25 @@ html[data-theme="dark"] .map-basemap {
   opacity: 0.55;
 }
 
-/* Смена темы: старый слой схлопывается в точку по центру, новый резкий. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-  z-index: 2;
-  transform-origin: 50% 50%;
-  will-change: transform, opacity, border-radius, filter;
-}
-
-::view-transition-new(root) {
-  z-index: 1;
-  filter: none;
-  opacity: 1;
+/* Смена темы: цвета перетекают, снимков страницы нет — интерфейс не лагает. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color 400ms cubic-bezier(.4, 0, .2, 1),
+    color 400ms cubic-bezier(.4, 0, .2, 1),
+    border-color 400ms cubic-bezier(.4, 0, .2, 1),
+    fill 400ms cubic-bezier(.4, 0, .2, 1),
+    stroke 400ms cubic-bezier(.4, 0, .2, 1),
+    filter 520ms cubic-bezier(.4, 0, .2, 1) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
+  html.theme-switching,
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition: none !important;
   }
 }

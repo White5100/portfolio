@@ -1,16 +1,16 @@
-// Переключение темы: волнистый фронт идёт со всех четырёх краёв к центру и
-// сходится в точку, открывая новую тему.
+// Переключение темы.
 //
-// Клип старого слоя — замкнутый многоугольник вокруг центра с синусоидальной
-// кромкой. Радиус уменьшается до нуля, амплитуда волны растёт к центру, фаза
-// чуть проворачивается. Масштаба и блюра нет ни в одном кадре, поэтому после
-// перехода на странице не остаётся ни filter, ни остаточного размытия.
+// Почему не View Transitions: этот механизм снимает полную копию страницы.
+// На карте с 38 маршрутами, 100 автобусами и подложкой OSM снимок занимает
+// ~250 мс главного потока, поэтому любая анимация поверх него дёргается.
+//
+// Здесь тема меняется сразу, а цвета плавно перетекают за счёт временного
+// класса `theme-switching` (см. app.css). Никаких снимков, кадров и блюра —
+// переключение не блокирует интерфейс.
 
 export type Theme = 'light' | 'dark';
 
-type ViewTransitionDoc = Document & {
-  startViewTransition?: (callback: () => void) => { ready: Promise<void> };
-};
+const SWITCH_MS = 420;
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -25,55 +25,16 @@ export function applyTheme(theme: Theme): void {
   }
 }
 
-function waveFrames(): Keyframe[] {
-  const cx = window.innerWidth / 2;
-  const cy = window.innerHeight / 2;
-  // Стартовый радиус должен перекрывать углы экрана.
-  const startRadius = Math.hypot(cx, cy) * 1.2;
-  const steps = 24;
-  const vertices = 72;
-  const waves = 6;
-  const frames: Keyframe[] = [];
-
-  for (let step = 0; step <= steps; step += 1) {
-    const progress = step / steps;
-    const radius = startRadius * (1 - progress) ** 1.15;
-    // К центру волна становится заметнее, а фронт слегка проворачивается.
-    const amplitude = 0.022 + 0.075 * progress;
-    const phase = -0.9 * progress;
-    const points: string[] = [];
-
-    for (let index = 0; index < vertices; index += 1) {
-      const angle = (index / vertices) * Math.PI * 2;
-      const r = radius * (1 + amplitude * Math.sin(angle * waves + phase));
-      points.push(
-        `${(cx + Math.cos(angle) * r).toFixed(1)}px ${(cy + Math.sin(angle) * r).toFixed(1)}px`,
-      );
-    }
-
-    frames.push({ clipPath: `polygon(${points.join(', ')})` });
-  }
-
-  return frames;
-}
-
 export function toggleTheme(): void {
+  const root = document.documentElement;
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
-  const apply = (): void => applyTheme(next);
-  const doc = document as ViewTransitionDoc;
 
-  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    apply();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    applyTheme(next);
     return;
   }
 
-  const transition = doc.startViewTransition(apply);
-  void transition.ready.then(() => {
-    document.documentElement.animate(waveFrames(), {
-      duration: 900,
-      easing: 'linear',
-      fill: 'both',
-      pseudoElement: '::view-transition-old(root)',
-    });
-  });
+  root.classList.add('theme-switching');
+  applyTheme(next);
+  window.setTimeout(() => root.classList.remove('theme-switching'), SWITCH_MS + 80);
 }
