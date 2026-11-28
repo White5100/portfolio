@@ -1,5 +1,6 @@
 export const copy = {
   appName: 'Контроль маршрутов',
+  appNameShort: 'Контроль',
   tagline: 'Симулятор телематики и контроль рейсов',
   nav: {
     main: 'Основная навигация',
@@ -79,6 +80,8 @@ export const copy = {
     kmh: 'км/ч',
     groundTruth: 'ground truth',
     apiUnavailable: 'API недоступен',
+    themeDark: 'Тёмная тема',
+    themeLight: 'Светлая тема',
     seedLabel: 'Зерно генератора',
     seedHint: 'Одно и то же число даёт одинаковый набор автобусов и событий',
     segment: 'Участок',
@@ -275,8 +278,8 @@ export const copy = {
   },
   filters: {
     title: 'Автобусы',
-    search: 'Поиск по автобусу или маршруту',
-    placeholder: 'Например, автобус 12',
+    search: 'Поиск по номеру автобуса',
+    placeholder: 'Номер автобуса, например 17',
     allRoutes: 'Все маршруты',
     found: 'Найдено',
     empty: 'Ничего не найдено',

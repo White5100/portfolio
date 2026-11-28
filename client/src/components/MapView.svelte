@@ -95,9 +95,10 @@
     for (const point of track) {
       coords.push([point.lon, point.lat]);
     }
-    for (const bus of buses) {
-      coords.push([bus.lon, bus.lat]);
-    }
+    // Автобусы не участвуют в границах намеренно: они двигаются каждую
+    // секунду, а границы тянут за собой пересчёт всех полилиний маршрутов
+    // (тысячи точек) и блокируют главный поток на сотни миллисекунд.
+    // Маршрут всегда шире облака автобусов, так что в кадр они попадают.
     if (coords.length === 0) {
       return null;
     }
@@ -194,13 +195,25 @@
     };
   });
 
+  // Геометрия используется для отрисовки, а не для расчётов: прореживаем её до
+  // ~120 точек на маршрут. Детализация на экране сохраняется, а число узлов
+  // SVG падает в разы — от этого зависит и отклик опроса, и стоимость снимка
+  // страницы при смене темы.
+  const MAX_POINTS = 120;
+
   const routePaths = $derived(
-    routes.map((route) => ({
-      id: route.id,
-      name: route.name,
-      points: route.geometry.map(([lon, lat]) => project(lon, lat)),
-      stops: route.stops.map((stop) => ({ ...stop, ...project(stop.lon, stop.lat) })),
-    })),
+    routes.map((route) => {
+      const step = Math.max(1, Math.ceil(route.geometry.length / MAX_POINTS));
+      const points = route.geometry
+        .filter((_, index) => index % step === 0 || index === route.geometry.length - 1)
+        .map(([lon, lat]) => project(lon, lat));
+      return {
+        id: route.id,
+        name: route.name,
+        points,
+        stops: route.stops.map((stop) => ({ ...stop, ...project(stop.lon, stop.lat) })),
+      };
+    }),
   );
 
   const trackPath = $derived(track.map((point) => project(point.lon, point.lat)));
@@ -885,7 +898,7 @@
   bind:this={container}
   bind:clientWidth={frameW}
   bind:clientHeight={frameH}
-  class="relative h-[58vh] min-h-[340px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
+  class="relative h-[46vh] min-h-[300px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
   style={`--map-h:${height}`}
   role="application"
   tabindex="0"
@@ -1329,7 +1342,7 @@
         <div class="text-[11px] text-muted">
           {Math.round(hoveredBus.speed_kmh)} {copy.common.kmh}
           {#if hoveredBus.route_id}
-            · {hoveredBus.route_id}
+            · {routes.find((r) => r.id === hoveredBus?.route_id)?.name ?? hoveredBus.route_id}
           {/if}
         </div>
       </div>

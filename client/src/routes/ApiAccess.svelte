@@ -127,7 +127,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
 
   <div class="rounded-xl border border-border bg-surface p-4">
     <h2 class="text-sm font-semibold">{copy.api.endpoints}</h2>
-    <div class="mt-3 overflow-x-auto">
+    <div class="scroll-visible mt-3 overflow-x-auto">
       <table class="w-full min-w-[560px] text-left text-xs">
         <thead class="text-muted">
           <tr class="border-b border-border">
@@ -200,7 +200,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
         {copied === 'curl' ? copy.api.copied : copy.api.copy}
       </button>
     </div>
-    <pre class="mt-3 overflow-x-auto rounded-lg bg-surface-2 p-3 text-[11px] leading-relaxed text-text">{curlExample}</pre>
+    <pre class="scroll-visible mt-3 overflow-x-auto rounded-lg bg-surface-2 p-3 text-[11px] leading-relaxed text-text">{curlExample}</pre>
     <div class="mt-3 flex flex-wrap gap-3">
       <a
         class="text-xs text-accent underline underline-offset-2"

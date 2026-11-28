@@ -7,7 +7,6 @@
     { path: '/scenario', label: copy.nav.scenario, icon: 'M12 5v14M5 12h14' },
     { path: '/quality', label: copy.nav.quality, icon: 'M20 6L9 17l-5-5' },
     { path: '/reports', label: copy.nav.reports, icon: 'M7 3h7l4 4v14H7zM14 3v5h5' },
-    { path: '/api-access', label: copy.nav.api, icon: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13 5l-2 14' },
   ];
 
   function isActive(path: string): boolean {
@@ -20,7 +19,7 @@
   aria-label={copy.nav.main}
 >
   <div
-    class="grid grid-cols-3 gap-1 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
+    class="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
   >
     <div class="hidden px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase lg:block">
       {copy.nav.sections}

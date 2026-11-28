@@ -104,7 +104,7 @@
     >
   {:else}
     <div class="overflow-hidden rounded-xl border border-border bg-surface">
-      <div class="overflow-x-auto">
+      <div class="scroll-visible overflow-x-auto">
         <table class="w-full min-w-[760px] text-left text-xs">
           <thead class="text-muted">
             <tr class="border-b border-border">
