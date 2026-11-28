@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+if [ "${SKIP_HOOKS:-0}" = "1" ]; then
+  echo "pre-push: skipped (SKIP_HOOKS=1)"
+  exit 0
+fi
+
+echo "pre-push: full checks"
+
+if command -v bun >/dev/null 2>&1; then
+  bun run lint
+  bun run --cwd client check
+  bun run --cwd client build
+else
+  echo "pre-push: bun not found; client checks skipped"
+fi
+
+if command -v go >/dev/null 2>&1; then
+  (cd server && go vet ./... && go test ./... && go build ./...)
+else
+  echo "pre-push: go not found; trying docker"
+  if command -v docker >/dev/null 2>&1; then
+    docker run --rm -v "$PWD/server:/src" -w /src golang:1.24-alpine \
+      sh -c "go vet ./... && go test ./... && go build ./..."
+  else
+    echo "pre-push: no go and no docker; Go checks skipped"
+  fi
+fi
+
+echo "pre-push: ok"

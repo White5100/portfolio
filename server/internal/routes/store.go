@@ -1,0 +1,154 @@
+package routes
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/routeproof/server/internal/model"
+)
+
+var ErrNotFound = errors.New("route not found")
+
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool}
+}
+
+func (s *Store) List(ctx context.Context) ([]model.Route, error) {
+	if s.pool == nil {
+		return nil, fmt.Errorf("routes database is not configured")
+	}
+	rows, err := s.pool.Query(ctx, `
+		select id, name, geometry, stops, schedule
+		from routes
+		order by id`)
+	if err != nil {
+		return nil, fmt.Errorf("list routes: %w", err)
+	}
+	defer rows.Close()
+
+	result := make([]model.Route, 0)
+	for rows.Next() {
+		route, err := scanRoute(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, route)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate routes: %w", err)
+	}
+	return result, nil
+}
+
+func (s *Store) Get(ctx context.Context, id string) (model.Route, error) {
+	if s.pool == nil {
+		return model.Route{}, fmt.Errorf("routes database is not configured")
+	}
+	row := s.pool.QueryRow(ctx, `
+		select id, name, geometry, stops, schedule
+		from routes
+		where id = $1`, id)
+	route, err := scanRoute(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Route{}, ErrNotFound
+	}
+	return route, err
+}
+
+func (s *Store) Upsert(ctx context.Context, route model.Route) error {
+	if s.pool == nil {
+		return fmt.Errorf("routes database is not configured")
+	}
+	geometry, err := json.Marshal(route.Geometry)
+	if err != nil {
+		return fmt.Errorf("marshal geometry: %w", err)
+	}
+	stops, err := json.Marshal(route.Stops)
+	if err != nil {
+		return fmt.Errorf("marshal stops: %w", err)
+	}
+	schedule, err := json.Marshal(route.Schedule)
+	if err != nil {
+		return fmt.Errorf("marshal schedule: %w", err)
+	}
+	_, err = s.pool.Exec(ctx, `
+		insert into routes (id, name, geometry, stops, schedule)
+		values ($1, $2, $3, $4, $5)
+		on conflict (id) do update
+		set name = excluded.name,
+		    geometry = excluded.geometry,
+		    stops = excluded.stops,
+		    schedule = excluded.schedule`,
+		route.ID, route.Name, geometry, stops, schedule)
+	if err != nil {
+		return fmt.Errorf("upsert route %s: %w", route.ID, err)
+	}
+	return nil
+}
+
+func (s *Store) Count(ctx context.Context) (int, error) {
+	if s.pool == nil {
+		return 0, fmt.Errorf("routes database is not configured")
+	}
+	var count int
+	if err := s.pool.QueryRow(ctx, `select count(*) from routes`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count routes: %w", err)
+	}
+	return count, nil
+}
+
+func (s *Store) SeedFromDir(ctx context.Context, dir string) (int, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return 0, fmt.Errorf("list route files: %w", err)
+	}
+	seeded := 0
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			return seeded, fmt.Errorf("read route %s: %w", file, err)
+		}
+		var route model.Route
+		if err := json.Unmarshal(content, &route); err != nil {
+			return seeded, fmt.Errorf("parse route %s: %w", file, err)
+		}
+		if err := s.Upsert(ctx, route); err != nil {
+			return seeded, err
+		}
+		seeded++
+	}
+	return seeded, nil
+}
+
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanRoute(row scanner) (model.Route, error) {
+	var route model.Route
+	var geometry, stops, schedule []byte
+	if err := row.Scan(&route.ID, &route.Name, &geometry, &stops, &schedule); err != nil {
+		return model.Route{}, err
+	}
+	if err := json.Unmarshal(geometry, &route.Geometry); err != nil {
+		return model.Route{}, fmt.Errorf("parse geometry: %w", err)
+	}
+	if err := json.Unmarshal(stops, &route.Stops); err != nil {
+		return model.Route{}, fmt.Errorf("parse stops: %w", err)
+	}
+	if err := json.Unmarshal(schedule, &route.Schedule); err != nil {
+		return model.Route{}, fmt.Errorf("parse schedule: %w", err)
+	}
+	return route, nil
+}

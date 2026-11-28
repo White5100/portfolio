@@ -1,0 +1,430 @@
+package checker
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"time"
+
+	"github.com/routeproof/server/internal/geo"
+	"github.com/routeproof/server/internal/model"
+)
+
+type Config struct {
+	DeviationThresholdM   float64
+	DeviationMinDurationS int
+	GPSGapS               int
+	StopRadiusM           float64
+	ScheduleToleranceS    int
+}
+
+func DefaultConfig() Config {
+	return Config{
+		DeviationThresholdM:   50,
+		DeviationMinDurationS: 30,
+		GPSGapS:               60,
+		StopRadiusM:           30,
+		ScheduleToleranceS:    180,
+	}
+}
+
+// Check runs the route checker over all vehicles in a scenario.
+func Check(scenarioID string, routes []model.Route, points []model.Point, groundTruth []model.Event, cfg Config) ([]model.Trip, []model.Event, model.Quality) {
+	routeByID := make(map[string]model.Route, len(routes))
+	for _, route := range routes {
+		routeByID[route.ID] = route
+	}
+
+	groups := make(map[string][]model.Point)
+	for _, point := range points {
+		groups[point.VehicleID] = append(groups[point.VehicleID], point)
+	}
+
+	vehicles := make([]string, 0, len(groups))
+	for vehicleID := range groups {
+		vehicles = append(vehicles, vehicleID)
+	}
+	sort.Strings(vehicles)
+
+	trips := make([]model.Trip, 0, len(vehicles))
+	allEvents := make([]model.Event, 0)
+
+	for _, vehicleID := range vehicles {
+		vehiclePoints := groups[vehicleID]
+		sort.Slice(vehiclePoints, func(i, j int) bool {
+			return vehiclePoints[i].TS.Before(vehiclePoints[j].TS)
+		})
+		if len(vehiclePoints) < 2 {
+			continue
+		}
+
+		routeID := vehiclePoints[0].RouteID
+		route, ok := routeByID[routeID]
+		if !ok {
+			route = nearestRoute(routes, vehiclePoints[0])
+			routeID = route.ID
+		}
+		if route.ID == "" || len(route.Geometry) < 2 {
+			continue
+		}
+
+		trip, events := checkTrip(scenarioID, route, vehicleID, vehiclePoints, cfg)
+		trips = append(trips, trip)
+		allEvents = append(allEvents, events...)
+	}
+
+	quality := matchQuality(scenarioID, groundTruth, allEvents)
+	return trips, allEvents, quality
+}
+
+func checkTrip(scenarioID string, route model.Route, vehicleID string, points []model.Point, cfg Config) (model.Trip, []model.Event) {
+	clean, outliers := filterOutliers(points)
+	events := make([]model.Event, 0)
+	reasons := make([]string, 0)
+	critical := false
+
+	trip := model.Trip{
+		ID:          "trip_" + scenarioID + "_" + vehicleID,
+		ScenarioID:  scenarioID,
+		RouteID:     route.ID,
+		VehicleID:   vehicleID,
+		Verdict:     "pass",
+		Reasons:     reasons,
+		Events:      events,
+	}
+	if len(clean) < 2 {
+		trip.Verdict = "fail"
+		trip.Reasons = []string{"Недостаточно данных для проверки рейса"}
+		return trip, events
+	}
+
+	routePoints := toGeo(route.Geometry)
+	trip.ActualStart = clean[0].TS
+	trip.ActualEnd = clean[len(clean)-1].TS
+	trip.ScheduledStart = clean[0].TS
+
+	// 1. Deviation.
+	deviationEvent, hasCriticalDeviation := detectDeviation(vehicleID, routePoints, clean, cfg)
+	if deviationEvent != nil {
+		events = append(events, *deviationEvent)
+		if hasCriticalDeviation {
+			critical = true
+			reasons = append(reasons, fmt.Sprintf(
+				"Сход с маршрута: %.0f м, %d с",
+				deviationEvent.MaxDistanceM,
+				deviationEvent.DurationS,
+			))
+		}
+	}
+
+	// 2. GPS loss.
+	gpsEvents := detectGPSLoss(vehicleID, clean, cfg)
+	for _, event := range gpsEvents {
+		events = append(events, event)
+		if event.Severity == "critical" {
+			critical = true
+			reasons = append(reasons, fmt.Sprintf("Потеря GPS: %d с", event.DurationS))
+		}
+	}
+
+	// 3. Outliers.
+	if len(outliers) > 3 {
+		event := model.Event{
+			Type:         "outlier",
+			VehicleID:    vehicleID,
+			StartTS:      outliers[0].TS,
+			EndTS:        outliers[len(outliers)-1].TS,
+			DurationS:    int(outliers[len(outliers)-1].TS.Sub(outliers[0].TS).Seconds()),
+			Severity:     "warning",
+			Detected:     true,
+			GroundTruth:  false,
+			Explanation:  fmt.Sprintf("Выбросы координат: %d точек, исключены из расчёта", len(outliers)),
+			MaxDistanceM: 0,
+		}
+		events = append(events, event)
+	}
+
+	// 4. Stops and schedule.
+	stops := append([]model.Stop(nil), route.Stops...)
+	sort.Slice(stops, func(i, j int) bool { return stops[i].Seq < stops[j].Seq })
+	passed := 0
+	missed := 0
+	onTime := 0
+	var delaySum float64
+	firstDelay := time.Time{}
+	lastDelay := time.Time{}
+
+	for _, stop := range stops {
+		actual, found := firstPass(clean, stop)
+		if !found {
+			missed++
+			continue
+		}
+		passed++
+		planned := trip.ScheduledStart.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
+		delay := actual.Sub(planned).Seconds()
+		delaySum += delay
+		if delay >= -float64(cfg.ScheduleToleranceS) && delay <= float64(cfg.ScheduleToleranceS) {
+			onTime++
+		}
+		if delay > float64(cfg.ScheduleToleranceS) {
+			if firstDelay.IsZero() {
+				firstDelay = actual
+			}
+			lastDelay = actual
+		}
+	}
+
+	totalStops := passed + missed
+	metrics := model.TripMetrics{
+		StopsPassedPct: 0,
+		AvgDelayS:      0,
+		EventsCount:    len(events),
+	}
+	if totalStops > 0 {
+		metrics.StopsPassedPct = float64(passed) / float64(totalStops) * 100
+		metrics.OnTimePct = float64(onTime) / float64(totalStops) * 100
+	}
+	if passed > 0 {
+		metrics.AvgDelayS = delaySum / float64(passed)
+	}
+	if deviationEvent != nil {
+		metrics.MaxDeviationM = deviationEvent.MaxDistanceM
+	}
+
+	if missed > 0 && float64(missed)/float64(totalStops) > 0.10 {
+		critical = true
+		reasons = append(reasons, fmt.Sprintf("Пропущено остановок: %d из %d", missed, totalStops))
+	}
+
+	if metrics.AvgDelayS > 300 || (totalStops > 0 && metrics.OnTimePct < 70) {
+		critical = true
+		reasons = append(reasons, fmt.Sprintf("Нарушение графика: среднее опоздание %.1f мин", metrics.AvgDelayS/60))
+		if !firstDelay.IsZero() {
+			events = append(events, model.Event{
+				Type:        "delay",
+				VehicleID:   vehicleID,
+				StartTS:     firstDelay,
+				EndTS:       lastDelay,
+				DurationS:   int(lastDelay.Sub(firstDelay).Seconds()),
+				Severity:    "critical",
+				Detected:    true,
+				Explanation: fmt.Sprintf("Опоздание на остановках, среднее %.1f мин", metrics.AvgDelayS/60),
+			})
+		}
+	}
+
+	if !critical {
+		reasons = append(reasons, "Критичных нарушений нет")
+		trip.Verdict = "pass"
+	} else {
+		trip.Verdict = "fail"
+	}
+
+	metrics.EventsCount = len(events)
+	trip.Metrics = metrics
+	trip.Reasons = reasons
+	trip.Events = events
+	return trip, events
+}
+
+func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg Config) (*model.Event, bool) {
+	active := false
+	var start time.Time
+	var maxDistance float64
+	var segment int
+	critical := false
+	var result *model.Event
+
+	closeEvent := func(end time.Time) {
+		if !active {
+			return
+		}
+		duration := int(end.Sub(start).Seconds())
+		if duration >= cfg.DeviationMinDurationS {
+			event := model.Event{
+				Type:         "deviation",
+				VehicleID:    vehicleID,
+				StartTS:      start,
+				EndTS:        end,
+				DurationS:    duration,
+				MaxDistanceM: maxDistance,
+				Segment:      map[string]any{"segment_index": segment},
+				Severity:     "warning",
+				Detected:     true,
+				Explanation:  fmt.Sprintf("Отклонение от трассы до %.0f м в течение %d с", maxDistance, duration),
+			}
+			if maxDistance > 200 || duration > 120 {
+				event.Severity = "critical"
+				critical = true
+			}
+			result = &event
+		}
+		active = false
+	}
+
+	for _, point := range points {
+		distance, segmentIndex := geo.DistanceToRouteMeters(route, geo.Pt{Lon: point.Lon, Lat: point.Lat})
+		if distance > cfg.DeviationThresholdM {
+			if !active {
+				active = true
+				start = point.TS
+				maxDistance = distance
+				segment = segmentIndex
+			}
+			if distance > maxDistance {
+				maxDistance = distance
+			}
+		} else if active && distance < cfg.DeviationThresholdM/2 {
+			closeEvent(point.TS)
+		}
+	}
+	if active {
+		closeEvent(points[len(points)-1].TS)
+	}
+	return result, critical
+}
+
+func detectGPSLoss(vehicleID string, points []model.Point, cfg Config) []model.Event {
+	events := make([]model.Event, 0)
+	for i := 1; i < len(points); i++ {
+		gap := int(points[i].TS.Sub(points[i-1].TS).Seconds())
+		if gap <= cfg.GPSGapS {
+			continue
+		}
+		event := model.Event{
+			Type:        "gps_loss",
+			VehicleID:   vehicleID,
+			StartTS:     points[i-1].TS,
+			EndTS:       points[i].TS,
+			DurationS:   gap,
+			Severity:    "warning",
+			Detected:    true,
+			Explanation: fmt.Sprintf("Разрыв GPS %d с", gap),
+		}
+		if gap > 300 {
+			event.Severity = "critical"
+		}
+		events = append(events, event)
+	}
+	return events
+}
+
+func filterOutliers(points []model.Point) ([]model.Point, []model.Point) {
+	clean := make([]model.Point, 0, len(points))
+	outliers := make([]model.Point, 0)
+	var previous *model.Point
+	for i := range points {
+		point := points[i]
+		isOutlier := point.Outlier
+		if previous != nil {
+			dt := point.TS.Sub(previous.TS).Seconds()
+			if dt > 0 {
+				distance := geo.HaversineMeters(
+					geo.Pt{Lon: previous.Lon, Lat: previous.Lat},
+					geo.Pt{Lon: point.Lon, Lat: point.Lat},
+				)
+				speedKMH := distance / dt * 3.6
+				if speedKMH > 120 {
+					isOutlier = true
+				}
+			}
+		}
+		if isOutlier {
+			outliers = append(outliers, point)
+			continue
+		}
+		clean = append(clean, point)
+		copyPoint := point
+		previous = &copyPoint
+	}
+	return clean, outliers
+}
+
+func firstPass(points []model.Point, stop model.Stop) (time.Time, bool) {
+	stopPoint := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
+	for _, point := range points {
+		if geo.HaversineMeters(stopPoint, geo.Pt{Lon: point.Lon, Lat: point.Lat}) <= 30 {
+			return point.TS, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func nearestRoute(routes []model.Route, point model.Point) model.Route {
+	bestDistance := math.Inf(1)
+	var best model.Route
+	for _, route := range routes {
+		if len(route.Geometry) < 2 {
+			continue
+		}
+		distance, _ := geo.DistanceToRouteMeters(toGeo(route.Geometry), geo.Pt{Lon: point.Lon, Lat: point.Lat})
+		if distance < bestDistance {
+			bestDistance = distance
+			best = route
+		}
+	}
+	return best
+}
+
+func matchQuality(scenarioID string, groundTruth, detected []model.Event) model.Quality {
+	used := make([]bool, len(detected))
+	matched := 0
+	for _, truth := range groundTruth {
+		for index, event := range detected {
+			if used[index] || event.Type != truth.Type || event.VehicleID != truth.VehicleID {
+				continue
+			}
+			if overlaps(event, truth) {
+				used[index] = true
+				matched++
+				break
+			}
+		}
+	}
+
+	falsePositives := 0
+	for _, isUsed := range used {
+		if !isUsed {
+			falsePositives++
+		}
+	}
+
+	precision := 0.0
+	if len(detected) > 0 {
+		precision = float64(matched) / float64(len(detected))
+	}
+	recall := 0.0
+	if len(groundTruth) > 0 {
+		recall = float64(matched) / float64(len(groundTruth))
+	}
+	f1 := 0.0
+	if precision+recall > 0 {
+		f1 = 2 * precision * recall / (precision + recall)
+	}
+
+	return model.Quality{
+		ScenarioID:     scenarioID,
+		Precision:      precision,
+		Recall:         recall,
+		F1:             f1,
+		Matched:        matched,
+		Missed:         len(groundTruth) - matched,
+		FalsePositives: falsePositives,
+		GroundTruth:    len(groundTruth),
+		Detected:       len(detected),
+	}
+}
+
+func overlaps(detected, truth model.Event) bool {
+	window := 2 * time.Minute
+	return !detected.EndTS.Before(truth.StartTS.Add(-window)) && !detected.StartTS.After(truth.EndTS.Add(window))
+}
+
+func toGeo(pairs [][2]float64) []geo.Pt {
+	result := make([]geo.Pt, 0, len(pairs))
+	for _, pair := range pairs {
+		result = append(result, geo.Pt{Lon: pair[0], Lat: pair[1]})
+	}
+	return result
+}

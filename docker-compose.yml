@@ -1,0 +1,201 @@
+name: routeproof
+
+x-service-common: &service-common
+  build:
+    context: .
+    dockerfile: server/Dockerfile
+  restart: unless-stopped
+  environment:
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+    VERSION: ${VERSION:-0.1.0}
+    COMMIT: ${COMMIT:-dev}
+    ROUTES_URL: http://routes:8091
+    SIMULATOR_URL: http://simulator:8092
+    CHECKER_URL: http://checker:8093
+    REPORTS_URL: http://reports:8094
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: routeproof
+      POSTGRES_PASSWORD: routeproof
+      POSTGRES_DB: routeproof
+    ports:
+      - "55433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U routeproof -d routeproof"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  routes:
+    <<: *service-common
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        SERVICE: routes
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      ROUTES_PORT: "8091"
+      ROUTES_DATABASE_URL: postgres://routeproof:routeproof@postgres:5432/routeproof_routes?sslmode=disable
+      MIGRATIONS_DIR: /app/migrations/routes
+      DEMO_ROUTES_DIR: /app/demo/routes
+      VERSION: ${VERSION:-0.1.0}
+      COMMIT: ${COMMIT:-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8091"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8091/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  simulator:
+    <<: *service-common
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        SERVICE: simulator
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      SIMULATOR_PORT: "8092"
+      SIMULATOR_DATABASE_URL: postgres://routeproof:routeproof@postgres:5432/routeproof_simulator?sslmode=disable
+      MIGRATIONS_DIR: /app/migrations/simulator
+      DEMO_ROUTES_DIR: /app/demo/routes
+      ROUTES_URL: http://routes:8091
+      VERSION: ${VERSION:-0.1.0}
+      COMMIT: ${COMMIT:-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      routes:
+        condition: service_healthy
+    expose:
+      - "8092"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8092/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  checker:
+    <<: *service-common
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        SERVICE: checker
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      CHECKER_PORT: "8093"
+      CHECKER_DATABASE_URL: postgres://routeproof:routeproof@postgres:5432/routeproof_checker?sslmode=disable
+      MIGRATIONS_DIR: /app/migrations/checker
+      ROUTES_URL: http://routes:8091
+      SIMULATOR_URL: http://simulator:8092
+      VERSION: ${VERSION:-0.1.0}
+      COMMIT: ${COMMIT:-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      routes:
+        condition: service_healthy
+      simulator:
+        condition: service_healthy
+    expose:
+      - "8093"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8093/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  reports:
+    <<: *service-common
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        SERVICE: reports
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      REPORTS_PORT: "8094"
+      CHECKER_URL: http://checker:8093
+      VERSION: ${VERSION:-0.1.0}
+      COMMIT: ${COMMIT:-dev}
+    depends_on:
+      checker:
+        condition: service_healthy
+    expose:
+      - "8094"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8094/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    <<: *service-common
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        SERVICE: gateway
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      GATEWAY_PORT: "8080"
+      ROUTES_URL: http://routes:8091
+      SIMULATOR_URL: http://simulator:8092
+      CHECKER_URL: http://checker:8093
+      REPORTS_URL: http://reports:8094
+      VERSION: ${VERSION:-0.1.0}
+      COMMIT: ${COMMIT:-dev}
+    depends_on:
+      routes:
+        condition: service_healthy
+      simulator:
+        condition: service_healthy
+      checker:
+        condition: service_healthy
+      reports:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    restart: unless-stopped
+    environment:
+      PUBLIC_SERVER_NAME: ${PUBLIC_SERVER_NAME:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./nginx/tls:/etc/nginx/tls
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

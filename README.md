@@ -1,0 +1,125 @@
+# RouteProof — контроль маршрутов общественного транспорта
+
+Проект под кейс Хантатона 2026: **«Симулятор телематики и интеллектуальный контроль выполнения маршрутов»**.
+
+Один сайт с двумя разделами:
+
+- **Симулятор** — генерирует GPS-треки автобусов по маршрутам, закладывает события и сохраняет эталонную разметку.
+- **Контроль** — находит сходы с маршрута, потерю GPS, выбросы и опоздания, выносит объяснимый вердикт «зачёт / незачёт».
+
+## Стек
+
+| Слой | Технология |
+|---|---|
+| Frontend | Svelte 5 (runes), TypeScript, Vite, Tailwind CSS v4 (atomic CSS), HTML5 |
+| Backend | Go 1.24+, 5 микросервисов |
+| База | PostgreSQL 17+ (отдельная БД на сервис) |
+| Периметр | nginx с HTTP/3 (QUIC) и Brotli |
+| Контейнеры | Docker Compose |
+| CI/хуки | Git hooks, Gitea Actions (заготовка) |
+
+## Архитектура
+
+```
+Браузер (Svelte 5)
+   │  /api
+   ▼
+nginx (HTTP/3, Brotli, TLS) ── статика SPA
+   ▼
+gateway (единственный публичный Go-процесс)
+   ├── routes      маршруты, остановки, расписания
+   ├── simulator   сценарии, генерация, ground truth
+   ├── checker     события, вердикты, качество
+   └── reports     отчёты и экспорт
+```
+
+Правила:
+
+- gateway — единственный публичный процесс;
+- внутренние вызовы — с `X-Internal-Token`;
+- сервис не читает чужую БД;
+- новый домен — новый сервис только по решению тимлида.
+
+## Быстрый старт
+
+```bash
+# 1. зависимости клиента
+bun install
+
+# 2. окружение
+cp .env.example .env
+
+# 3. postgres
+bun run db:up
+
+# 4. сервисы (в отдельном терминале)
+bun run dev:services
+
+# 5. клиент
+bun run dev:client
+```
+
+Клиент: `http://127.0.0.1:5173` (Vite проксирует `/api` на gateway `:8080`).
+
+Полный стек в Docker:
+
+```bash
+docker compose up -d --build
+```
+
+Сайт: `https://localhost` (самоподписанный сертификат) или `http://localhost` с редиректом.
+
+## Команды
+
+| Команда | Что делает |
+|---|---|
+| `bun run dev:client` | Vite dev-сервер |
+| `bun run dev:services` | gateway + routes + simulator + checker + reports |
+| `bun run build:client` | сборка SPA в `dist/` |
+| `bun run check` | lint + typecheck + build + Go vet/test/build |
+| `bun run test` | тесты клиента/скриптов |
+| `bun run db:up` / `db:down` | Postgres в Docker |
+| `bun run seed` | загрузка демо-маршрутов |
+| `bun run hooks:install` | включить `.githooks` |
+
+## Структура
+
+```
+docs/           контекст, план, архитектура, API, правила чекера, демо
+tasks/          backlog и план по дням
+server/         Go-микросервисы
+client/         Svelte 5 + Tailwind
+nginx/          HTTP/3 + Brotli + TLS
+demo/           маршруты, сценарий, ground truth
+.opencode/      агенты и команды
+.githooks/      pre-commit, pre-push, commit-msg
+scripts/        dev/check/seed/reset
+```
+
+## Документы
+
+- `AGENTS.md` — правила для людей и агентов.
+- `docs/context.md` — короткий контекст кейса.
+- `docs/plan.md` — план проекта и тайминг.
+- `docs/architecture.md` — границы сервисов и данные.
+- `docs/api.md` — публичный и внутренний API.
+- `docs/checker-rules.md` — правила детекции и вердикта.
+- `docs/demo-script.md` — сценарий защиты.
+- `docs/retrospective.md` — прошлые ошибки и профилактика.
+- `tasks/backlog.md` — P0/P1/P2.
+
+## Важно про окружение
+
+Проект лежит на рабочем столе (OneDrive). Для активной разработки лучше сделать
+worktree вне OneDrive:
+
+```bash
+git worktree add C:/dev/route-control-work main
+```
+
+Так меньше конфликтов синхронизации и случайных блокировок файлов.
+
+## Лицензия и данные
+
+Демо-маршруты и сценарии — синтетические, для хакатона. OSM-данные при
+добавлении реальных маршрутов использовать с атрибуцией OpenStreetMap.

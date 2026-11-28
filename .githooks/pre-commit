@@ -1,0 +1,72 @@
+#!/bin/sh
+set -eu
+
+if [ "${SKIP_HOOKS:-0}" = "1" ]; then
+  echo "pre-commit: skipped (SKIP_HOOKS=1)"
+  exit 0
+fi
+
+echo "pre-commit: secrets and slop checks"
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$staged" ] && exit 0
+
+# 1. Secrets
+secret_hits=$(printf '%s\n' "$staged" | while IFS= read -r file; do
+  [ -f "$file" ] || continue
+  grep -nE 'BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY|AI_API_KEY[[:space:]]*=[[:space:]]*[^[:space:]]+|password[[:space:]]*=[[:space:]]*[^[:space:]]+' "$file" 2>/dev/null \
+    | sed "s|^|$file:|" || true
+done)
+if [ -n "$secret_hits" ]; then
+  echo "pre-commit: possible secrets:"
+  echo "$secret_hits"
+  echo "Remove secrets or set SKIP_HOOKS=1 for an emergency local commit."
+  exit 1
+fi
+
+# 2. Debug/slop in code
+code_hits=$(printf '%s\n' "$staged" | while IFS= read -r file; do
+  case "$file" in
+    *.go|*.ts|*.js|*.svelte)
+      grep -nE 'console\.log|fmt\.Println|TODO|FIXME|@ts-ignore|: any\b' "$file" 2>/dev/null \
+        | sed "s|^|$file:|" || true
+      ;;
+  esac
+done)
+if [ -n "$code_hits" ]; then
+  echo "pre-commit: slop/debug found:"
+  echo "$code_hits"
+  exit 1
+fi
+
+# 3. Large files
+printf '%s\n' "$staged" | while IFS= read -r file; do
+  [ -f "$file" ] || continue
+  size=$(wc -c < "$file" | tr -d ' ')
+  if [ "$size" -gt 5242880 ]; then
+    echo "pre-commit: $file is larger than 5 MB"
+    exit 1
+  fi
+done
+
+# 4. Fast formatters if available
+if command -v gofmt >/dev/null 2>&1; then
+  go_files=$(printf '%s\n' "$staged" | grep '\.go$' || true)
+  if [ -n "$go_files" ]; then
+    unformatted=$(gofmt -l $go_files || true)
+    if [ -n "$unformatted" ]; then
+      echo "pre-commit: gofmt needed:"
+      echo "$unformatted"
+      exit 1
+    fi
+  fi
+fi
+
+if [ -d node_modules ] && command -v bun >/dev/null 2>&1; then
+  bun run lint >/dev/null 2>&1 || {
+    echo "pre-commit: bun run lint failed"
+    exit 1
+  }
+fi
+
+echo "pre-commit: ok"

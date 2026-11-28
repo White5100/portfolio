@@ -1,0 +1,227 @@
+package simulator
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/routeproof/server/internal/httpx"
+	"github.com/routeproof/server/internal/model"
+)
+
+type Handler struct {
+	store         *Store
+	routesURL     string
+	internalToken string
+	demoRoutesDir string
+	client        *http.Client
+}
+
+func NewHandler(store *Store, routesURL, internalToken, demoRoutesDir string) *Handler {
+	return &Handler{
+		store:         store,
+		routesURL:     routesURL,
+		internalToken: internalToken,
+		demoRoutesDir: demoRoutesDir,
+		client:        &http.Client{Timeout: 8 * time.Second},
+	}
+}
+
+func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.Handler) {
+	mux.Handle("GET /internal/scenarios", internal(http.HandlerFunc(h.list)))
+	mux.Handle("POST /internal/scenarios", internal(http.HandlerFunc(h.create)))
+	mux.Handle("GET /internal/scenarios/{id}", internal(http.HandlerFunc(h.get)))
+	mux.Handle("POST /internal/scenarios/{id}/start", internal(http.HandlerFunc(h.start)))
+	mux.Handle("POST /internal/scenarios/{id}/reset", internal(http.HandlerFunc(h.reset)))
+	mux.Handle("GET /internal/scenarios/{id}/state", internal(http.HandlerFunc(h.state)))
+	mux.Handle("GET /internal/scenarios/{id}/points", internal(http.HandlerFunc(h.points)))
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	httpx.JSON(w, http.StatusOK, h.store.List())
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	var params model.ScenarioParams
+	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid scenario payload")
+		return
+	}
+	if params.Name == "" {
+		params.Name = "demo"
+	}
+	if params.BusCount == 0 {
+		params.BusCount = 100
+	}
+	if params.DurationS == 0 {
+		params.DurationS = 3600
+	}
+	if params.Seed == 0 {
+		params.Seed = 42
+	}
+
+	routes, err := h.loadRoutes(r.Context())
+	if err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		return
+	}
+	selected := selectRoutes(routes, params.RouteIDs)
+	if len(selected) == 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "no matching routes")
+		return
+	}
+
+	points, groundTruth, err := Generate(selected, params)
+	if err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "generation_failed", err.Error())
+		return
+	}
+
+	scenario := model.Scenario{
+		ID:          "scn_" + randomHex(6),
+		Name:        params.Name,
+		Params:      params,
+		Seed:        params.Seed,
+		Status:      "generated",
+		GroundTruth: groundTruth,
+		CreatedAt:   time.Now().UTC(),
+	}
+	if err := h.store.Create(r.Context(), scenario, points); err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", err.Error())
+		return
+	}
+
+	httpx.JSON(w, http.StatusCreated, map[string]any{
+		"id":                 scenario.ID,
+		"name":               scenario.Name,
+		"status":             scenario.Status,
+		"bus_count":          params.BusCount,
+		"points":             len(points),
+		"ground_truth_count": len(groundTruth),
+	})
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	scenario, ok := h.store.Get(r.PathValue("id"))
+	if !ok {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, scenario)
+}
+
+func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !h.store.SetStatus(id, "running") {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"id": id, "status": "running"})
+}
+
+func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !h.store.SetStatus(id, "generated") {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"id": id, "status": "generated"})
+}
+
+func (h *Handler) state(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	at := time.Now().UTC()
+	if value := r.URL.Query().Get("t"); value != "" {
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			httpx.Error(w, r, http.StatusBadRequest, "bad_request", "t must be RFC3339")
+			return
+		}
+		at = parsed
+	}
+	state, ok := h.store.State(id, at)
+	if !ok {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, state)
+}
+
+func (h *Handler) points(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := h.store.Get(id); !ok {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, h.store.Points(id))
+}
+
+func (h *Handler) loadRoutes(ctx context.Context) ([]model.Route, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, h.routesURL+"/internal/routes", nil)
+	if err == nil {
+		request.Header.Set("X-Internal-Token", h.internalToken)
+		response, requestErr := h.client.Do(request)
+		if requestErr == nil {
+			defer response.Body.Close()
+			if response.StatusCode == http.StatusOK {
+				var routes []model.Route
+				if decodeErr := json.NewDecoder(response.Body).Decode(&routes); decodeErr == nil && len(routes) > 0 {
+					return routes, nil
+				}
+			}
+		}
+	}
+	// Fallback for local demos when the routes service is not running.
+	return readRoutesDir(h.demoRoutesDir)
+}
+
+func readRoutesDir(dir string) ([]model.Route, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil || len(files) == 0 {
+		return nil, fmt.Errorf("routes service unavailable and no demo routes in %s", dir)
+	}
+	routes := make([]model.Route, 0, len(files))
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("read route %s: %w", file, err)
+		}
+		var route model.Route
+		if err := json.Unmarshal(content, &route); err != nil {
+			return nil, fmt.Errorf("parse route %s: %w", file, err)
+		}
+		routes = append(routes, route)
+	}
+	return routes, nil
+}
+
+func selectRoutes(routes []model.Route, ids []string) []model.Route {
+	if len(ids) == 0 {
+		return routes
+	}
+	allowed := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		allowed[id] = true
+	}
+	result := make([]model.Route, 0, len(ids))
+	for _, route := range routes {
+		if allowed[route.ID] {
+			result = append(result, route)
+		}
+	}
+	return result
+}
+
+func randomHex(bytes int) string {
+	buffer := make([]byte, bytes)
+	if _, err := rand.Read(buffer); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buffer)
+}

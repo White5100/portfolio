@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+msg_file="$1"
+msg=$(head -n 1 "$msg_file")
+
+case "$msg" in
+  Merge*|Revert*|fixup!*|squash!*)
+    exit 0
+    ;;
+esac
+
+if ! printf '%s' "$msg" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert)(\([^)]+\))?!?: .{3,}'; then
+  echo "commit-msg: use Conventional Commits, e.g. 'feat(map): add live buses'"
+  exit 1
+fi

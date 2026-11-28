@@ -1,0 +1,126 @@
+export interface Stop {
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  seq: number;
+  scheduled_offset_s: number;
+}
+
+export interface Schedule {
+  trip_id: string;
+  direction: string;
+  start_time: string;
+  interval_s: number;
+}
+
+export interface Route {
+  id: string;
+  name: string;
+  geometry: [number, number][];
+  stops: Stop[];
+  schedule: Schedule[];
+}
+
+export interface ScenarioParams {
+  name: string;
+  bus_count: number;
+  route_ids: string[];
+  events: string[];
+  seed: number;
+  duration_s: number;
+}
+
+export interface Scenario {
+  id: string;
+  name: string;
+  params: ScenarioParams;
+  seed: number;
+  status: string;
+  ground_truth: EventItem[];
+  created_at: string;
+}
+
+export interface ScenarioCreated {
+  id: string;
+  name: string;
+  status: string;
+  bus_count: number;
+  points: number;
+  ground_truth_count: number;
+}
+
+export interface Point {
+  vehicle_id: string;
+  route_id?: string;
+  ts: string;
+  lat: number;
+  lon: number;
+  speed_kmh: number;
+  course: number;
+  outlier?: boolean;
+}
+
+export interface ScenarioState {
+  scenario_id: string;
+  status: string;
+  ts: string;
+  buses: Point[];
+}
+
+export interface EventItem {
+  type: string;
+  vehicle_id: string;
+  start_ts: string;
+  end_ts: string;
+  duration_s: number;
+  max_distance_m: number;
+  segment?: Record<string, unknown>;
+  severity: 'info' | 'warning' | 'critical';
+  ground_truth: boolean;
+  detected: boolean;
+  explanation: string;
+  evidence?: Record<string, unknown>;
+}
+
+export interface TripMetrics {
+  stops_passed_pct: number;
+  avg_delay_s: number;
+  max_deviation_m: number;
+  events_count: number;
+  on_time_pct: number;
+}
+
+export interface Trip {
+  id: string;
+  scenario_id: string;
+  route_id: string;
+  vehicle_id: string;
+  scheduled_start: string;
+  actual_start: string;
+  actual_end: string;
+  verdict: 'pass' | 'fail';
+  reasons: string[];
+  metrics: TripMetrics;
+  events?: EventItem[];
+}
+
+export interface Quality {
+  scenario_id: string;
+  precision: number;
+  recall: number;
+  f1: number;
+  matched: number;
+  missed: number;
+  false_positives: number;
+  ground_truth: number;
+  detected: number;
+}
+
+export interface Health {
+  service: string;
+  status: string;
+  version: string;
+  commit: string;
+  downstream?: Record<string, { status: string; db?: string; error?: string }>;
+}

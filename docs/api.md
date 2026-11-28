@@ -1,0 +1,112 @@
+# API
+
+Публичный контракт — `api/openapi.yaml`. Все публичные запросы идут через
+gateway. Внутренние вызовы — только с `X-Internal-Token`.
+
+## Публичный API (gateway)
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `GET` | `/api/health` | Агрегированный health: gateway + downstream |
+| `GET` | `/api/routes` | Список маршрутов |
+| `GET` | `/api/routes/{id}` | Маршрут, остановки, расписание |
+| `GET` | `/api/scenarios` | Список сценариев |
+| `POST` | `/api/scenarios` | Создать сценарий |
+| `POST` | `/api/scenarios/{id}/start` | Запустить playback |
+| `POST` | `/api/scenarios/{id}/reset` | Сбросить сценарий |
+| `GET` | `/api/scenarios/{id}` | Статус, параметры, ground truth |
+| `GET` | `/api/scenarios/{id}/state?t=` | Состояние автобусов на момент t |
+| `GET` | `/api/scenarios/{id}/quality` | Precision/recall vs ground truth |
+| `GET` | `/api/trips` | Список рейсов (`scenario_id`, фильтры) |
+| `GET` | `/api/trips/{id}` | Рейс, метрики, вердикт |
+| `GET` | `/api/trips/{id}/events` | События рейса |
+| `GET` | `/api/reports/trips` | Отчёт по рейсам (JSON) |
+| `GET` | `/api/reports/trips.csv` | Отчёт CSV |
+| `GET` | `/api/export/trips.json` | Экспорт JSON |
+
+## Внутренний API
+
+### routes
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `GET` | `/internal/routes` | Все маршруты |
+| `GET` | `/internal/routes/{id}` | Один маршрут |
+| `POST` | `/internal/seed` | Загрузить демо-маршруты |
+| `GET` | `/health` | Health |
+
+### simulator
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/internal/scenarios` | Создать и сгенерировать сценарий |
+| `GET` | `/internal/scenarios` | Список |
+| `GET` | `/internal/scenarios/{id}` | Сценарий + ground truth |
+| `POST` | `/internal/scenarios/{id}/start` | Старт playback |
+| `POST` | `/internal/scenarios/{id}/reset` | Сброс |
+| `GET` | `/internal/scenarios/{id}/state?t=` | Позиции на момент t |
+| `GET` | `/internal/scenarios/{id}/points` | Все точки (для checker) |
+| `GET` | `/health` | Health |
+
+### checker
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/internal/check` | Проверить сценарий (`scenario_id`) |
+| `GET` | `/internal/trips?scenario_id=` | Рейсы |
+| `GET` | `/internal/trips/{id}` | Рейс |
+| `GET` | `/internal/trips/{id}/events` | События |
+| `GET` | `/internal/quality/{scenario_id}` | Качество vs ground truth |
+| `GET` | `/health` | Health |
+
+### reports
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `GET` | `/internal/reports/trips?scenario_id=` | JSON |
+| `GET` | `/internal/reports/trips.csv?scenario_id=` | CSV |
+| `GET` | `/health` | Health |
+
+## Пример создания сценария
+
+```http
+POST /api/scenarios
+Content-Type: application/json
+
+{
+  "name": "demo",
+  "bus_count": 100,
+  "route_ids": ["route-1", "route-5", "route-12"],
+  "events": ["deviation", "gps_loss", "outlier", "delay"],
+  "seed": 42,
+  "duration_s": 3600
+}
+```
+
+Ответ:
+
+```json
+{
+  "id": "scn_01J...",
+  "status": "generated",
+  "bus_count": 100,
+  "ground_truth_count": 4
+}
+```
+
+## Ошибки
+
+Единый формат:
+
+```json
+{
+  "error": {
+    "code": "routes_unavailable",
+    "message": "routes service is unavailable",
+    "request_id": "..."
+  }
+}
+```
+
+Коды: `bad_request`, `not_found`, `conflict`, `unauthorized`, `forbidden`,
+`upstream_unavailable`, `internal`.

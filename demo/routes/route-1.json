@@ -1,0 +1,25 @@
+{
+  "id": "route-1",
+  "name": "Маршрут 1 — ЖД вокзал → Центр",
+  "geometry": [
+    [73.3800, 61.2500],
+    [73.3850, 61.2510],
+    [73.3900, 61.2520],
+    [73.3950, 61.2530],
+    [73.4000, 61.2540],
+    [73.4050, 61.2550],
+    [73.4100, 61.2560],
+    [73.4150, 61.2570]
+  ],
+  "stops": [
+    {"id": "r1-s1", "name": "ЖД вокзал", "lon": 73.3800, "lat": 61.2500, "seq": 1, "scheduled_offset_s": 0},
+    {"id": "r1-s2", "name": "Центральный рынок", "lon": 73.3900, "lat": 61.2520, "seq": 2, "scheduled_offset_s": 300},
+    {"id": "r1-s3", "name": "Площадь Советов", "lon": 73.4000, "lat": 61.2540, "seq": 3, "scheduled_offset_s": 600},
+    {"id": "r1-s4", "name": "СурГУ", "lon": 73.4100, "lat": 61.2560, "seq": 4, "scheduled_offset_s": 900},
+    {"id": "r1-s5", "name": "Университетская", "lon": 73.4150, "lat": 61.2570, "seq": 5, "scheduled_offset_s": 1200}
+  ],
+  "schedule": [
+    {"trip_id": "r1-0700", "direction": "forward", "start_time": "07:00", "interval_s": 600},
+    {"trip_id": "r1-0800", "direction": "forward", "start_time": "08:00", "interval_s": 600}
+  ]
+}

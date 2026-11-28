@@ -1,0 +1,116 @@
+package model
+
+import "time"
+
+// Route is a planned bus route with stops and a schedule.
+type Route struct {
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Geometry [][2]float64 `json:"geometry"` // [lon, lat]
+	Stops    []Stop     `json:"stops"`
+	Schedule []Schedule `json:"schedule"`
+}
+
+type Stop struct {
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	Lon              float64 `json:"lon"`
+	Lat              float64 `json:"lat"`
+	Seq              int     `json:"seq"`
+	ScheduledOffsetS int     `json:"scheduled_offset_s"`
+}
+
+type Schedule struct {
+	TripID    string `json:"trip_id"`
+	Direction string `json:"direction"`
+	StartTime string `json:"start_time"`
+	IntervalS int    `json:"interval_s"`
+}
+
+// ScenarioParams is the user request for a simulation.
+type ScenarioParams struct {
+	Name      string   `json:"name"`
+	BusCount  int      `json:"bus_count"`
+	RouteIDs  []string `json:"route_ids"`
+	Events    []string `json:"events"`
+	Seed      int64    `json:"seed"`
+	DurationS int      `json:"duration_s"`
+}
+
+type Scenario struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Params      ScenarioParams `json:"params"`
+	Seed        int64          `json:"seed"`
+	Status      string         `json:"status"`
+	GroundTruth []Event        `json:"ground_truth"`
+	CreatedAt   time.Time      `json:"created_at"`
+}
+
+// Point is one GPS observation.
+type Point struct {
+	VehicleID string    `json:"vehicle_id"`
+	RouteID   string    `json:"route_id,omitempty"`
+	TS        time.Time `json:"ts"`
+	Lat       float64   `json:"lat"`
+	Lon       float64   `json:"lon"`
+	SpeedKMH  float64   `json:"speed_kmh"`
+	Course    float64   `json:"course"`
+	Outlier   bool      `json:"outlier,omitempty"`
+}
+
+type Event struct {
+	Type         string         `json:"type"`
+	VehicleID    string         `json:"vehicle_id"`
+	StartTS      time.Time      `json:"start_ts"`
+	EndTS        time.Time      `json:"end_ts"`
+	DurationS    int            `json:"duration_s"`
+	MaxDistanceM float64        `json:"max_distance_m"`
+	Segment      map[string]any `json:"segment,omitempty"`
+	Severity     string         `json:"severity"`
+	GroundTruth  bool           `json:"ground_truth"`
+	Detected     bool           `json:"detected"`
+	Explanation  string         `json:"explanation"`
+	Evidence     map[string]any `json:"evidence,omitempty"`
+}
+
+type TripMetrics struct {
+	StopsPassedPct float64 `json:"stops_passed_pct"`
+	AvgDelayS      float64 `json:"avg_delay_s"`
+	MaxDeviationM  float64 `json:"max_deviation_m"`
+	EventsCount    int     `json:"events_count"`
+	OnTimePct      float64 `json:"on_time_pct"`
+}
+
+type Trip struct {
+	ID             string      `json:"id"`
+	ScenarioID     string      `json:"scenario_id"`
+	RouteID        string      `json:"route_id"`
+	VehicleID      string      `json:"vehicle_id"`
+	ScheduledStart time.Time   `json:"scheduled_start"`
+	ActualStart    time.Time   `json:"actual_start"`
+	ActualEnd      time.Time   `json:"actual_end"`
+	Verdict        string      `json:"verdict"`
+	Reasons        []string    `json:"reasons"`
+	Metrics        TripMetrics `json:"metrics"`
+	Events         []Event     `json:"events,omitempty"`
+}
+
+type Quality struct {
+	ScenarioID     string  `json:"scenario_id"`
+	Precision      float64 `json:"precision"`
+	Recall         float64 `json:"recall"`
+	F1             float64 `json:"f1"`
+	Matched        int     `json:"matched"`
+	Missed         int     `json:"missed"`
+	FalsePositives int     `json:"false_positives"`
+	GroundTruth    int     `json:"ground_truth"`
+	Detected       int     `json:"detected"`
+}
+
+type ScenarioState struct {
+	ScenarioID string    `json:"scenario_id"`
+	Status     string    `json:"status"`
+	TS         time.Time `json:"ts"`
+	Buses      []Point   `json:"buses"`
+}

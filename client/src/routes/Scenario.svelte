@@ -1,0 +1,197 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import EmptyState from '../components/EmptyState.svelte';
+  import { api, errorMessage } from '../lib/api';
+  import { copy, eventLabels } from '../lib/i18n';
+  import { mockRoutes } from '../lib/mock';
+  import type { Route, ScenarioCreated } from '../lib/types';
+
+  const allEvents = ['deviation', 'gps_loss', 'outlier', 'delay'];
+
+  let routes = $state<Route[]>([]);
+  let selectedRoutes = $state<string[]>([]);
+  let selectedEvents = $state<string[]>([...allEvents]);
+  let busCount = $state(30);
+  let seed = $state(42);
+  let duration = $state(3600);
+  let creating = $state(false);
+  let error = $state('');
+  let created = $state<ScenarioCreated | null>(null);
+
+  onMount(async () => {
+    try {
+      routes = await api.routes();
+    } catch {
+      routes = mockRoutes;
+    }
+    selectedRoutes = routes.map((route) => route.id);
+  });
+
+  function toggle(list: string[], value: string): string[] {
+    return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  async function create(): Promise<void> {
+    creating = true;
+    error = '';
+    created = null;
+    try {
+      created = await api.createScenario({
+        name: 'demo',
+        bus_count: Number(busCount),
+        route_ids: selectedRoutes,
+        events: selectedEvents,
+        seed: Number(seed),
+        duration_s: Number(duration),
+      });
+    } catch (caught) {
+      error = errorMessage(caught);
+    } finally {
+      creating = false;
+    }
+  }
+</script>
+
+<section class="space-y-4">
+  <header>
+    <h1 class="text-xl font-semibold tracking-tight">{copy.scenario.title}</h1>
+    <p class="mt-1 text-sm text-muted">{copy.scenario.subtitle}</p>
+  </header>
+
+  {#if error}
+    <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+      {error}
+    </div>
+  {/if}
+
+  <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <div class="space-y-4">
+      <div class="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-3">
+        <label class="block text-xs text-muted">
+          {copy.scenario.busCount}
+          <input
+            class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            type="number"
+            min="1"
+            max="500"
+            bind:value={busCount}
+          />
+        </label>
+        <label class="block text-xs text-muted">
+          {copy.scenario.seed}
+          <input
+            class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            type="number"
+            bind:value={seed}
+          />
+        </label>
+        <label class="block text-xs text-muted">
+          {copy.scenario.duration}
+          <input
+            class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            type="number"
+            min="60"
+            step="60"
+            bind:value={duration}
+          />
+        </label>
+      </div>
+
+      <div class="rounded-lg border border-border bg-surface p-4">
+        <h2 class="text-sm font-semibold">{copy.scenario.routes}</h2>
+        {#if routes.length === 0}
+          <div class="mt-3">
+            <EmptyState title={copy.common.empty} />
+          </div>
+        {:else}
+          <div class="mt-3 flex flex-wrap gap-2">
+            {#each routes as route}
+              <button
+                class={`rounded-lg border px-3 py-2 text-xs transition ${
+                  selectedRoutes.includes(route.id)
+                    ? 'border-accent/50 bg-accent/15 text-accent'
+                    : 'border-border bg-bg text-muted hover:text-text'
+                }`}
+                onclick={() => {
+                  selectedRoutes = toggle(selectedRoutes, route.id);
+                }}
+              >
+                {route.name}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <div class="rounded-lg border border-border bg-surface p-4">
+        <h2 class="text-sm font-semibold">{copy.scenario.events}</h2>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {#each allEvents as event}
+            <button
+              class={`rounded-lg border px-3 py-2 text-xs transition ${
+                selectedEvents.includes(event)
+                  ? 'border-warning/50 bg-warning/10 text-warning'
+                  : 'border-border bg-bg text-muted hover:text-text'
+              }`}
+              onclick={() => {
+                selectedEvents = toggle(selectedEvents, event);
+              }}
+            >
+              {eventLabels[event] ?? event}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <button
+        class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-bg transition hover:opacity-90 disabled:opacity-50"
+        onclick={create}
+        disabled={creating || selectedRoutes.length === 0 || selectedEvents.length === 0}
+      >
+        {creating ? copy.scenario.creating : copy.scenario.create}
+      </button>
+    </div>
+
+    <aside class="space-y-3">
+      {#if created}
+        <div class="rounded-lg border border-success/40 bg-success/10 p-4">
+          <h2 class="text-sm font-semibold text-success">{copy.scenario.created}</h2>
+          <dl class="mt-3 space-y-1 text-xs text-muted">
+            <div class="flex justify-between gap-2">
+              <dt>ID</dt>
+              <dd class="text-text">{created.id}</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt>{copy.live.buses}</dt>
+              <dd class="text-text">{created.bus_count}</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt>{copy.live.points}</dt>
+              <dd class="text-text">{created.points}</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt>{copy.live.groundTruth}</dt>
+              <dd class="text-text">{created.ground_truth_count}</dd>
+            </div>
+          </dl>
+          <a
+            class="mt-4 block rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-center text-xs font-medium text-accent transition hover:bg-accent/20"
+            href="#/"
+          >
+            {copy.scenario.openLive}
+          </a>
+        </div>
+      {:else}
+        <div class="rounded-lg border border-border bg-surface p-4 text-xs text-muted">
+          <p>
+            Сценарий создаёт точки и ground truth на сервере. После создания
+            откройте Live-карту: автобусы поедут по маршрутам.
+          </p>
+          <p class="mt-2">
+            Для демо используйте 100 автобусов, 3 маршрута и 4 события.
+          </p>
+        </div>
+      {/if}
+    </aside>
+  </div>
+</section>

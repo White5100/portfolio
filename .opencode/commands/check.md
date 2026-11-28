@@ -1,0 +1,21 @@
+---
+description: Полная проверка проекта перед PR
+---
+
+Запусти и покажи результат:
+
+```bash
+bun run lint
+bun --cwd client run check
+bun --cwd client run build
+cd server && go vet ./... && go test ./... && go build ./...
+docker compose config
+```
+
+Если Go не установлен локально:
+
+```bash
+docker run --rm -v "$PWD/server:/src" -w /src golang:1.24-alpine sh -c "go vet ./... && go test ./... && go build ./..."
+```
+
+В ответе раздели: что прошло, что упало, что не проверялось и почему.

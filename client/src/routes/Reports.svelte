@@ -1,0 +1,121 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import EmptyState from '../components/EmptyState.svelte';
+  import VerdictBadge from '../components/VerdictBadge.svelte';
+  import { api, errorMessage } from '../lib/api';
+  import { copy } from '../lib/i18n';
+  import { mockTrips } from '../lib/mock';
+  import type { Trip } from '../lib/types';
+
+  let trips = $state<Trip[]>([]);
+  let scenarioID = $state('demo');
+  let loading = $state(true);
+  let error = $state('');
+
+  onMount(async () => {
+    loading = true;
+    try {
+      const scenarios = await api.scenarios();
+      if (scenarios.length > 0) {
+        scenarioID = scenarios[0].id;
+        trips = await api.trips(scenarioID);
+      } else {
+        useMock();
+      }
+    } catch (caught) {
+      useMock();
+      error = `API недоступен: ${errorMessage(caught)}. Показан демо-отчёт.`;
+    } finally {
+      loading = false;
+    }
+  });
+
+  function useMock(): void {
+    trips = mockTrips;
+    scenarioID = 'demo';
+  }
+
+  function minutes(seconds: number): string {
+    return `${(seconds / 60).toFixed(1)} мин`;
+  }
+</script>
+
+<section class="space-y-4">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold tracking-tight">{copy.reports.title}</h1>
+      <p class="mt-1 text-sm text-muted">{copy.reports.subtitle}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a
+        class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
+        href={api.reportURL(scenarioID, 'csv')}
+      >
+        {copy.reports.exportCsv}
+      </a>
+      <a
+        class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
+        href={api.reportURL(scenarioID, 'json')}
+      >
+        {copy.reports.exportJson}
+      </a>
+    </div>
+  </header>
+
+  {#if error}
+    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+      {error}
+    </div>
+  {/if}
+
+  {#if loading}
+    <div class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+      {copy.common.loading}
+    </div>
+  {:else if trips.length === 0}
+    <EmptyState title={copy.reports.noData} hint="Создайте сценарий и запустите проверку." />
+  {:else}
+    <div class="overflow-hidden rounded-lg border border-border bg-surface">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[760px] text-left text-xs">
+          <thead class="text-muted">
+            <tr class="border-b border-border">
+              <th class="px-4 py-3 font-medium">{copy.reports.trip}</th>
+              <th class="px-4 py-3 font-medium">{copy.reports.route}</th>
+              <th class="px-4 py-3 font-medium">{copy.reports.vehicle}</th>
+              <th class="px-4 py-3 font-medium">{copy.reports.verdict}</th>
+              <th class="px-4 py-3 font-medium">{copy.reports.stops}</th>
+              <th class="px-4 py-3 font-medium">{copy.reports.delay}</th>
+              <th class="px-4 py-3 font-medium">{copy.reports.deviation}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each trips as trip}
+              <tr class="border-b border-border/60 last:border-0 hover:bg-surface-2/60">
+                <td class="px-4 py-3">
+                  <a class="text-accent hover:underline" href={`#/trip/${trip.id}`}>
+                    {trip.vehicle_id}
+                  </a>
+                </td>
+                <td class="px-4 py-3 text-muted">{trip.route_id}</td>
+                <td class="px-4 py-3 text-muted">{trip.vehicle_id}</td>
+                <td class="px-4 py-3">
+                  <VerdictBadge verdict={trip.verdict} />
+                </td>
+                <td class="px-4 py-3 tabular-nums text-text">
+                  {trip.metrics.stops_passed_pct.toFixed(0)}%
+                </td>
+                <td class="px-4 py-3 tabular-nums text-text">
+                  {minutes(trip.metrics.avg_delay_s)}
+                </td>
+                <td class="px-4 py-3 tabular-nums text-text">
+                  {Math.round(trip.metrics.max_deviation_m)} м
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {/if}
+</section>

@@ -1,0 +1,140 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import EmptyState from '../components/EmptyState.svelte';
+  import Metric from '../components/Metric.svelte';
+  import { api, errorMessage } from '../lib/api';
+  import { copy, eventLabels } from '../lib/i18n';
+  import { mockQuality, mockScenario, mockTrips } from '../lib/mock';
+  import type { EventItem, Quality, Scenario, Trip } from '../lib/types';
+
+  let quality = $state<Quality | null>(null);
+  let scenario = $state<Scenario | null>(null);
+  let trips = $state<Trip[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+
+  onMount(async () => {
+    loading = true;
+    try {
+      const scenarios = await api.scenarios();
+      if (scenarios.length > 0) {
+        scenario = scenarios[0];
+        quality = await api.quality(scenario.id);
+        trips = await api.trips(scenario.id);
+      } else {
+        useMock();
+      }
+    } catch (caught) {
+      useMock();
+      error = `API недоступен: ${errorMessage(caught)}. Показан демо-результат.`;
+    } finally {
+      loading = false;
+    }
+  });
+
+  function useMock(): void {
+    scenario = mockScenario;
+    quality = mockQuality;
+    trips = mockTrips;
+  }
+
+  const detectedEvents = $derived(trips.flatMap((trip) => trip.events ?? []));
+
+  function isDetected(event: EventItem): boolean {
+    if (event.detected) {
+      return true;
+    }
+    return detectedEvents.some(
+      (detected) =>
+        detected.type === event.type &&
+        detected.vehicle_id === event.vehicle_id &&
+        new Date(detected.end_ts).getTime() >= new Date(event.start_ts).getTime() - 120_000 &&
+        new Date(detected.start_ts).getTime() <= new Date(event.end_ts).getTime() + 120_000,
+    );
+  }
+
+  function time(value: string): string {
+    return new Date(value).toLocaleTimeString('ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+</script>
+
+<section class="space-y-4">
+  <header>
+    <h1 class="text-xl font-semibold tracking-tight">{copy.quality.title}</h1>
+    <p class="mt-1 text-sm text-muted">{copy.quality.subtitle}</p>
+  </header>
+
+  {#if error}
+    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+      {error}
+    </div>
+  {/if}
+
+  {#if loading}
+    <div class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-muted">
+      {copy.common.loading}
+    </div>
+  {:else if !quality || !scenario}
+    <EmptyState title={copy.common.empty} hint="Сначала создайте сценарий." />
+  {:else}
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Metric label={copy.quality.precision} value={quality.precision.toFixed(2)} tone={quality.precision >= 0.9 ? 'success' : 'warning'} />
+      <Metric label={copy.quality.recall} value={quality.recall.toFixed(2)} tone={quality.recall >= 0.9 ? 'success' : 'warning'} />
+      <Metric label={copy.quality.f1} value={quality.f1.toFixed(2)} tone={quality.f1 >= 0.9 ? 'success' : 'warning'} />
+      <Metric
+        label={`${copy.quality.matched} / ${quality.ground_truth}`}
+        value={`${quality.matched}`}
+        hint={`${copy.quality.detected}: ${quality.detected}, ${copy.quality.falsePositives}: ${quality.false_positives}`}
+        tone={quality.missed === 0 && quality.false_positives === 0 ? 'success' : 'warning'}
+      />
+    </div>
+
+    <div class="rounded-lg border border-border bg-surface">
+      <div class="flex items-center justify-between border-b border-border px-4 py-3">
+        <h2 class="text-sm font-semibold">{copy.quality.table}</h2>
+        <span class="text-[11px] text-muted">{scenario.name}</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[640px] text-left text-xs">
+          <thead class="text-muted">
+            <tr class="border-b border-border">
+              <th class="px-4 py-2 font-medium">{copy.quality.type}</th>
+              <th class="px-4 py-2 font-medium">{copy.quality.vehicle}</th>
+              <th class="px-4 py-2 font-medium">{copy.quality.time}</th>
+              <th class="px-4 py-2 font-medium">{copy.quality.status}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each scenario.ground_truth as event}
+              <tr class="border-b border-border/60 last:border-0">
+                <td class="px-4 py-2 text-text">{eventLabels[event.type] ?? event.type}</td>
+                <td class="px-4 py-2 text-muted">{event.vehicle_id}</td>
+                <td class="px-4 py-2 text-muted">{time(event.start_ts)}</td>
+                <td class="px-4 py-2">
+                  {#if isDetected(event)}
+                    <span class="rounded-md border border-success/40 bg-success/10 px-2 py-0.5 text-success">
+                      {copy.quality.found}
+                    </span>
+                  {:else}
+                    <span class="rounded-md border border-danger/40 bg-danger/10 px-2 py-0.5 text-danger">
+                      {copy.quality.notFound}
+                    </span>
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-3">
+      <Metric label={copy.quality.groundTruth} value={String(quality.ground_truth)} />
+      <Metric label={copy.quality.detected} value={String(quality.detected)} />
+      <Metric label={copy.quality.missed} value={String(quality.missed)} tone={quality.missed > 0 ? 'danger' : 'success'} />
+    </div>
+  {/if}
+</section>

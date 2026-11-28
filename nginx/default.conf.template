@@ -1,0 +1,66 @@
+upstream routeproof_gateway {
+    server gateway:8080;
+    keepalive 16;
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+    location = /health {
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    listen 443 quic reuseport;
+    http2 on;
+    http3 on;
+    server_name ${PUBLIC_SERVER_NAME};
+    root /usr/share/nginx/html;
+    index index.html;
+
+    include /etc/nginx/snippets/tls.conf;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Alt-Svc 'h3=":443"; ma=86400' always;
+
+    location = /health {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://routeproof_gateway/api/health;
+    }
+
+    location ^~ /api/ {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://routeproof_gateway;
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable" always;
+        try_files $uri =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location = /robots.txt {
+        add_header Cache-Control "no-store" always;
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+server {
+    listen 443 ssl default_server;
+    listen 443 quic;
+    server_name _;
+    include /etc/nginx/snippets/tls.conf;
+    return 444;
+}

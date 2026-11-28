@@ -1,0 +1,271 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import EventCard from '../components/EventCard.svelte';
+  import EmptyState from '../components/EmptyState.svelte';
+  import MapView from '../components/MapView.svelte';
+  import Metric from '../components/Metric.svelte';
+  import { api, errorMessage } from '../lib/api';
+  import { copy, eventLabels } from '../lib/i18n';
+  import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
+  import { navigate } from '../lib/router.svelte';
+  import type { EventItem, Point, Route, Scenario } from '../lib/types';
+
+  let routes = $state<Route[]>([]);
+  let buses = $state<Point[]>([]);
+  let events = $state<EventItem[]>([]);
+  let scenario = $state<Scenario | null>(null);
+  let loading = $state(true);
+  let generating = $state(false);
+  let error = $state('');
+  let demo = $state(false);
+  let selectedVehicle = $state<string>('');
+
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const selectedBus = $derived(
+    buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
+  );
+  const eventCount = $derived(events.length);
+
+  onMount(() => {
+    void load();
+  });
+
+  onDestroy(() => {
+    stopPolling();
+  });
+
+  async function load(): Promise<void> {
+    loading = true;
+    error = '';
+    try {
+      routes = await api.routes();
+      const scenarios = await api.scenarios();
+      if (scenarios.length > 0) {
+        await selectScenario(scenarios[0].id);
+      } else {
+        useMock();
+      }
+    } catch (caught) {
+      useMock();
+      error = `API недоступен: ${errorMessage(caught)}. Показан демо-режим.`;
+    } finally {
+      loading = false;
+    }
+  }
+
+  function useMock(): void {
+    routes = mockRoutes;
+    buses = mockBuses;
+    events = mockEvents;
+    scenario = mockScenario;
+    demo = true;
+  }
+
+  async function selectScenario(id: string): Promise<void> {
+    scenario = await api.scenario(id);
+    events = scenario.ground_truth;
+    await refreshState(id);
+    startPolling(id);
+    demo = false;
+  }
+
+  async function refreshState(id: string): Promise<void> {
+    try {
+      const state = await api.state(id);
+      buses = state.buses;
+    } catch {
+      // Keep the last known positions; the UI already shows the API status.
+    }
+  }
+
+  function startPolling(id: string): void {
+    stopPolling();
+    timer = setInterval(() => {
+      void refreshState(id);
+    }, 2000);
+  }
+
+  function stopPolling(): void {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
+
+  async function generateDemo(): Promise<void> {
+    generating = true;
+    error = '';
+    try {
+      const created = await api.createScenario(mockScenario.params);
+      scenario = await api.scenario(created.id);
+      events = scenario.ground_truth;
+      await api.startScenario(created.id);
+      await refreshState(created.id);
+      startPolling(created.id);
+      demo = false;
+    } catch (caught) {
+      useMock();
+      error = `Не удалось сгенерировать: ${errorMessage(caught)}. Показан локальный демо-сценарий.`;
+    } finally {
+      generating = false;
+    }
+  }
+
+  async function reset(): Promise<void> {
+    stopPolling();
+    buses = [];
+    selectedVehicle = '';
+    if (scenario && !demo) {
+      try {
+        await api.resetScenario(scenario.id);
+      } catch (caught) {
+        error = errorMessage(caught);
+      }
+    }
+    if (demo) {
+      useMock();
+    }
+  }
+
+  async function openTrip(vehicleID: string): Promise<void> {
+    if (!scenario) {
+      return;
+    }
+    try {
+      const trips = await api.trips(scenario.id);
+      const trip = trips.find((item) => item.vehicle_id === vehicleID);
+      if (trip) {
+        navigate(`/trip/${trip.id}`);
+        return;
+      }
+    } catch {
+      // Fall through to the mock trip.
+    }
+    navigate(`/trip/trip_${scenario.id}_${vehicleID}`);
+  }
+</script>
+
+<section class="space-y-4">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold tracking-tight">{copy.live.title}</h1>
+      <p class="mt-1 text-sm text-muted">{copy.live.subtitle}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button
+        class="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-bg transition hover:opacity-90 disabled:opacity-50"
+        onclick={generateDemo}
+        disabled={generating}
+      >
+        {generating ? copy.live.generating : copy.live.generate}
+      </button>
+      <button
+        class="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2"
+        onclick={reset}
+      >
+        {copy.live.reset}
+      </button>
+    </div>
+  </header>
+
+  {#if error}
+    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+      {error}
+    </div>
+  {/if}
+
+  <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div class="space-y-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Metric label={copy.live.routes} value={String(routes.length)} hint={demo ? copy.common.demoMode : copy.common.live} />
+        <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.points}` : ''} />
+        <Metric
+          label={copy.live.events}
+          value={String(eventCount)}
+          hint={scenario ? `${scenario.ground_truth.length} ${copy.live.groundTruth}` : ''}
+          tone={eventCount > 0 ? 'warning' : 'default'}
+        />
+      </div>
+
+      <MapView {routes} {buses} {events} height="560px" />
+    </div>
+
+    <aside class="space-y-3">
+      <div class="rounded-lg border border-border bg-surface p-3">
+        <div class="mb-2 flex items-center justify-between">
+          <h2 class="text-sm font-semibold">{copy.live.events}</h2>
+          <span class="text-[11px] text-muted">{events.length}</span>
+        </div>
+        {#if loading}
+          <div class="py-6 text-center text-xs text-muted">{copy.common.loading}</div>
+        {:else if events.length === 0}
+          <EmptyState title={copy.live.noEvents} hint="Запустите сценарий или добавьте событие." />
+        {:else}
+          <div class="scrollbar-thin max-h-[480px] space-y-2 overflow-y-auto pr-1">
+            {#each events as event}
+              <button
+                class="block w-full text-left"
+                onclick={() => {
+                  selectedVehicle = event.vehicle_id;
+                }}
+              >
+                <EventCard {event} />
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <div class="rounded-lg border border-border bg-surface p-3">
+        <h2 class="text-sm font-semibold">{copy.live.selectBus}</h2>
+        {#if selectedBus}
+          <dl class="mt-2 space-y-1 text-xs text-muted">
+            <div class="flex justify-between gap-2">
+              <dt>{copy.reports.vehicle}</dt>
+              <dd class="text-text">{selectedBus.vehicle_id}</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt>{copy.reports.route}</dt>
+              <dd class="text-text">{selectedBus.route_id ?? '—'}</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt>Скорость</dt>
+              <dd class="text-text">{Math.round(selectedBus.speed_kmh)} км/ч</dd>
+            </div>
+          </dl>
+          <button
+            class="mt-3 w-full rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/20"
+            onclick={() => void openTrip(selectedBus.vehicle_id)}
+          >
+            Открыть рейс
+          </button>
+        {:else}
+          <p class="mt-2 text-xs text-muted">
+            Нажмите на событие или автобус, чтобы увидеть детали.
+          </p>
+        {/if}
+      </div>
+
+      {#if scenario}
+        <div class="rounded-lg border border-border bg-surface p-3 text-xs text-muted">
+          <div class="flex justify-between gap-2">
+            <span>{copy.live.scenario}</span>
+            <span class="text-text">{scenario.id}</span>
+          </div>
+          <div class="mt-1 flex justify-between gap-2">
+            <span>Seed</span>
+            <span class="text-text">{scenario.seed}</span>
+          </div>
+          <div class="mt-1 flex flex-wrap gap-1">
+            {#each scenario.params.events as event}
+              <span class="rounded border border-border px-1.5 py-0.5 text-[10px]">
+                {eventLabels[event] ?? event}
+              </span>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </aside>
+  </div>
+</section>
