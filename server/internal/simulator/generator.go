@@ -2,7 +2,6 @@ package simulator
 
 import (
 	"fmt"
-	"math"
 	"math/rand"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 
 const (
 	defaultBusCount  = 30
-	defaultDurationS = 3600
+	defaultDurationS = 900
 	defaultSeed      = 42
 )
 
@@ -41,6 +40,11 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	points := make([]model.Point, 0, params.BusCount*720)
 	events := make([]model.Event, 0, len(params.Events))
 
+	eventIDs := make(map[string]bool, len(eventBusIDs))
+	for _, id := range eventBusIDs {
+		eventIDs[id] = true
+	}
+
 	for i := 0; i < params.BusCount; i++ {
 		route := routes[i%len(routes)]
 		routePoints := toGeo(route.Geometry)
@@ -60,11 +64,19 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 				vehicleID = eventBusIDs[i]
 			}
 		}
+		// Regular bus numbers must not collide with the dedicated event buses
+		// (bus-17, bus-42, bus-63, bus-88).
+		if eventType == "" {
+			for eventIDs[vehicleID] {
+				vehicleID += "-r"
+			}
+		}
 
-		startOffset := rng.Float64() * math.Min(total*0.1, 300)
+		// All buses start at the first stop. This keeps the schedule
+		// comparable: planned times are derived from the route offsets.
 		startTime := base.Add(time.Duration(i) * 15 * time.Second)
 		busPoints, busEvents := simulateBus(
-			vehicleID, route.ID, routePoints, total, startOffset,
+			vehicleID, route.ID, routePoints, total,
 			startTime, params.DurationS, eventType, rng,
 		)
 		points = append(points, busPoints...)
@@ -76,20 +88,26 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 func simulateBus(
 	vehicleID, routeID string,
 	route []geo.Pt,
-	total, startOffset float64,
+	total float64,
 	start time.Time,
 	duration int,
 	eventType string,
 	rng *rand.Rand,
 ) ([]model.Point, []model.Event) {
 	const stepS = 5
-	const deviationStart, deviationEnd = 300, 480
-	const gpsStart, gpsEnd = 600, 780
-	const outlierStart, outlierEnd = 900, 930
-	const delayStart, delayEnd = 1200, 1620
 
-	speed := 8 + rng.Float64()*6 // m/s, roughly 29-50 km/h
-	distance := startOffset
+	speed := 7 + rng.Float64()*2 // m/s, roughly 25-32 km/h
+	tripDuration := total / speed
+	deviationStart := int(0.20 * tripDuration)
+	deviationEnd := deviationStart + 120
+	gpsStart := int(0.40 * tripDuration)
+	gpsEnd := gpsStart + 360
+	outlierStart := int(0.70 * tripDuration)
+	outlierEnd := outlierStart + 30
+	delayStart := int(0.35 * tripDuration)
+	delayEnd := delayStart + 420
+
+	distance := 0.0
 	points := make([]model.Point, 0, duration/stepS+1)
 	events := make([]model.Event, 0, 1)
 
@@ -97,11 +115,12 @@ func simulateBus(
 		ts := start.Add(time.Duration(second) * time.Second)
 
 		paused := eventType == "delay" && second >= delayStart && second < delayEnd
-		if !paused {
+		atEnd := distance >= total
+		if !paused && !atEnd {
 			distance += speed * stepS
 		}
 		if distance > total {
-			distance = math.Mod(distance, total)
+			distance = total
 		}
 
 		point, course, err := geo.PointAtDistance(route, distance)
@@ -113,7 +132,19 @@ func simulateBus(
 
 		isOutlier := false
 		if eventType == "deviation" && second >= deviationStart && second < deviationEnd {
-			point = geo.OffsetPoint(point, course+90, 300)
+			// Move off the route gradually: a teleport would look like a GPS
+			// outlier and the checker would correctly filter it out.
+			progress := 1.0
+			if second-deviationStart < 30 {
+				progress = float64(second-deviationStart) / 30
+			}
+			if deviationEnd-second < 30 {
+				progress = float64(deviationEnd-second) / 30
+			}
+			if progress < 0 {
+				progress = 0
+			}
+			point = geo.OffsetPoint(point, course+90, 300*progress)
 		}
 		if eventType == "outlier" && second >= outlierStart && second < outlierEnd {
 			point = geo.OffsetPoint(point, rng.Float64()*360, 1000)
@@ -140,45 +171,45 @@ func simulateBus(
 		events = append(events, model.Event{
 			Type:         "deviation",
 			VehicleID:    vehicleID,
-			StartTS:      start.Add(deviationStart * time.Second),
-			EndTS:        start.Add(deviationEnd * time.Second),
+			StartTS:      start.Add(time.Duration(deviationStart) * time.Second),
+			EndTS:        start.Add(time.Duration(deviationEnd) * time.Second),
 			DurationS:    deviationEnd - deviationStart,
 			MaxDistanceM: 300,
 			Severity:     "critical",
 			GroundTruth:  true,
-			Explanation:  "Заложенный сход с маршрута на 300 м в течение 3 минут",
+			Explanation:  "Заложенный сход с маршрута на 300 м в течение 2 минут",
 			Evidence:     map[string]any{"source": "generator", "event": "deviation"},
 		})
 	case "gps_loss":
 		events = append(events, model.Event{
 			Type:        "gps_loss",
 			VehicleID:   vehicleID,
-			StartTS:     start.Add(gpsStart * time.Second),
-			EndTS:       start.Add(gpsEnd * time.Second),
+			StartTS:     start.Add(time.Duration(gpsStart) * time.Second),
+			EndTS:       start.Add(time.Duration(gpsEnd) * time.Second),
 			DurationS:   gpsEnd - gpsStart,
 			Severity:    "critical",
 			GroundTruth: true,
-			Explanation: "Заложенная потеря GPS на 3 минуты",
+			Explanation: "Заложенная потеря GPS на 6 минут",
 			Evidence:    map[string]any{"source": "generator", "event": "gps_loss"},
 		})
 	case "outlier":
 		events = append(events, model.Event{
 			Type:        "outlier",
 			VehicleID:   vehicleID,
-			StartTS:     start.Add(outlierStart * time.Second),
-			EndTS:       start.Add(outlierEnd * time.Second),
+			StartTS:     start.Add(time.Duration(outlierStart) * time.Second),
+			EndTS:       start.Add(time.Duration(outlierEnd) * time.Second),
 			DurationS:   outlierEnd - outlierStart,
 			Severity:    "warning",
 			GroundTruth: true,
-			Explanation: "Заложенные выбросы координат (4 точки)",
+			Explanation: "Заложенные выбросы координат",
 			Evidence:    map[string]any{"source": "generator", "event": "outlier"},
 		})
 	case "delay":
 		events = append(events, model.Event{
 			Type:        "delay",
 			VehicleID:   vehicleID,
-			StartTS:     start.Add(delayStart * time.Second),
-			EndTS:       start.Add(delayEnd * time.Second),
+			StartTS:     start.Add(time.Duration(delayStart) * time.Second),
+			EndTS:       start.Add(time.Duration(delayEnd) * time.Second),
 			DurationS:   delayEnd - delayStart,
 			Severity:    "critical",
 			GroundTruth: true,

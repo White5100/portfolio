@@ -36,6 +36,7 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 	mux.Handle("GET /internal/trips/{id}", internal(http.HandlerFunc(h.get)))
 	mux.Handle("GET /internal/trips/{id}/events", internal(http.HandlerFunc(h.events)))
 	mux.Handle("GET /internal/quality/{scenario_id}", internal(http.HandlerFunc(h.quality)))
+	mux.Handle("GET /internal/scenarios/{id}/quality", internal(http.HandlerFunc(h.qualityByScenario)))
 }
 
 func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +99,15 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) quality(w http.ResponseWriter, r *http.Request) {
-	quality, ok := h.store.Quality(r.PathValue("scenario_id"))
+	h.qualityFor(w, r, r.PathValue("scenario_id"))
+}
+
+func (h *Handler) qualityByScenario(w http.ResponseWriter, r *http.Request) {
+	h.qualityFor(w, r, r.PathValue("id"))
+}
+
+func (h *Handler) qualityFor(w http.ResponseWriter, r *http.Request, scenarioID string) {
+	quality, ok := h.store.Quality(scenarioID)
 	if !ok {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "quality run not found")
 		return

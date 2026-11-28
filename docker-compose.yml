@@ -72,6 +72,7 @@ services:
       MIGRATIONS_DIR: /app/migrations/simulator
       DEMO_ROUTES_DIR: /app/demo/routes
       ROUTES_URL: http://routes:8091
+      CHECKER_URL: http://checker:8093
       VERSION: ${VERSION:-0.1.0}
       COMMIT: ${COMMIT:-dev}
     depends_on:

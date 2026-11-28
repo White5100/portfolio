@@ -52,7 +52,7 @@ func (s *Store) Create(ctx context.Context, scenario model.Scenario, points []mo
 		on conflict (id) do update
 		set status = excluded.status,
 		    ground_truth = excluded.ground_truth`,
-		scenario.ID, scenario.Name, params, scenario.Seed, scenario.Status, groundTruth)
+		scenario.ID, scenario.Name, string(params), scenario.Seed, scenario.Status, string(groundTruth))
 	if err != nil {
 		return fmt.Errorf("insert scenario: %w", err)
 	}

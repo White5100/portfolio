@@ -4,11 +4,11 @@ import "time"
 
 // Route is a planned bus route with stops and a schedule.
 type Route struct {
-	ID       string     `json:"id"`
-	Name     string     `json:"name"`
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
 	Geometry [][2]float64 `json:"geometry"` // [lon, lat]
-	Stops    []Stop     `json:"stops"`
-	Schedule []Schedule `json:"schedule"`
+	Stops    []Stop       `json:"stops"`
+	Schedule []Schedule   `json:"schedule"`
 }
 
 type Stop struct {

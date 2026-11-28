@@ -90,7 +90,7 @@ func (s *Store) Upsert(ctx context.Context, route model.Route) error {
 		    geometry = excluded.geometry,
 		    stops = excluded.stops,
 		    schedule = excluded.schedule`,
-		route.ID, route.Name, geometry, stops, schedule)
+		route.ID, route.Name, string(geometry), string(stops), string(schedule))
 	if err != nil {
 		return fmt.Errorf("upsert route %s: %w", route.ID, err)
 	}
@@ -137,17 +137,17 @@ type scanner interface {
 
 func scanRoute(row scanner) (model.Route, error) {
 	var route model.Route
-	var geometry, stops, schedule []byte
+	var geometry, stops, schedule string
 	if err := row.Scan(&route.ID, &route.Name, &geometry, &stops, &schedule); err != nil {
 		return model.Route{}, err
 	}
-	if err := json.Unmarshal(geometry, &route.Geometry); err != nil {
+	if err := json.Unmarshal([]byte(geometry), &route.Geometry); err != nil {
 		return model.Route{}, fmt.Errorf("parse geometry: %w", err)
 	}
-	if err := json.Unmarshal(stops, &route.Stops); err != nil {
+	if err := json.Unmarshal([]byte(stops), &route.Stops); err != nil {
 		return model.Route{}, fmt.Errorf("parse stops: %w", err)
 	}
-	if err := json.Unmarshal(schedule, &route.Schedule); err != nil {
+	if err := json.Unmarshal([]byte(schedule), &route.Schedule); err != nil {
 		return model.Route{}, fmt.Errorf("parse schedule: %w", err)
 	}
 	return route, nil

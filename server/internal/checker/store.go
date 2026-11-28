@@ -14,10 +14,10 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 
-	mu       sync.RWMutex
-	trips    map[string][]model.Trip
-	events   map[string][]model.Event
-	quality  map[string]model.Quality
+	mu      sync.RWMutex
+	trips   map[string][]model.Trip
+	events  map[string][]model.Event
+	quality map[string]model.Quality
 }
 
 func NewStore(pool *pgxpool.Pool) *Store {
@@ -51,7 +51,7 @@ func (s *Store) Save(ctx context.Context, scenarioID string, trips []model.Trip,
 			    metrics = excluded.metrics`,
 			trip.ID, trip.ScenarioID, trip.RouteID, trip.VehicleID,
 			trip.ScheduledStart, trip.ActualStart, trip.ActualEnd,
-			trip.Verdict, reasons, metrics,
+			trip.Verdict, string(reasons), string(metrics),
 		)
 		if err != nil {
 			return fmt.Errorf("save trip %s: %w", trip.ID, err)
@@ -69,8 +69,8 @@ func (s *Store) Save(ctx context.Context, scenarioID string, trips []model.Trip,
 			insert into events (trip_id, type, start_ts, end_ts, duration_s, max_distance_m, segment, severity, detected, ground_truth, explanation, evidence)
 			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 			tripID, event.Type, event.StartTS, event.EndTS, event.DurationS,
-			event.MaxDistanceM, segment, event.Severity, event.Detected,
-			event.GroundTruth, event.Explanation, evidence,
+			event.MaxDistanceM, string(segment), event.Severity, event.Detected,
+			event.GroundTruth, event.Explanation, string(evidence),
 		)
 		if err != nil {
 			return fmt.Errorf("save event: %w", err)

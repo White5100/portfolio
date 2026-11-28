@@ -1,0 +1,89 @@
+package checker
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/routeproof/server/internal/geo"
+	"github.com/routeproof/server/internal/model"
+	"github.com/routeproof/server/internal/simulator"
+)
+
+func TestDemoScenarioIsDetected(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+		Name:      "test",
+		BusCount:  100,
+		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
+		Seed:      42,
+		DurationS: 3600,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if len(groundTruth) != 4 {
+		t.Fatalf("expected 4 ground truth events, got %d", len(groundTruth))
+	}
+
+	trips, events, quality := Check("test", routes, points, groundTruth, DefaultConfig())
+	if len(trips) == 0 {
+		t.Fatal("expected trips")
+	}
+	if quality.Matched != 4 {
+		t.Fatalf("expected 4 matched events, got %d (detected %d, false positives %d)", quality.Matched, quality.Detected, quality.FalsePositives)
+	}
+	if quality.Recall != 1 {
+		t.Fatalf("expected recall 1, got %f", quality.Recall)
+	}
+	if quality.Precision != 1 {
+		t.Fatalf("expected precision 1, got %f", quality.Precision)
+	}
+	if len(events) != 4 {
+		t.Fatalf("expected 4 detected events, got %d", len(events))
+	}
+}
+
+func TestDeviationIsNotAnOutlier(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	route := routes[0]
+	if len(route.Geometry) < 2 {
+		t.Fatal("route has no geometry")
+	}
+	routePoints := make([]geo.Pt, 0, len(route.Geometry))
+	for _, pair := range route.Geometry {
+		routePoints = append(routePoints, geo.Pt{Lon: pair[0], Lat: pair[1]})
+	}
+	// A point 300 m off the route must be a deviation, not an outlier.
+	point := geo.OffsetPoint(routePoints[1], 90, 300)
+	distance, _ := geo.DistanceToRouteMeters(routePoints, point)
+	if distance < DefaultConfig().DeviationThresholdM {
+		t.Fatalf("expected a deviation-sized distance from the route, got %.0f", distance)
+	}
+}
+
+func loadDemoRoutes(t *testing.T) []model.Route {
+	t.Helper()
+	files, err := filepath.Glob("../../../demo/routes/*.json")
+	if err != nil {
+		t.Fatalf("glob routes: %v", err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no demo routes found")
+	}
+	routes := make([]model.Route, 0, len(files))
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("read %s: %v", file, err)
+		}
+		var route model.Route
+		if err := json.Unmarshal(content, &route); err != nil {
+			t.Fatalf("parse %s: %v", file, err)
+		}
+		routes = append(routes, route)
+	}
+	return routes
+}

@@ -39,7 +39,7 @@ func main() {
 	mux.HandleFunc("GET /health", httpx.HealthHandler(cfg.Service, cfg.Version, cfg.Commit, func(ctx context.Context) error {
 		return db.Ping(ctx, pool)
 	}))
-	simulator.NewHandler(store, cfg.RoutesURL, cfg.InternalToken, cfg.DemoRoutesDir).Register(mux, httpx.InternalToken(cfg.InternalToken))
+	simulator.NewHandler(store, cfg.RoutesURL, cfg.CheckerURL, cfg.InternalToken, cfg.DemoRoutesDir).Register(mux, httpx.InternalToken(cfg.InternalToken))
 
 	handler := httpx.Chain(mux,
 		httpx.RequestID,

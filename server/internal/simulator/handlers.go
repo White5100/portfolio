@@ -1,11 +1,13 @@
 package simulator
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,18 +20,20 @@ import (
 type Handler struct {
 	store         *Store
 	routesURL     string
+	checkerURL    string
 	internalToken string
 	demoRoutesDir string
 	client        *http.Client
 }
 
-func NewHandler(store *Store, routesURL, internalToken, demoRoutesDir string) *Handler {
+func NewHandler(store *Store, routesURL, checkerURL, internalToken, demoRoutesDir string) *Handler {
 	return &Handler{
 		store:         store,
 		routesURL:     routesURL,
+		checkerURL:    checkerURL,
 		internalToken: internalToken,
 		demoRoutesDir: demoRoutesDir,
-		client:        &http.Client{Timeout: 8 * time.Second},
+		client:        &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
@@ -97,6 +101,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.runCheck(r.Context(), scenario.ID)
+
 	httpx.JSON(w, http.StatusCreated, map[string]any{
 		"id":                 scenario.ID,
 		"name":               scenario.Name,
@@ -160,6 +166,30 @@ func (h *Handler) points(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, h.store.Points(id))
+}
+
+func (h *Handler) runCheck(ctx context.Context, scenarioID string) {
+	payload, err := json.Marshal(map[string]string{"scenario_id": scenarioID})
+	if err != nil {
+		slog.WarnContext(ctx, "marshal checker request failed", "error", err)
+		return
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, h.checkerURL+"/internal/check", bytes.NewReader(payload))
+	if err != nil {
+		slog.WarnContext(ctx, "build checker request failed", "error", err)
+		return
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Internal-Token", h.internalToken)
+	response, err := h.client.Do(request)
+	if err != nil {
+		slog.WarnContext(ctx, "checker request failed", "error", err)
+		return
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= http.StatusMultipleChoices {
+		slog.WarnContext(ctx, "checker returned an error", "status", response.StatusCode)
+	}
 }
 
 func (h *Handler) loadRoutes(ctx context.Context) ([]model.Route, error) {

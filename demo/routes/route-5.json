@@ -2,23 +2,93 @@
   "id": "route-5",
   "name": "Маршрут 5 — Северный → Южный",
   "geometry": [
-    [73.3900, 61.2400],
-    [73.3920, 61.2450],
-    [73.3940, 61.2500],
-    [73.3960, 61.2550],
-    [73.3980, 61.2600],
-    [73.4000, 61.2650]
+    [
+      73.39,
+      61.24
+    ],
+    [
+      73.392,
+      61.245
+    ],
+    [
+      73.394,
+      61.25
+    ],
+    [
+      73.396,
+      61.255
+    ],
+    [
+      73.398,
+      61.26
+    ],
+    [
+      73.4,
+      61.265
+    ]
   ],
   "stops": [
-    {"id": "r5-s1", "name": "Южный автовокзал", "lon": 73.3900, "lat": 61.2400, "seq": 1, "scheduled_offset_s": 0},
-    {"id": "r5-s2", "name": "Поликлиника", "lon": 73.3920, "lat": 61.2450, "seq": 2, "scheduled_offset_s": 240},
-    {"id": "r5-s3", "name": "Центр", "lon": 73.3940, "lat": 61.2500, "seq": 3, "scheduled_offset_s": 480},
-    {"id": "r5-s4", "name": "Школа № 1", "lon": 73.3960, "lat": 61.2550, "seq": 4, "scheduled_offset_s": 720},
-    {"id": "r5-s5", "name": "Северный рынок", "lon": 73.3980, "lat": 61.2600, "seq": 5, "scheduled_offset_s": 960},
-    {"id": "r5-s6", "name": "Северный микрорайон", "lon": 73.4000, "lat": 61.2650, "seq": 6, "scheduled_offset_s": 1200}
+    {
+      "id": "r5-s1",
+      "name": "Южный автовокзал",
+      "lon": 73.39,
+      "lat": 61.24,
+      "seq": 1,
+      "scheduled_offset_s": 0
+    },
+    {
+      "id": "r5-s2",
+      "name": "Поликлиника",
+      "lon": 73.392,
+      "lat": 61.245,
+      "seq": 2,
+      "scheduled_offset_s": 75
+    },
+    {
+      "id": "r5-s3",
+      "name": "Центр",
+      "lon": 73.394,
+      "lat": 61.25,
+      "seq": 3,
+      "scheduled_offset_s": 135
+    },
+    {
+      "id": "r5-s4",
+      "name": "Школа № 1",
+      "lon": 73.396,
+      "lat": 61.255,
+      "seq": 4,
+      "scheduled_offset_s": 210
+    },
+    {
+      "id": "r5-s5",
+      "name": "Северный рынок",
+      "lon": 73.398,
+      "lat": 61.26,
+      "seq": 5,
+      "scheduled_offset_s": 285
+    },
+    {
+      "id": "r5-s6",
+      "name": "Северный микрорайон",
+      "lon": 73.4,
+      "lat": 61.265,
+      "seq": 6,
+      "scheduled_offset_s": 360
+    }
   ],
   "schedule": [
-    {"trip_id": "r5-0710", "direction": "forward", "start_time": "07:10", "interval_s": 720},
-    {"trip_id": "r5-0810", "direction": "forward", "start_time": "08:10", "interval_s": 720}
+    {
+      "trip_id": "r5-0710",
+      "direction": "forward",
+      "start_time": "07:10",
+      "interval_s": 720
+    },
+    {
+      "trip_id": "r5-0810",
+      "direction": "forward",
+      "start_time": "08:10",
+      "interval_s": 720
+    }
   ]
 }

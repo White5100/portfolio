@@ -84,13 +84,13 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	critical := false
 
 	trip := model.Trip{
-		ID:          "trip_" + scenarioID + "_" + vehicleID,
-		ScenarioID:  scenarioID,
-		RouteID:     route.ID,
-		VehicleID:   vehicleID,
-		Verdict:     "pass",
-		Reasons:     reasons,
-		Events:      events,
+		ID:         "trip_" + scenarioID + "_" + vehicleID,
+		ScenarioID: scenarioID,
+		RouteID:    route.ID,
+		VehicleID:  vehicleID,
+		Verdict:    "pass",
+		Reasons:    reasons,
+		Events:     events,
 	}
 	if len(clean) < 2 {
 		trip.Verdict = "fail"
@@ -127,18 +127,22 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		}
 	}
 
-	// 3. Outliers.
-	if len(outliers) > 3 {
+	// 3. Outliers: only a consecutive run of more than three points is an
+	// event. A single bad fix must not become a route deviation.
+	for _, run := range outlierRuns(outliers) {
+		if len(run) <= 3 {
+			continue
+		}
 		event := model.Event{
 			Type:         "outlier",
 			VehicleID:    vehicleID,
-			StartTS:      outliers[0].TS,
-			EndTS:        outliers[len(outliers)-1].TS,
-			DurationS:    int(outliers[len(outliers)-1].TS.Sub(outliers[0].TS).Seconds()),
+			StartTS:      run[0].TS,
+			EndTS:        run[len(run)-1].TS,
+			DurationS:    int(run[len(run)-1].TS.Sub(run[0].TS).Seconds()),
 			Severity:     "warning",
 			Detected:     true,
 			GroundTruth:  false,
-			Explanation:  fmt.Sprintf("Выбросы координат: %d точек, исключены из расчёта", len(outliers)),
+			Explanation:  fmt.Sprintf("Выбросы координат: %d точек подряд, исключены из расчёта", len(run)),
 			MaxDistanceM: 0,
 		}
 		events = append(events, event)
@@ -314,10 +318,11 @@ func filterOutliers(points []model.Point) ([]model.Point, []model.Point) {
 	clean := make([]model.Point, 0, len(points))
 	outliers := make([]model.Point, 0)
 	var previous *model.Point
+	previousWasOutlier := false
 	for i := range points {
 		point := points[i]
 		isOutlier := point.Outlier
-		if previous != nil {
+		if previous != nil && !previousWasOutlier {
 			dt := point.TS.Sub(previous.TS).Seconds()
 			if dt > 0 {
 				distance := geo.HaversineMeters(
@@ -330,15 +335,36 @@ func filterOutliers(points []model.Point) ([]model.Point, []model.Point) {
 				}
 			}
 		}
+		copyPoint := point
+		previous = &copyPoint
 		if isOutlier {
 			outliers = append(outliers, point)
+			previousWasOutlier = true
 			continue
 		}
 		clean = append(clean, point)
-		copyPoint := point
-		previous = &copyPoint
+		previousWasOutlier = false
 	}
 	return clean, outliers
+}
+
+func outlierRuns(points []model.Point) [][]model.Point {
+	if len(points) == 0 {
+		return nil
+	}
+	sorted := append([]model.Point(nil), points...)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].TS.Before(sorted[j].TS)
+	})
+	runs := [][]model.Point{{sorted[0]}}
+	for i := 1; i < len(sorted); i++ {
+		if sorted[i].TS.Sub(sorted[i-1].TS) <= 15*time.Second {
+			runs[len(runs)-1] = append(runs[len(runs)-1], sorted[i])
+			continue
+		}
+		runs = append(runs, []model.Point{sorted[i]})
+	}
+	return runs
 }
 
 func firstPass(points []model.Point, stop model.Stop) (time.Time, bool) {

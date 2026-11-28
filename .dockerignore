@@ -9,5 +9,4 @@ playwright-report
 test-results
 docs
 tasks
-demo
 *.md

@@ -14,12 +14,12 @@ import (
 )
 
 type Handler struct {
-	cfg      config.Config
-	client   *http.Client
-	routes   *httputil.ReverseProxy
-	sim      *httputil.ReverseProxy
-	checker  *httputil.ReverseProxy
-	reports  *httputil.ReverseProxy
+	cfg     config.Config
+	client  *http.Client
+	routes  *httputil.ReverseProxy
+	sim     *httputil.ReverseProxy
+	checker *httputil.ReverseProxy
+	reports *httputil.ReverseProxy
 }
 
 func New(cfg config.Config) *Handler {
@@ -42,6 +42,8 @@ func (h *Handler) api(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/api/routes"):
 		h.routes.ServeHTTP(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/scenarios/") && strings.HasSuffix(r.URL.Path, "/quality"):
+		h.checker.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/scenarios"):
 		h.sim.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/trips"):
