@@ -1,4 +1,4 @@
-FROM golang:1.24-alpine AS build
+FROM golang:1.27.4-alpine3.24 AS build
 
 ARG SERVICE=gateway
 WORKDIR /src
@@ -12,7 +12,7 @@ COPY server/ ./
 RUN go mod tidy
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/service ./cmd/${SERVICE}
 
-FROM alpine:3.21
+FROM alpine:3.24.4
 
 RUN apk add --no-cache ca-certificates tzdata wget \
     && addgroup -S app \

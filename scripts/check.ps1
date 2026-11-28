@@ -34,7 +34,7 @@ else {
     Write-Host "go not found locally; trying docker"
     docker info *> $null
     if ($LASTEXITCODE -eq 0) {
-        docker run --rm -v "$($PWD.Path)\server:/src" -w /src golang:1.24-alpine `
+        docker run --rm -v "$($PWD.Path)\server:/src" -w /src golang:1.27.4-alpine3.24 `
             sh -c "go vet ./... && go test ./... && go build ./..."
     }
     else {

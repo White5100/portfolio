@@ -14,8 +14,8 @@
 | Слой | Технология |
 |---|---|
 | Frontend | Svelte 5 (runes), TypeScript, Vite, Tailwind CSS v4 (atomic CSS), HTML5 |
-| Backend | Go 1.24+, 5 микросервисов |
-| База | PostgreSQL 17+ (отдельная БД на сервис) |
+| Backend | Go 1.27+, 5 микросервисов |
+| База | PostgreSQL 19+ (отдельная БД на сервис) |
 | Периметр | nginx с HTTP/3 (QUIC) и Brotli |
 | Контейнеры | Docker Compose |
 | CI/хуки | Git hooks, Gitea Actions (заготовка) |

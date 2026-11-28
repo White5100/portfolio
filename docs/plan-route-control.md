@@ -76,7 +76,7 @@ gateway (OpenAPI, auth, proxy, лимиты)
    ▼  X-Internal-Token
 telemetry (Go: routes, scenarios, generator, checker, reports)
    ▼
-PostgreSQL 18 (hackathon_telemetry)
+PostgreSQL 19 (hackathon_telemetry)
 ```
 
 ### Решения

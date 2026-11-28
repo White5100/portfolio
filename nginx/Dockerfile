@@ -1,5 +1,5 @@
 # --- client build -----------------------------------------------------------
-FROM oven/bun:1.4.4-debian AS client-build
+FROM oven/bun:1.4.5-debian AS client-build
 WORKDIR /src
 COPY package.json ./
 COPY client/package.json ./client/package.json
@@ -8,9 +8,9 @@ COPY client ./client
 RUN cd client && bun run build
 
 # --- nginx with HTTP/3 and Brotli ------------------------------------------
-FROM alpine:3.21 AS nginx-build
-ARG NGINX_VERSION=1.27.4
-ARG OPENSSL_VERSION=3.3.2
+FROM alpine:3.24.4 AS nginx-build
+ARG NGINX_VERSION=1.31.10
+ARG OPENSSL_VERSION=4.1.0
 RUN apk add --no-cache build-base linux-headers pcre2-dev zlib-dev openssl-dev git wget cmake perl
 WORKDIR /src
 RUN wget -q "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz" \
@@ -18,7 +18,7 @@ RUN wget -q "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz" \
     && mkdir -p /src/nginx /src/openssl \
     && tar -xzf "nginx-${NGINX_VERSION}.tar.gz" --strip-components=1 -C /src/nginx \
     && tar -xzf "openssl-${OPENSSL_VERSION}.tar.gz" --strip-components=1 -C /src/openssl \
-    && git clone --depth=1 --recurse-submodules https://github.com/google/ngx_brotli.git
+    && git clone --depth=1 --recurse-submodules --shallow-submodules https://github.com/google/ngx_brotli.git
 
 RUN cd /src/ngx_brotli/deps/brotli \
     && mkdir -p out \
@@ -56,7 +56,7 @@ RUN ./configure \
     && make modules
 
 # --- runtime ----------------------------------------------------------------
-FROM alpine:3.21
+FROM alpine:3.24.4
 RUN apk add --no-cache pcre2 zlib openssl ca-certificates tzdata gettext wget \
     && addgroup -g 101 -S nginx \
     && adduser -S -D -H -u 101 -G nginx nginx \
