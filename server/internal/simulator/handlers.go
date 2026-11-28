@@ -124,7 +124,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !h.store.SetStatus(id, "running") {
+	if !h.store.SetStatus(r.Context(), id, "running") {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
 		return
 	}
@@ -133,7 +133,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !h.store.SetStatus(id, "generated") {
+	if !h.store.SetStatus(r.Context(), id, "generated") {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
 		return
 	}

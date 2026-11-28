@@ -18,7 +18,7 @@
 | База | PostgreSQL 19+ (отдельная БД на сервис) |
 | Периметр | nginx с HTTP/3 (QUIC) и Brotli |
 | Контейнеры | Docker Compose |
-| CI/хуки | Git hooks, Gitea Actions (заготовка) |
+| CI/хуки | Git hooks, GitHub Actions (client, server, compose) |
 
 ## Статус каркаса
 
@@ -103,6 +103,7 @@ docker compose up -d --build
 | `bun run dev:client` | Vite dev-сервер |
 | `bun run dev:services` | gateway + routes + simulator + checker + reports |
 | `bun run build:client` | сборка SPA в `dist/` |
+| `bun run gen:api` | генерация TypeScript-типов из `api/openapi.yaml` |
 | `bun run check` | lint + typecheck + build + Go vet/test/build |
 | `bun run test` | тесты клиента/скриптов |
 | `bun run db:up` / `db:down` | Postgres в Docker |
