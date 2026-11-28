@@ -25,8 +25,13 @@
     }),
   );
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
     loading = true;
+    error = '';
     try {
       const scenarios = await api.scenarios();
       scenarios.sort(
@@ -46,7 +51,7 @@
     } finally {
       loading = false;
     }
-  });
+  }
 
   function minutes(seconds: number): string {
     return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
@@ -97,11 +102,17 @@
       {copy.common.loading}
     </div>
   {:else if trips.length === 0}
-    <EmptyState title={copy.reports.noData} hint={copy.reports.noScenario} />
-    <a
-      class="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
-      href="#/scenario">{copy.scenario.create}</a
-    >
+    <EmptyState
+      title={copy.reports.noData}
+      hint={copy.reports.noScenario}
+      onretry={error ? () => void load() : undefined}
+    />
+    {#if !error}
+      <a
+        class="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+        href="#/scenario">{copy.scenario.create}</a
+      >
+    {/if}
   {:else}
     <div class="overflow-hidden rounded-xl border border-border bg-surface">
       <div class="overflow-x-auto">

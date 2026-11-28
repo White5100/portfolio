@@ -15,8 +15,13 @@
   let rechecking = $state(false);
   let recheckSummary = $state<{ pass: number; fail: number; events: number } | null>(null);
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
     loading = true;
+    error = '';
     try {
       const scenarios = await api.scenarios();
       scenarios.sort(
@@ -29,15 +34,17 @@
       } else {
         scenario = null;
         quality = null;
+        trips = [];
       }
     } catch (caught) {
       scenario = null;
       quality = null;
+      trips = [];
       error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
     } finally {
       loading = false;
     }
-  });
+  }
 
   // What-if: recompute events and verdicts with another deviation threshold.
   // The scenario is not regenerated, so the jury sees the rule at work.
@@ -109,11 +116,17 @@
       {copy.common.loading}
     </div>
   {:else if !quality || !scenario}
-    <EmptyState title={copy.common.empty} hint={copy.quality.noScenario} />
-    <a
-      class="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
-      href="#/scenario">{copy.scenario.create}</a
-    >
+    <EmptyState
+      title={copy.common.empty}
+      hint={copy.quality.noScenario}
+      onretry={error ? () => void load() : undefined}
+    />
+    {#if !error}
+      <a
+        class="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+        href="#/scenario">{copy.scenario.create}</a
+      >
+    {/if}
   {:else}
     <div class="relative space-y-4">
       {#if rechecking}
