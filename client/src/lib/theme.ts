@@ -56,6 +56,21 @@ function waveFrames(): Keyframe[] {
   return frames;
 }
 
+// Браузер прогревает конвейер снимков только после первого перехода: именно
+// первый вызов самый дорогой. Делаем один пустой переход через пару секунд
+// после загрузки, когда никто не смотрит, чтобы первое настоящее переключение
+// было таким же плавным, как последующие.
+export function warmUpTransition(): void {
+  const doc = document as ViewTransitionDoc;
+  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return;
+  }
+  window.setTimeout(() => {
+    const transition = doc.startViewTransition?.(() => undefined);
+    void transition?.finished.catch(() => undefined);
+  }, 2200);
+}
+
 export function toggleTheme(): void {
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
   const doc = document as ViewTransitionDoc;
