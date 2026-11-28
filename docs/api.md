@@ -11,6 +11,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/api/routes` | Список маршрутов |
 | `GET` | `/api/routes/{id}` | Маршрут, остановки, расписание |
 | `GET` | `/api/scenarios` | Список сценариев |
+| `POST` | `/api/import` | Импорт внешнего GPS-трека как сценария |
 | `POST` | `/api/scenarios` | Создать сценарий |
 | `POST` | `/api/scenarios/{id}/start` | Запустить playback |
 | `POST` | `/api/scenarios/{id}/reset` | Сбросить сценарий |

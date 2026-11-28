@@ -115,6 +115,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import an external GPS track as a scenario
+         * @description Creates a scenario from an uploaded track instead of generating one.
+         *     The track is judged by the same rules. Ground truth stays empty because
+         *     real data comes without an answer key.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportTrackRequest"];
+                };
+            };
+            responses: {
+                /** @description Scenario created from the track */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportTrackResult"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scenarios": {
         parameters: {
             query?: never;
@@ -821,6 +867,29 @@ export interface components {
             stop_radius_m?: number;
             /** @description Allowed lateness before a stop is considered late. */
             schedule_tolerance_s?: number;
+        };
+        ImportTrackRequest: {
+            name?: string;
+            /** @description Route the track belongs to; defaults to the first route. */
+            route_id?: string;
+            /** @description Identifier stored with every point; defaults to external-1. */
+            vehicle_id?: string;
+            points: {
+                /** Format: date-time */
+                ts: string;
+                lat: number;
+                lon: number;
+            }[];
+        };
+        ImportTrackResult: {
+            id?: string;
+            name?: string;
+            status?: string;
+            route_id?: string;
+            vehicle_id?: string;
+            points?: number;
+            duration_s?: number;
+            ground_truth_count?: number;
         };
         RecheckResult: {
             scenario_id?: string;

@@ -45,6 +45,107 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 	mux.Handle("POST /internal/scenarios/{id}/reset", internal(http.HandlerFunc(h.reset)))
 	mux.Handle("GET /internal/scenarios/{id}/state", internal(http.HandlerFunc(h.state)))
 	mux.Handle("GET /internal/scenarios/{id}/points", internal(http.HandlerFunc(h.points)))
+	mux.Handle("POST /internal/import", internal(http.HandlerFunc(h.importTrack)))
+}
+
+type importPoint struct {
+	TS  string  `json:"ts"`
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+// importTrack creates a scenario from an uploaded GPS track instead of a
+// generated one. The checker then judges real data with exactly the same
+// rules, which is the answer to "is this only a simulator?".
+func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Name      string        `json:"name"`
+		RouteID   string        `json:"route_id"`
+		VehicleID string        `json:"vehicle_id"`
+		Points    []importPoint `json:"points"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid import payload")
+		return
+	}
+	if len(request.Points) < 2 {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "at least two points are required")
+		return
+	}
+	if request.Name == "" {
+		request.Name = "import"
+	}
+	if request.VehicleID == "" {
+		request.VehicleID = "external-1"
+	}
+
+	routes, err := h.loadRoutes(r.Context())
+	if err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		return
+	}
+	routeID := request.RouteID
+	if routeID == "" && len(routes) > 0 {
+		routeID = routes[0].ID
+	}
+	found := false
+	for _, route := range routes {
+		if route.ID == routeID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "unknown route_id")
+		return
+	}
+
+	points := make([]model.Point, 0, len(request.Points))
+	for i, raw := range request.Points {
+		ts, err := time.Parse(time.RFC3339, raw.TS)
+		if err != nil {
+			httpx.Error(w, r, http.StatusBadRequest, "bad_request", fmt.Sprintf("point %d: ts must be RFC3339", i))
+			return
+		}
+		if raw.Lat < -90 || raw.Lat > 90 || raw.Lon < -180 || raw.Lon > 180 {
+			httpx.Error(w, r, http.StatusBadRequest, "bad_request", fmt.Sprintf("point %d: coordinates out of range", i))
+			return
+		}
+		points = append(points, model.Point{
+			VehicleID: request.VehicleID,
+			RouteID:   routeID,
+			TS:        ts,
+			Lat:       raw.Lat,
+			Lon:       raw.Lon,
+		})
+	}
+
+	duration := int(points[len(points)-1].TS.Sub(points[0].TS).Seconds())
+	scenario := model.Scenario{
+		ID:     "scn_" + randomHex(6),
+		Name:   request.Name,
+		Params: model.ScenarioParams{Name: request.Name, BusCount: 1, RouteIDs: []string{routeID}, DurationS: duration},
+		Status: "imported",
+		// No ground truth: real tracks come without an answer key.
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := h.store.Create(r.Context(), scenario, points); err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", err.Error())
+		return
+	}
+
+	h.runCheck(r.Context(), scenario.ID)
+
+	httpx.JSON(w, http.StatusCreated, map[string]any{
+		"id":                 scenario.ID,
+		"name":               scenario.Name,
+		"status":             scenario.Status,
+		"route_id":           routeID,
+		"vehicle_id":         request.VehicleID,
+		"points":             len(points),
+		"duration_s":         duration,
+		"ground_truth_count": 0,
+	})
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {

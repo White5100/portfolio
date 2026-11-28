@@ -41,6 +41,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 func (h *Handler) api(w http.ResponseWriter, r *http.Request) {
 	switch {
+	case strings.HasPrefix(r.URL.Path, "/api/import"):
+		h.sim.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/routes"):
 		h.routes.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/scenarios/") && strings.HasSuffix(r.URL.Path, "/quality"):
