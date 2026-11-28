@@ -314,7 +314,10 @@
       // Bus routes with real intermediate stops. Two-stop routes have nothing
       // to control between terminals, so they stay out of the demo fleet.
       const rich = routes.filter((route) => route.stops.length >= 10);
-      const picked = rich.length >= 3 ? rich : [...routes].sort((a, b) => b.stops.length - a.stops.length).slice(0, 3);
+      const pool = rich.length >= 3 ? rich : routes;
+      // The demo-script promises the three richest routes, so sort before
+      // slicing; filtering alone keeps file order and spreads the fleet.
+      const picked = [...pool].sort((a, b) => b.stops.length - a.stops.length).slice(0, 3);
       const base = Math.floor(totalBuses / Math.max(picked.length, 1));
       const extra = totalBuses % Math.max(picked.length, 1);
       const params =
@@ -337,17 +340,16 @@
       const created = await api.createScenario(params);
       await api.startScenario(created.id);
       const loadedScenario = await api.scenario(created.id);
-      const initial = initialClock(loadedScenario);
-      const state = await api.state(
-        created.id,
-        initial.live ? undefined : new Date(initial.at).toISOString(),
-      );
+      // A fresh scenario starts now: buses must be moving right after the
+      // button press. initialClock only applies when opening an older
+      // scenario, where jumping to the last incident avoids an empty feed.
+      const state = await api.state(created.id);
       scenario = loadedScenario;
       events = sortEvents(loadedScenario.ground_truth);
       buses = state.buses;
-      live = initial.live;
+      live = true;
       speed = 1;
-      clockMs = initial.at;
+      clockMs = Date.now();
       stale = false;
       updatedAt = '';
       demo = false;
