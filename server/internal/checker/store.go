@@ -51,7 +51,7 @@ func (s *Store) Load(ctx context.Context) error {
 	rows, err := s.pool.Query(ctx, `
 		select id, scenario_id, route_id, vehicle_id,
 		       scheduled_start, actual_start, actual_end,
-		       verdict, reasons, metrics
+		       verdict, reasons, metrics, rules
 		from trips`)
 	if err != nil {
 		return fmt.Errorf("load trips: %w", err)
@@ -59,11 +59,11 @@ func (s *Store) Load(ctx context.Context) error {
 	for rows.Next() {
 		var trip model.Trip
 		var scheduledStart, actualStart, actualEnd pgtype.Timestamptz
-		var reasons, metrics []byte
+		var reasons, metrics, rules []byte
 		if err := rows.Scan(
 			&trip.ID, &trip.ScenarioID, &trip.RouteID, &trip.VehicleID,
 			&scheduledStart, &actualStart, &actualEnd,
-			&trip.Verdict, &reasons, &metrics,
+			&trip.Verdict, &reasons, &metrics, &rules,
 		); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan trip: %w", err)
@@ -87,6 +87,12 @@ func (s *Store) Load(ctx context.Context) error {
 			if err := json.Unmarshal(metrics, &trip.Metrics); err != nil {
 				rows.Close()
 				return fmt.Errorf("decode trip %s metrics: %w", trip.ID, err)
+			}
+		}
+		if len(rules) > 0 {
+			if err := json.Unmarshal(rules, &trip.Rules); err != nil {
+				rows.Close()
+				return fmt.Errorf("decode trip %s rules: %w", trip.ID, err)
 			}
 		}
 		trips[trip.ScenarioID] = append(trips[trip.ScenarioID], trip)
@@ -219,16 +225,18 @@ func (s *Store) Save(ctx context.Context, scenarioID string, trips []model.Trip,
 		for _, trip := range trips {
 			reasons, _ := json.Marshal(trip.Reasons)
 			metrics, _ := json.Marshal(trip.Metrics)
+			rules, _ := json.Marshal(trip.Rules)
 			if _, err := tx.Exec(ctx, `
-				insert into trips (id, scenario_id, route_id, vehicle_id, scheduled_start, actual_start, actual_end, verdict, reasons, metrics)
-				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+				insert into trips (id, scenario_id, route_id, vehicle_id, scheduled_start, actual_start, actual_end, verdict, reasons, metrics, rules)
+				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 				on conflict (id) do update
 				set verdict = excluded.verdict,
 				    reasons = excluded.reasons,
-				    metrics = excluded.metrics`,
+				    metrics = excluded.metrics,
+				    rules = excluded.rules`,
 				trip.ID, trip.ScenarioID, trip.RouteID, trip.VehicleID,
 				trip.ScheduledStart, trip.ActualStart, trip.ActualEnd,
-				trip.Verdict, string(reasons), string(metrics),
+				trip.Verdict, string(reasons), string(metrics), string(rules),
 			); err != nil {
 				return fmt.Errorf("save trip %s: %w", trip.ID, err)
 			}

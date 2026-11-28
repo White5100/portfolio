@@ -6,12 +6,13 @@
 
 ```sql
 create table routes (
-  id          text primary key,
-  name        text not null,
-  geometry    jsonb not null,   -- [[lon,lat], ...]
-  stops       jsonb not null,   -- [{id,name,lon,lat,seq,scheduled_offset_s}]
-  schedule    jsonb not null,   -- [{trip_id,direction,start_time,stops:[...]}]
-  created_at  timestamptz not null default now()
+  id              text primary key,
+  name            text not null,
+  geometry        jsonb not null,   -- [[lon,lat], ...]
+  stops           jsonb not null,   -- [{id,name,lon,lat,seq,scheduled_offset_s}]
+  schedule        jsonb not null,   -- [{trip_id,direction,start_time,stops:[...]}]
+  control_points  jsonb not null default '[]'::jsonb, -- [{id,name,lon,lat,seq,scheduled_offset_s}]
+  created_at      timestamptz not null default now()
 );
 ```
 
@@ -38,6 +39,16 @@ create table routes (
       "direction": "forward",
       "start_time": "07:00",
       "interval_s": 600
+    }
+  ],
+  "control_points": [
+    {
+      "id": "cp-1",
+      "name": "КП Площадь",
+      "lon": 73.39,
+      "lat": 61.25,
+      "seq": 1,
+      "scheduled_offset_s": 600
     }
   ]
 }
@@ -90,6 +101,7 @@ create table trips (
   verdict          text not null,        -- pass|fail
   reasons          jsonb not null,
   metrics          jsonb not null,
+  rules            jsonb,                -- применённые правила А/Б/OR/AND
   created_at       timestamptz not null default now()
 );
 
@@ -182,9 +194,22 @@ create table quality_runs (
   ],
   "metrics": {
     "stops_passed_pct": 85.0,
+    "stops_passed": 11,
+    "stops_total": 13,
+    "stops_in_time": 10,
     "avg_delay_s": 252,
     "max_deviation_m": 318,
-    "events_count": 3
+    "events_count": 3,
+    "on_time_pct": 77
+  },
+  "rules": {
+    "combine": "or",
+    "early_tolerance_s": 600,
+    "late_tolerance_s": 900,
+    "stop_radius_m": 200,
+    "deviation": {"enabled": true, "applicable": true, "ok": false, "threshold": 100, "actual": 318},
+    "control_points": {"enabled": true, "applicable": false, "ok": false, "total": 0},
+    "stops": {"enabled": true, "applicable": true, "ok": true, "threshold": 50, "actual": 85, "passed": 11, "total": 13, "in_time": 10}
   }
 }
 ```

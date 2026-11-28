@@ -11,7 +11,14 @@
   let trips = $state<Trip[]>([]);
   let loading = $state(true);
   let error = $state('');
-  let threshold = $state(50);
+  let deviationThreshold = $state(100);
+  let stopRadius = $state(200);
+  let stopsThreshold = $state(50);
+  let earlyMin = $state(10);
+  let lateMin = $state(15);
+  let combineMode = $state<'or' | 'and'>('or');
+  let controlPointsOn = $state(true);
+  let stopsOn = $state(true);
   let rechecking = $state(false);
   let recheckSummary = $state<{ pass: number; fail: number; events: number } | null>(null);
 
@@ -39,16 +46,25 @@
     }
   });
 
-  // What-if: recompute events and verdicts with another deviation threshold.
-  // The scenario is not regenerated, so the jury sees the rule at work.
-  async function applyThreshold(): Promise<void> {
+  // What-if: recompute events and verdicts with other acceptance rules.
+  // The scenario is not regenerated, so the jury sees the rules at work.
+  async function applyRules(): Promise<void> {
     if (!scenario) {
       return;
     }
     rechecking = true;
     error = '';
     try {
-      const result = await api.recheck(scenario.id, { deviation_threshold_m: threshold });
+      const result = await api.recheck(scenario.id, {
+        deviation_threshold_m: deviationThreshold,
+        stop_radius_m: stopRadius,
+        stops_threshold_pct: stopsThreshold,
+        schedule_early_s: earlyMin * 60,
+        schedule_tolerance_s: lateMin * 60,
+        combine_mode: combineMode,
+        control_points_enabled: controlPointsOn,
+        stops_enabled: stopsOn,
+      });
       quality = result.quality;
       recheckSummary = {
         pass: result.trips_pass,
@@ -151,25 +167,99 @@
     <div class="rounded-xl border border-border bg-surface p-4">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 class="text-sm font-semibold">{copy.quality.whatIf}</h2>
-          <p class="mt-1 text-[11px] text-muted">{copy.quality.whatIfHint}</p>
+          <h2 class="text-sm font-semibold">{copy.quality.rulesTitle}</h2>
+          <p class="mt-1 text-[11px] text-muted">{copy.quality.rulesHint}</p>
         </div>
-        <span class="text-sm font-medium tabular-nums">
-          {threshold} {copy.common.meters}
-        </span>
+        <button
+          type="button"
+          class="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+          onclick={applyRules}
+          disabled={rechecking}
+        >
+          {rechecking ? copy.quality.recalculating : copy.quality.applyRules}
+        </button>
       </div>
-      <input
-        type="range"
-        min="50"
-        max="400"
-        step="25"
-        bind:value={threshold}
-        onchange={applyThreshold}
-        disabled={rechecking}
-        aria-label={copy.quality.whatIf}
-        class="mt-3 w-full accent-[var(--color-accent)]"
-      />
-      <p class="mt-2 text-[11px] text-muted">
+
+      <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="block text-[11px] text-muted">
+          <span>{copy.quality.deviationRule}:</span>
+          <span class="text-text tabular-nums">{deviationThreshold} {copy.common.meters}</span>
+          <input
+            type="range"
+            min="50"
+            max="400"
+            step="10"
+            bind:value={deviationThreshold}
+            class="mt-1 w-full accent-[var(--color-accent)]"
+          />
+        </label>
+        <label class="block text-[11px] text-muted">
+          <span>{copy.quality.stopRadius}:</span>
+          <span class="text-text tabular-nums">{stopRadius} {copy.common.meters}</span>
+          <input
+            type="range"
+            min="50"
+            max="300"
+            step="25"
+            bind:value={stopRadius}
+            class="mt-1 w-full accent-[var(--color-accent)]"
+          />
+        </label>
+        <label class="block text-[11px] text-muted">
+          <span>{copy.quality.stopsThreshold}:</span>
+          <span class="text-text tabular-nums">{stopsThreshold}%</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            bind:value={stopsThreshold}
+            class="mt-1 w-full accent-[var(--color-accent)]"
+          />
+        </label>
+        <label class="block text-[11px] text-muted">
+          {copy.quality.earlyTolerance}
+          <input
+            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            type="number"
+            min="0"
+            max="60"
+            step="1"
+            bind:value={earlyMin}
+          />
+        </label>
+        <label class="block text-[11px] text-muted">
+          {copy.quality.lateTolerance}
+          <input
+            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            type="number"
+            min="0"
+            max="60"
+            step="1"
+            bind:value={lateMin}
+          />
+        </label>
+        <label class="block text-[11px] text-muted">
+          {copy.quality.combine}
+          <select
+            class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            bind:value={combineMode}
+          >
+            <option value="or">{copy.quality.combineOr}</option>
+            <option value="and">{copy.quality.combineAnd}</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2 text-[11px] text-muted">
+          <input type="checkbox" bind:checked={controlPointsOn} class="accent-[var(--color-accent)]" />
+          {copy.quality.criterionA}
+        </label>
+        <label class="flex items-center gap-2 text-[11px] text-muted">
+          <input type="checkbox" bind:checked={stopsOn} class="accent-[var(--color-accent)]" />
+          {copy.quality.criterionB}
+        </label>
+      </div>
+
+      <p class="mt-3 text-[11px] text-muted">
         {#if rechecking}
           {copy.quality.recalculating}
         {:else if recheckSummary}

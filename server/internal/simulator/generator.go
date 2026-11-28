@@ -47,7 +47,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	params.DeviationS = clampInt(params.DeviationS, 30, 600, 120)
 	params.GPSLossS = clampInt(params.GPSLossS, 30, 1800, 360)
 	params.OutlierM = clampFloat(params.OutlierM, 100, 5000, 1000)
-	params.DelayS = clampInt(params.DelayS, 60, 1800, 420)
+	params.DelayS = clampInt(params.DelayS, 60, 1800, 1200)
 	params.GPSDropPct = clampFloat(params.GPSDropPct, 0, 20, 2)
 
 	// Event buses should run on routes with enough stops to make the

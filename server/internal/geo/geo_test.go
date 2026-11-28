@@ -57,3 +57,44 @@ func TestBBox(t *testing.T) {
 		t.Fatalf("unexpected bbox: %f %f %f %f", minLon, minLat, maxLon, maxLat)
 	}
 }
+
+func TestProjectorProjectsAlongAndLateral(t *testing.T) {
+	route := []Pt{{Lon: 73.38, Lat: 61.25}, {Lon: 73.40, Lat: 61.25}}
+	projector := NewProjector(route)
+	total := projector.Total()
+	along, lateral := projector.Project(Pt{Lon: 73.39, Lat: 61.25})
+	if math.Abs(along-total/2) > 5 || lateral > 1 {
+		t.Fatalf("midpoint: along=%.1f total=%.1f lateral=%.1f", along, total, lateral)
+	}
+	_, lateral = projector.Project(OffsetPoint(Pt{Lon: 73.39, Lat: 61.25}, 0, 100))
+	if math.Abs(lateral-100) > 5 {
+		t.Fatalf("expected ~100 m lateral, got %.1f", lateral)
+	}
+}
+
+// Ordered stops on a hairpin must resolve to the first pass, not to the
+// return leg that runs 100 m away in the opposite direction.
+func TestProjectorPrefersFirstPassOnHairpin(t *testing.T) {
+	route := []Pt{
+		{Lon: 73.38, Lat: 61.25},
+		{Lon: 73.40, Lat: 61.25},
+		{Lon: 73.40, Lat: 61.251},
+		{Lon: 73.38, Lat: 61.251},
+	}
+	projector := NewProjector(route)
+	stop := Pt{Lon: 73.39, Lat: 61.2502}
+	first, ok := projector.AlongFirstWithin(stop, 0, 200)
+	if !ok {
+		t.Fatal("first pass not found")
+	}
+	second, ok := projector.AlongFirstWithin(stop, first+100, 200)
+	if !ok {
+		t.Fatal("return pass not found")
+	}
+	if second <= first {
+		t.Fatalf("return pass %.0f must be after the first pass %.0f", second, first)
+	}
+	if second < projector.Total()/2 {
+		t.Fatalf("return pass %.0f looks like the outbound leg", second)
+	}
+}

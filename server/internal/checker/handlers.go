@@ -86,11 +86,38 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 
 // checkOverrides carries optional rule thresholds for a what-if recompute.
 type checkOverrides struct {
-	DeviationM         *float64 `json:"deviation_threshold_m"`
-	MinDurationS       *int     `json:"min_duration_s"`
-	GPSGapS            *int     `json:"gps_gap_s"`
-	StopRadiusM        *float64 `json:"stop_radius_m"`
-	ScheduleToleranceS *int     `json:"schedule_tolerance_s"`
+	DeviationM           *float64 `json:"deviation_threshold_m"`
+	MinDurationS         *int     `json:"min_duration_s"`
+	GPSGapS              *int     `json:"gps_gap_s"`
+	StopRadiusM          *float64 `json:"stop_radius_m"`
+	ScheduleToleranceS   *int     `json:"schedule_tolerance_s"`
+	ScheduleEarlyS       *int     `json:"schedule_early_s"`
+	StopsThresholdPct    *float64 `json:"stops_threshold_pct"`
+	ControlPointsEnabled *bool    `json:"control_points_enabled"`
+	StopsEnabled         *bool    `json:"stops_enabled"`
+	CombineMode          *string  `json:"combine_mode"`
+}
+
+func (o checkOverrides) validate() error {
+	if o.DeviationM != nil && *o.DeviationM <= 0 {
+		return fmt.Errorf("deviation_threshold_m must be positive")
+	}
+	if o.StopRadiusM != nil && *o.StopRadiusM <= 0 {
+		return fmt.Errorf("stop_radius_m must be positive")
+	}
+	if o.ScheduleToleranceS != nil && *o.ScheduleToleranceS < 0 {
+		return fmt.Errorf("schedule_tolerance_s must be non-negative")
+	}
+	if o.ScheduleEarlyS != nil && *o.ScheduleEarlyS < 0 {
+		return fmt.Errorf("schedule_early_s must be non-negative")
+	}
+	if o.StopsThresholdPct != nil && (*o.StopsThresholdPct < 0 || *o.StopsThresholdPct > 100) {
+		return fmt.Errorf("stops_threshold_pct must be between 0 and 100")
+	}
+	if o.CombineMode != nil && *o.CombineMode != "or" && *o.CombineMode != "and" {
+		return fmt.Errorf(`combine_mode must be "or" or "and"`)
+	}
+	return nil
 }
 
 func (o checkOverrides) config() Config {
@@ -107,8 +134,23 @@ func (o checkOverrides) config() Config {
 	if o.StopRadiusM != nil && *o.StopRadiusM > 0 {
 		cfg.StopRadiusM = *o.StopRadiusM
 	}
-	if o.ScheduleToleranceS != nil && *o.ScheduleToleranceS > 0 {
+	if o.ScheduleToleranceS != nil && *o.ScheduleToleranceS >= 0 {
 		cfg.ScheduleToleranceS = *o.ScheduleToleranceS
+	}
+	if o.ScheduleEarlyS != nil && *o.ScheduleEarlyS >= 0 {
+		cfg.ScheduleEarlyS = *o.ScheduleEarlyS
+	}
+	if o.StopsThresholdPct != nil {
+		cfg.StopsThresholdPct = *o.StopsThresholdPct
+	}
+	if o.ControlPointsEnabled != nil {
+		cfg.ControlPointsEnabled = *o.ControlPointsEnabled
+	}
+	if o.StopsEnabled != nil {
+		cfg.StopsEnabled = *o.StopsEnabled
+	}
+	if o.CombineMode != nil {
+		cfg.CombineMode = *o.CombineMode
 	}
 	return cfg
 }
@@ -121,6 +163,10 @@ func (h *Handler) recheck(w http.ResponseWriter, r *http.Request) {
 	var overrides checkOverrides
 	if err := json.NewDecoder(r.Body).Decode(&overrides); err != nil && !errors.Is(err, io.EOF) {
 		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid threshold overrides")
+		return
+	}
+	if err := overrides.validate(); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
 	cfg := overrides.config()
@@ -164,11 +210,16 @@ func (h *Handler) recheck(w http.ResponseWriter, r *http.Request) {
 		"trips_fail":  fail,
 		"events":      len(events),
 		"config": map[string]any{
-			"deviation_threshold_m": cfg.DeviationThresholdM,
-			"min_duration_s":        cfg.DeviationMinDurationS,
-			"gps_gap_s":             cfg.GPSGapS,
-			"stop_radius_m":         cfg.StopRadiusM,
-			"schedule_tolerance_s":  cfg.ScheduleToleranceS,
+			"deviation_threshold_m":  cfg.DeviationThresholdM,
+			"min_duration_s":         cfg.DeviationMinDurationS,
+			"gps_gap_s":              cfg.GPSGapS,
+			"stop_radius_m":          cfg.StopRadiusM,
+			"schedule_tolerance_s":   cfg.ScheduleToleranceS,
+			"schedule_early_s":       cfg.ScheduleEarlyS,
+			"stops_threshold_pct":    cfg.StopsThresholdPct,
+			"control_points_enabled": cfg.ControlPointsEnabled,
+			"stops_enabled":          cfg.StopsEnabled,
+			"combine_mode":           cfg.CombineMode,
 		},
 	})
 }

@@ -92,6 +92,174 @@ func CumulativeLengths(route []Pt) []float64 {
 	return result
 }
 
+// Projector projects points onto one route. It precomputes cumulative lengths,
+// so projecting a whole track costs one pass over the segments per point.
+type Projector struct {
+	route   []Pt
+	lengths []float64
+}
+
+func NewProjector(route []Pt) *Projector {
+	return &Projector{route: route, lengths: CumulativeLengths(route)}
+}
+
+// Total returns the polyline length in meters.
+func (p *Projector) Total() float64 {
+	if len(p.lengths) == 0 {
+		return 0
+	}
+	return p.lengths[len(p.lengths)-1]
+}
+
+// AlongFirstWithin returns the earliest point on the route at or after
+// minAlong that lies within radiusM of the point. Ordered stops need the
+// earliest candidate: the closest one may belong to the return leg on the same
+// street and would move the stop tens of minutes along the trip.
+func (p *Projector) AlongFirstWithin(point Pt, minAlong, radiusM float64) (float64, bool) {
+	if len(p.route) < 2 {
+		return 0, false
+	}
+	best := math.Inf(1)
+	for i := 0; i < len(p.route)-1; i++ {
+		if p.lengths[i+1] < minAlong {
+			continue
+		}
+		lat0 := (point.Lat + p.route[i].Lat + p.route[i+1].Lat) / 3
+		px, py := project(point, lat0)
+		ax, ay := project(p.route[i], lat0)
+		bx, by := project(p.route[i+1], lat0)
+		dx := bx - ax
+		dy := by - ay
+		t := 0.0
+		if dx != 0 || dy != 0 {
+			t = ((px-ax)*dx + (py-ay)*dy) / (dx*dx + dy*dy)
+			if t < 0 {
+				t = 0
+			}
+			if t > 1 {
+				t = 1
+			}
+		}
+		if math.Hypot(px-(ax+t*dx), py-(ay+t*dy)) > radiusM {
+			continue
+		}
+		along := p.lengths[i] + t*(p.lengths[i+1]-p.lengths[i])
+		if along < minAlong {
+			continue
+		}
+		if along < best {
+			best = along
+		}
+	}
+	if math.IsInf(best, 1) {
+		return 0, false
+	}
+	return best, true
+}
+
+// ProjectWithin is the closest projection restricted to the along window
+// [minAlong, maxAlong]. Tracking a moving bus needs it: at a crossing the
+// globally closest segment may belong to the return leg kilometres ahead, and
+// the progress would jump there for the rest of the trip.
+func (p *Projector) ProjectWithin(point Pt, minAlong, maxAlong float64) (alongM, lateralM float64, ok bool) {
+	if len(p.route) < 2 {
+		return 0, math.Inf(1), false
+	}
+	best := math.Inf(1)
+	bestAlong := 0.0
+	for i := 0; i < len(p.route)-1; i++ {
+		if p.lengths[i+1] < minAlong || p.lengths[i] > maxAlong {
+			continue
+		}
+		lat0 := (point.Lat + p.route[i].Lat + p.route[i+1].Lat) / 3
+		px, py := project(point, lat0)
+		ax, ay := project(p.route[i], lat0)
+		bx, by := project(p.route[i+1], lat0)
+		dx := bx - ax
+		dy := by - ay
+		t := 0.0
+		if dx != 0 || dy != 0 {
+			t = ((px-ax)*dx + (py-ay)*dy) / (dx*dx + dy*dy)
+			if t < 0 {
+				t = 0
+			}
+			if t > 1 {
+				t = 1
+			}
+		}
+		distance := math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
+		if distance < best {
+			best = distance
+			bestAlong = p.lengths[i] + t*(p.lengths[i+1]-p.lengths[i])
+			if bestAlong < minAlong {
+				bestAlong = minAlong
+			}
+			if bestAlong > maxAlong {
+				bestAlong = maxAlong
+			}
+		}
+	}
+	if math.IsInf(best, 1) {
+		return 0, math.Inf(1), false
+	}
+	return bestAlong, best, true
+}
+
+// Project returns how far along the route the closest point lies and the
+// lateral distance to it. The along value distinguishes two passes over the
+// same street, which a pure radius check cannot do.
+func (p *Projector) Project(point Pt) (alongM, lateralM float64) {
+	return p.ProjectAfter(point, 0)
+}
+
+// ProjectAfter is Project restricted to the part of the route at or after
+// minAlong. Ordered stops and a moving track need this: without it the closest
+// segment can belong to the opposite direction on the same street, and the
+// stop is matched on the wrong pass.
+func (p *Projector) ProjectAfter(point Pt, minAlong float64) (alongM, lateralM float64) {
+	if len(p.route) == 0 {
+		return 0, math.Inf(1)
+	}
+	if len(p.route) == 1 {
+		return 0, HaversineMeters(p.route[0], point)
+	}
+	best := math.Inf(1)
+	bestAlong := minAlong
+	for i := 0; i < len(p.route)-1; i++ {
+		if p.lengths[i+1] < minAlong {
+			continue
+		}
+		lat0 := (point.Lat + p.route[i].Lat + p.route[i+1].Lat) / 3
+		px, py := project(point, lat0)
+		ax, ay := project(p.route[i], lat0)
+		bx, by := project(p.route[i+1], lat0)
+		dx := bx - ax
+		dy := by - ay
+		t := 0.0
+		if dx != 0 || dy != 0 {
+			t = ((px-ax)*dx + (py-ay)*dy) / (dx*dx + dy*dy)
+			if t < 0 {
+				t = 0
+			}
+			if t > 1 {
+				t = 1
+			}
+		}
+		distance := math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
+		if distance < best {
+			best = distance
+			bestAlong = p.lengths[i] + t*(p.lengths[i+1]-p.lengths[i])
+			if bestAlong < minAlong {
+				bestAlong = minAlong
+			}
+		}
+	}
+	if math.IsInf(best, 1) {
+		return p.Project(point)
+	}
+	return bestAlong, best
+}
+
 // RouteLengthMeters returns the total length of a route.
 func RouteLengthMeters(route []Pt) float64 {
 	lengths := CumulativeLengths(route)

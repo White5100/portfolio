@@ -29,7 +29,7 @@ func (s *Store) List(ctx context.Context) ([]model.Route, error) {
 		return nil, fmt.Errorf("routes database is not configured")
 	}
 	rows, err := s.pool.Query(ctx, `
-		select id, name, geometry, stops, schedule
+		select id, name, geometry, stops, schedule, control_points
 		from routes
 		order by id`)
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *Store) Get(ctx context.Context, id string) (model.Route, error) {
 		return model.Route{}, fmt.Errorf("routes database is not configured")
 	}
 	row := s.pool.QueryRow(ctx, `
-		select id, name, geometry, stops, schedule
+		select id, name, geometry, stops, schedule, control_points
 		from routes
 		where id = $1`, id)
 	route, err := scanRoute(row)
@@ -82,15 +82,24 @@ func (s *Store) Upsert(ctx context.Context, route model.Route) error {
 	if err != nil {
 		return fmt.Errorf("marshal schedule: %w", err)
 	}
+	controlPoints := route.ControlPoints
+	if controlPoints == nil {
+		controlPoints = []model.ControlPoint{}
+	}
+	checkpoints, err := json.Marshal(controlPoints)
+	if err != nil {
+		return fmt.Errorf("marshal control points: %w", err)
+	}
 	_, err = s.pool.Exec(ctx, `
-		insert into routes (id, name, geometry, stops, schedule)
-		values ($1, $2, $3, $4, $5)
+		insert into routes (id, name, geometry, stops, schedule, control_points)
+		values ($1, $2, $3, $4, $5, $6)
 		on conflict (id) do update
 		set name = excluded.name,
 		    geometry = excluded.geometry,
 		    stops = excluded.stops,
-		    schedule = excluded.schedule`,
-		route.ID, route.Name, string(geometry), string(stops), string(schedule))
+		    schedule = excluded.schedule,
+		    control_points = excluded.control_points`,
+		route.ID, route.Name, string(geometry), string(stops), string(schedule), string(checkpoints))
 	if err != nil {
 		return fmt.Errorf("upsert route %s: %w", route.ID, err)
 	}
@@ -151,8 +160,8 @@ type scanner interface {
 
 func scanRoute(row scanner) (model.Route, error) {
 	var route model.Route
-	var geometry, stops, schedule string
-	if err := row.Scan(&route.ID, &route.Name, &geometry, &stops, &schedule); err != nil {
+	var geometry, stops, schedule, controlPoints string
+	if err := row.Scan(&route.ID, &route.Name, &geometry, &stops, &schedule, &controlPoints); err != nil {
 		return model.Route{}, err
 	}
 	if err := json.Unmarshal([]byte(geometry), &route.Geometry); err != nil {
@@ -163,6 +172,11 @@ func scanRoute(row scanner) (model.Route, error) {
 	}
 	if err := json.Unmarshal([]byte(schedule), &route.Schedule); err != nil {
 		return model.Route{}, fmt.Errorf("parse schedule: %w", err)
+	}
+	if controlPoints != "" {
+		if err := json.Unmarshal([]byte(controlPoints), &route.ControlPoints); err != nil {
+			return model.Route{}, fmt.Errorf("parse control points: %w", err)
+		}
 	}
 	return route, nil
 }

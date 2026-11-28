@@ -12,6 +12,7 @@ import type {
   ScenarioParams,
   ScenarioState,
   Trip,
+  VerdictThresholds,
 } from './types';
 
 const base = '/api';
@@ -88,7 +89,7 @@ export const api = {
     request<Trip[]>(`/trips${scenarioID ? `?scenario_id=${encodeURIComponent(scenarioID)}` : ''}`),
   trip: (id: string) => request<Trip>(`/trips/${id}`),
   tripPoints: (id: string) => request<Point[]>(`/trips/${id}/points`),
-  recheck: (id: string, thresholds: Record<string, number>) =>
+  recheck: (id: string, thresholds: VerdictThresholds) =>
     request<RecheckResult>(`/scenarios/${id}/recheck`, {
       method: 'POST',
       body: JSON.stringify(thresholds),

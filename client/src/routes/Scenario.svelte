@@ -27,7 +27,7 @@
   let gpsInterval = $state(5);
   let gpsLoss = $state(360);
   let outlierM = $state(1000);
-  let delayS = $state(420);
+  let delayS = $state(1200);
   let gpsDrop = $state(2);
   let creating = $state(false);
   let error = $state('');
@@ -312,7 +312,7 @@
         gps_interval_s: clamp(Number(gpsInterval), 2, 15, 5),
         gps_loss_s: clamp(Number(gpsLoss), 60, 1800, 360),
         outlier_m: clamp(Number(outlierM), 100, 5000, 1000),
-        delay_s: clamp(Number(delayS), 60, 1800, 420),
+        delay_s: clamp(Number(delayS), 60, 1800, 1200),
         gps_drop_pct: clamp(Number(gpsDrop), 0, 20, 2),
       });
     } catch (caught) {

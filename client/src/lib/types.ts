@@ -19,11 +19,22 @@ export interface Schedule {
   interval_s: number;
 }
 
+/** User-defined checkpoint (acceptance criterion A). */
+export interface ControlPoint {
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  seq: number;
+  scheduled_offset_s: number;
+}
+
 export interface Route {
   id: string;
   name: string;
   geometry: [number, number][];
   stops: Stop[];
+  control_points?: ControlPoint[];
   schedule: Schedule[];
 }
 
@@ -119,10 +130,36 @@ export interface EventItem {
 
 export interface TripMetrics {
   stops_passed_pct: number;
+  stops_passed?: number;
+  stops_total?: number;
+  stops_in_time?: number;
   avg_delay_s: number;
   max_deviation_m: number;
   events_count: number;
   on_time_pct: number;
+}
+
+/** One acceptance criterion with its threshold and the observed value. */
+export interface RuleCheck {
+  enabled: boolean;
+  applicable: boolean;
+  ok: boolean;
+  threshold?: number;
+  actual?: number;
+  passed?: number;
+  total?: number;
+  in_time?: number;
+  violations?: string[];
+}
+
+export interface VerdictRules {
+  combine: 'or' | 'and';
+  early_tolerance_s: number;
+  late_tolerance_s: number;
+  stop_radius_m: number;
+  deviation: RuleCheck;
+  control_points: RuleCheck;
+  stops: RuleCheck;
 }
 
 export interface Trip {
@@ -136,6 +173,7 @@ export interface Trip {
   verdict: 'pass' | 'fail';
   reasons: string[];
   metrics: TripMetrics;
+  rules?: VerdictRules;
   events?: EventItem[];
 }
 
@@ -151,6 +189,34 @@ export interface Quality {
   detected: number;
 }
 
+/** Optional rule overrides for a what-if recompute. */
+export interface VerdictThresholds {
+  deviation_threshold_m?: number;
+  min_duration_s?: number;
+  gps_gap_s?: number;
+  stop_radius_m?: number;
+  schedule_tolerance_s?: number;
+  schedule_early_s?: number;
+  stops_threshold_pct?: number;
+  control_points_enabled?: boolean;
+  stops_enabled?: boolean;
+  combine_mode?: 'or' | 'and';
+}
+
+/** Rules that were actually applied to the recomputed scenario. */
+export interface AppliedRules {
+  deviation_threshold_m: number;
+  min_duration_s: number;
+  gps_gap_s: number;
+  stop_radius_m: number;
+  schedule_tolerance_s: number;
+  schedule_early_s: number;
+  stops_threshold_pct: number;
+  control_points_enabled: boolean;
+  stops_enabled: boolean;
+  combine_mode: 'or' | 'and';
+}
+
 /** Result of a what-if recompute with different rule thresholds. */
 export interface RecheckResult {
   scenario_id: string;
@@ -158,7 +224,7 @@ export interface RecheckResult {
   trips_pass: number;
   trips_fail: number;
   events: number;
-  config: Record<string, number>;
+  config: AppliedRules;
 }
 
 export interface Health {

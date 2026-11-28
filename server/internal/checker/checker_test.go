@@ -49,16 +49,8 @@ func TestDemoScenarioIsDetected(t *testing.T) {
 }
 
 func TestDeviationIsNotAnOutlier(t *testing.T) {
-	routes := loadDemoRoutes(t)
-	route := routes[0]
-	if len(route.Geometry) < 2 {
-		t.Fatal("route has no geometry")
-	}
-	routePoints := make([]geo.Pt, 0, len(route.Geometry))
-	for _, pair := range route.Geometry {
-		routePoints = append(routePoints, geo.Pt{Lon: pair[0], Lat: pair[1]})
-	}
-	// A point 300 m off the route must be a deviation, not an outlier.
+	// A point 300 m off a straight route must be a deviation, not an outlier.
+	routePoints := []geo.Pt{{Lon: 73.38, Lat: 61.25}, {Lon: 73.40, Lat: 61.25}}
 	point := geo.OffsetPoint(routePoints[1], 90, 300)
 	distance, _ := geo.DistanceToRouteMeters(routePoints, point)
 	if distance < DefaultConfig().DeviationThresholdM {
@@ -297,5 +289,184 @@ func TestCleanTrackHasNoDeviationOrOutlier(t *testing.T) {
 	clean, outliers := filterOutliers(points)
 	if len(outliers) != 0 || len(clean) != len(points) {
 		t.Fatalf("clean track produced outliers: %d", len(outliers))
+	}
+}
+
+func TestCombineChecks(t *testing.T) {
+	deviationOK := model.RuleCheck{Enabled: true, Applicable: true, OK: true}
+	deviationFail := model.RuleCheck{Enabled: true, Applicable: true, OK: false}
+	pointsOK := model.RuleCheck{Enabled: true, Applicable: true, OK: true}
+	pointsFail := model.RuleCheck{Enabled: true, Applicable: true, OK: false}
+	stopsOK := model.RuleCheck{Enabled: true, Applicable: true, OK: true}
+	disabled := model.RuleCheck{Enabled: false}
+
+	cases := []struct {
+		name      string
+		deviation model.RuleCheck
+		points    model.RuleCheck
+		stops     model.RuleCheck
+		mode      string
+		want      bool
+	}{
+		{"or: one criterion is enough", deviationOK, pointsFail, stopsOK, "or", true},
+		{"and: both criteria required", deviationOK, pointsFail, stopsOK, "and", false},
+		{"deviation always fails", deviationFail, pointsOK, stopsOK, "or", false},
+		{"only stops enabled", deviationOK, disabled, stopsOK, "and", true},
+		{"both criteria disabled", deviationOK, disabled, disabled, "or", true},
+		{"only checkpoints enabled", deviationOK, pointsOK, disabled, "and", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := combineChecks(tc.deviation, tc.points, tc.stops, tc.mode); got != tc.want {
+				t.Fatalf("combineChecks() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestScheduleWindowUsesCustomerTolerances(t *testing.T) {
+	cfg := DefaultConfig()
+	early := float64(cfg.ScheduleEarlyS)
+	late := float64(cfg.ScheduleToleranceS)
+	if !cfg.inTime(-early) || !cfg.inTime(late) {
+		t.Fatal("the exact tolerance bounds must be allowed")
+	}
+	if cfg.inTime(-early - 1) {
+		t.Fatal("arriving earlier than the window must be outside it")
+	}
+	if cfg.inTime(late + 1) {
+		t.Fatal("arriving later than the window must be outside it")
+	}
+}
+
+// testRoute builds a 1 km straight line with two stops at 200 m and 400 m and
+// a checkpoint at 100 m, so tests can move the end of the track to control how
+// many stops are passed.
+func testRoute() model.Route {
+	return model.Route{
+		ID:       "route-test",
+		Name:     "test",
+		Geometry: [][2]float64{{73.38, 61.25}, {73.40, 61.25}},
+		Stops: []model.Stop{
+			{ID: "stop-1", Name: "Первая", Lon: 73.384, Lat: 61.25, Seq: 1, ScheduledOffsetS: 40},
+			{ID: "stop-2", Name: "Вторая", Lon: 73.392, Lat: 61.25, Seq: 2, ScheduledOffsetS: 80},
+		},
+		ControlPoints: []model.ControlPoint{
+			{ID: "cp-1", Name: "КП", Lon: 73.3819, Lat: 61.25, Seq: 1, ScheduledOffsetS: 20},
+		},
+	}
+}
+
+func testPoints(seconds int) []model.Point {
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	points := make([]model.Point, 0, seconds/5)
+	for second := 0; second <= seconds; second += 5 {
+		// 10 m/s: 50 m per 5 s, about 0.000933 degrees of longitude.
+		points = append(points, model.Point{
+			VehicleID: "bus-1",
+			TS:        base.Add(time.Duration(second) * time.Second),
+			Lon:       73.38 + 0.000933*float64(second/5),
+			Lat:       61.25,
+			SpeedKMH:  36,
+		})
+	}
+	return points
+}
+
+func TestCheckTripCombinesCheckpointsAndStops(t *testing.T) {
+	route := testRoute()
+	// 35 s of track: the first stop is passed, the second one is not, so
+	// stops_passed_pct is 50%.
+	points := testPoints(35)
+
+	trip, _ := checkTrip("test", route, "bus-1", points, DefaultConfig())
+	if trip.Verdict != "pass" {
+		t.Fatalf("expected pass at the 50%% threshold and OR, got %s: %v", trip.Verdict, trip.Reasons)
+	}
+	if trip.Rules == nil || !trip.Rules.ControlPoints.OK || !trip.Rules.Stops.OK {
+		t.Fatalf("expected both criteria to pass: %#v", trip.Rules)
+	}
+	if trip.Metrics.StopsPassed != 1 || trip.Metrics.StopsTotal != 2 {
+		t.Fatalf("stops = %d/%d, want 1/2", trip.Metrics.StopsPassed, trip.Metrics.StopsTotal)
+	}
+
+	strict := DefaultConfig()
+	strict.CombineMode = "and"
+	strict.StopsThresholdPct = 75
+	trip, _ = checkTrip("test", route, "bus-1", points, strict)
+	if trip.Verdict != "fail" {
+		t.Fatalf("expected fail at 75%% and AND, got %s: %v", trip.Verdict, trip.Reasons)
+	}
+	if trip.Rules == nil || trip.Rules.Stops.OK {
+		t.Fatalf("expected criterion B to fail: %#v", trip.Rules)
+	}
+
+	// The customer's example: one checkpoint passed, stops not marked, OR
+	// still accepts the trip. The 10 s track reaches the checkpoint but no stop.
+	orCheckpoint := DefaultConfig()
+	orCheckpoint.StopsThresholdPct = 75
+	trip, _ = checkTrip("test", route, "bus-1", testPoints(10), orCheckpoint)
+	if trip.Verdict != "pass" {
+		t.Fatalf("OR with a passed checkpoint must accept, got %s: %v", trip.Verdict, trip.Reasons)
+	}
+	if trip.Rules == nil || !trip.Rules.ControlPoints.OK || trip.Rules.Stops.OK {
+		t.Fatalf("expected A pass / B fail: %#v", trip.Rules)
+	}
+}
+
+func TestCheckTripPassesWithStopsWhenCheckpointIsMissed(t *testing.T) {
+	route := testRoute()
+	// Move the checkpoint beyond the end of the track: criterion A fails, but
+	// criterion B passes and OR accepts the trip.
+	route.ControlPoints[0].Lon = 73.395
+	points := testPoints(35)
+
+	trip, _ := checkTrip("test", route, "bus-1", points, DefaultConfig())
+	if trip.Verdict != "pass" {
+		t.Fatalf("OR with a passing stop criterion must accept, got %s: %v", trip.Verdict, trip.Reasons)
+	}
+	if trip.Rules == nil || trip.Rules.ControlPoints.OK || !trip.Rules.Stops.OK {
+		t.Fatalf("expected A fail / B pass: %#v", trip.Rules)
+	}
+
+	strict := DefaultConfig()
+	strict.CombineMode = "and"
+	trip, _ = checkTrip("test", route, "bus-1", points, strict)
+	if trip.Verdict != "fail" {
+		t.Fatalf("AND with a missed checkpoint must reject, got %s: %v", trip.Verdict, trip.Reasons)
+	}
+}
+
+func TestDeviationOverThresholdFailsTrip(t *testing.T) {
+	route := testRoute()
+	route.Stops = nil
+	route.ControlPoints = nil
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	// A parallel track 150 m north of the route for 60 s.
+	lat := 61.25 + 150.0/110540.0
+	points := make([]model.Point, 0, 13)
+	for second := 0; second <= 60; second += 5 {
+		points = append(points, model.Point{
+			VehicleID: "bus-1",
+			TS:        base.Add(time.Duration(second) * time.Second),
+			Lon:       73.38 + 0.000933*float64(second/5),
+			Lat:       lat,
+			SpeedKMH:  36,
+		})
+	}
+
+	trip, events := checkTrip("test", route, "bus-1", points, DefaultConfig())
+	if trip.Verdict != "fail" {
+		t.Fatalf("150 m deviation must fail the trip, got %s: %v", trip.Verdict, trip.Reasons)
+	}
+	if len(events) == 0 || events[0].Type != "deviation" {
+		t.Fatalf("expected a deviation event, got %#v", events)
+	}
+
+	relaxed := DefaultConfig()
+	relaxed.DeviationThresholdM = 200
+	trip, _ = checkTrip("test", route, "bus-1", points, relaxed)
+	if trip.Verdict != "pass" {
+		t.Fatalf("150 m deviation under a 200 m threshold must pass, got %s: %v", trip.Verdict, trip.Reasons)
 	}
 }

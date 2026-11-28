@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/routeproof/server/internal/geo"
@@ -17,17 +18,60 @@ type Config struct {
 	StopRadiusM           float64
 	ScheduleToleranceS    int
 	ScheduleEarlyS        int
+	StopsThresholdPct     float64
+	ControlPointsEnabled  bool
+	StopsEnabled          bool
+	CombineMode           string
 }
 
+// DefaultConfig matches the customer's acceptance rules: a deviation over
+// 100 m fails the trip, stops count from a 200 m radius, lateness up to 15 min
+// and early arrival up to 10 min are allowed, at least 50% of stops are
+// required, and the two criteria are combined with OR.
 func DefaultConfig() Config {
 	return Config{
-		DeviationThresholdM:   50,
+		DeviationThresholdM:   100,
 		DeviationMinDurationS: 30,
 		GPSGapS:               60,
-		StopRadiusM:           60,
-		ScheduleToleranceS:    180,
-		ScheduleEarlyS:        60,
+		StopRadiusM:           200,
+		ScheduleToleranceS:    900,
+		ScheduleEarlyS:        600,
+		StopsThresholdPct:     50,
+		ControlPointsEnabled:  true,
+		StopsEnabled:          true,
+		CombineMode:           "or",
 	}
+}
+
+// normalized keeps a partial or hand-built config from producing nonsense:
+// unknown combine modes fall back to OR, percentages stay in 0..100.
+func (c Config) normalized() Config {
+	if c.CombineMode != "and" {
+		c.CombineMode = "or"
+	}
+	if c.StopsThresholdPct < 0 {
+		c.StopsThresholdPct = 0
+	}
+	if c.StopsThresholdPct > 100 {
+		c.StopsThresholdPct = 100
+	}
+	if c.DeviationThresholdM <= 0 {
+		c.DeviationThresholdM = DefaultConfig().DeviationThresholdM
+	}
+	if c.StopRadiusM <= 0 {
+		c.StopRadiusM = DefaultConfig().StopRadiusM
+	}
+	if c.ScheduleToleranceS < 0 {
+		c.ScheduleToleranceS = DefaultConfig().ScheduleToleranceS
+	}
+	if c.ScheduleEarlyS < 0 {
+		c.ScheduleEarlyS = 0
+	}
+	return c
+}
+
+func (c Config) inTime(delayS float64) bool {
+	return delayS >= -float64(c.ScheduleEarlyS) && delayS <= float64(c.ScheduleToleranceS)
 }
 
 // Check runs the route checker over all vehicles in a scenario.
@@ -80,10 +124,10 @@ func Check(scenarioID string, routes []model.Route, points []model.Point, ground
 }
 
 func checkTrip(scenarioID string, route model.Route, vehicleID string, points []model.Point, cfg Config) (model.Trip, []model.Event) {
+	cfg = cfg.normalized()
 	clean, outliers := filterOutliers(points)
 	events := make([]model.Event, 0)
 	reasons := make([]string, 0)
-	critical := false
 
 	trip := model.Trip{
 		ID:         "trip_" + scenarioID + "_" + vehicleID,
@@ -101,38 +145,42 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	}
 
 	routePoints := toGeo(route.Geometry)
+	projector := geo.NewProjector(routePoints)
+	loop := geo.HaversineMeters(routePoints[0], routePoints[len(routePoints)-1]) < 50
+	projections := projectTrack(projector, clean, routePoints, loop)
 	trip.ActualStart = clean[0].TS
 	trip.ActualEnd = clean[len(clean)-1].TS
 	trip.ScheduledStart = clean[0].TS
 
-	// 1. Deviation.
-	deviationEvents, hasCriticalDeviation := detectDeviations(vehicleID, routePoints, clean, cfg)
-	if len(deviationEvents) > 0 {
-		events = append(events, deviationEvents...)
-		if hasCriticalDeviation {
-			critical = true
-			maxDistance := deviationEvents[0].MaxDistanceM
-			for _, event := range deviationEvents {
-				if event.MaxDistanceM > maxDistance {
-					maxDistance = event.MaxDistanceM
-				}
-			}
-			reasons = append(reasons, fmt.Sprintf(
-				"Сход с маршрута: %.0f м, %d эпизод(ов)",
-				maxDistance, len(deviationEvents),
-			))
+	// 1. Deviation. The customer's rule is a hard fail, independent of the
+	// control-point/stop combination: a trip that leaves the planned geometry
+	// by more than the allowed distance is not accepted.
+	deviationEvents, _ := detectDeviations(vehicleID, routePoints, clean, cfg)
+	events = append(events, deviationEvents...)
+	maxDeviation := 0.0
+	for _, event := range deviationEvents {
+		if event.MaxDistanceM > maxDeviation {
+			maxDeviation = event.MaxDistanceM
 		}
+	}
+	deviationCheck := model.RuleCheck{
+		Enabled:    true,
+		Applicable: true,
+		OK:         len(deviationEvents) == 0,
+		Threshold:  cfg.DeviationThresholdM,
+		Actual:     maxDeviation,
+	}
+	if len(deviationEvents) > 0 {
+		deviationCheck.Violations = []string{fmt.Sprintf(
+			"Сход с маршрута: %.0f м (порог %.0f м), %d эпизод(ов)",
+			maxDeviation, cfg.DeviationThresholdM, len(deviationEvents),
+		)}
 	}
 
-	// 2. GPS loss.
+	// 2. GPS loss is an event, not a verdict criterion: the customer's rules
+	// only fail a trip on deviations and the chosen stop/checkpoint criteria.
 	gpsEvents := detectGPSLoss(vehicleID, clean, cfg)
-	for _, event := range gpsEvents {
-		events = append(events, event)
-		if event.Severity == "critical" {
-			critical = true
-			reasons = append(reasons, fmt.Sprintf("Потеря GPS: %d с", event.DurationS))
-		}
-	}
+	events = append(events, gpsEvents...)
 
 	// 3. Outliers: only a consecutive run of more than three points is an
 	// event. A single bad fix must not become a route deviation.
@@ -140,7 +188,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		if len(run) <= 3 {
 			continue
 		}
-		event := model.Event{
+		events = append(events, model.Event{
 			Type:         "outlier",
 			Cause:        "gps_outlier",
 			VehicleID:    vehicleID,
@@ -152,60 +200,61 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 			GroundTruth:  false,
 			Explanation:  fmt.Sprintf("Выбросы координат: %d точек подряд, исключены из расчёта", len(run)),
 			MaxDistanceM: 0,
-		}
-		events = append(events, event)
+		})
 	}
 
-	// 4. Stops and schedule.
+	// 4. Stops, their times and the schedule base. A bus may enter the route
+	// mid-way, so the schedule is anchored to the first stop it actually
+	// passes instead of assuming it started at stop #1.
 	stops := append([]model.Stop(nil), route.Stops...)
 	sort.Slice(stops, func(i, j int) bool { return stops[i].Seq < stops[j].Seq })
-	// A bus may enter the route mid-way. Derive the schedule base from the
-	// first stop it actually passes instead of assuming it started at stop #1.
 	scheduleBase := trip.ScheduledStart
-	for _, stop := range stops {
-		if actual, found := firstPass(clean, stop, cfg.StopRadiusM); found {
+	previousTarget := 0.0
+	for i, stop := range stops {
+		point := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
+		stopAlong := routeAlong(projector, point, routePoints[0], routePoints[len(routePoints)-1], previousTarget, i == 0, i == len(stops)-1, cfg.StopRadiusM)
+		previousTarget = stopAlong
+		if actual, _, _, found := firstPassByProgress(clean, projections, stopAlong, 0, cfg.StopRadiusM, 0); found {
 			scheduleBase = actual.Add(-time.Duration(stop.ScheduledOffsetS) * time.Second)
 			break
 		}
 	}
 	trip.ScheduledStart = scheduleBase
+
 	passes := make([]stopPass, 0, len(stops))
 	cursor := 0
+	cursorAlong := 0.0
+	previousTarget = 0.0
 	passed := 0
-	missed := 0
 	onTime := 0
 	var delaySum float64
-	firstDelay := time.Time{}
-	lastDelay := time.Time{}
-
-	for _, stop := range stops {
-		actual, next, found := firstPassFrom(clean, stop, cfg.StopRadiusM, cursor)
+	outside := make([]stopDelay, 0)
+	for i, stop := range stops {
+		point := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
+		stopAlong := routeAlong(projector, point, routePoints[0], routePoints[len(routePoints)-1], previousTarget, i == 0, i == len(stops)-1, cfg.StopRadiusM)
+		previousTarget = stopAlong
+		actual, next, along, found := firstPassByProgress(clean, projections, stopAlong, cursorAlong, cfg.StopRadiusM, cursor)
 		if !found {
-			missed++
 			continue
 		}
-		cursor = next
+		cursor, cursorAlong = next, along
 		passed++
 		passes = append(passes, stopPass{stop: stop, at: actual})
 		planned := scheduleBase.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
 		delay := actual.Sub(planned).Seconds()
 		delaySum += delay
-		if delay >= -float64(cfg.ScheduleEarlyS) && delay <= float64(cfg.ScheduleToleranceS) {
+		if cfg.inTime(delay) {
 			onTime++
-		}
-		if delay > float64(cfg.ScheduleToleranceS) {
-			if firstDelay.IsZero() {
-				firstDelay = actual
-			}
-			lastDelay = actual
+		} else {
+			outside = append(outside, stopDelay{name: stop.Name, at: actual, delayS: delay})
 		}
 	}
 
-	totalStops := passed + missed
+	totalStops := len(stops)
 	metrics := model.TripMetrics{
-		StopsPassedPct: 0,
-		AvgDelayS:      0,
-		EventsCount:    len(events),
+		StopsPassed: passed,
+		StopsTotal:  totalStops,
+		StopsInTime: onTime,
 	}
 	if totalStops > 0 {
 		metrics.StopsPassedPct = float64(passed) / float64(totalStops) * 100
@@ -214,74 +263,280 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	if passed > 0 {
 		metrics.AvgDelayS = delaySum / float64(passed)
 	}
-	if len(deviationEvents) > 0 {
-		metrics.MaxDeviationM = deviationEvents[0].MaxDistanceM
-		for _, event := range deviationEvents {
-			if event.MaxDistanceM > metrics.MaxDeviationM {
-				metrics.MaxDeviationM = event.MaxDistanceM
+	metrics.MaxDeviationM = maxDeviation
+
+	stopsCheck := model.RuleCheck{
+		Enabled:   cfg.StopsEnabled,
+		Total:     totalStops,
+		Passed:    passed,
+		InTime:    onTime,
+		Threshold: cfg.StopsThresholdPct,
+		Actual:    metrics.StopsPassedPct,
+	}
+	if cfg.StopsEnabled && totalStops > 0 {
+		stopsCheck.Applicable = true
+		stopsCheck.OK = metrics.StopsPassedPct >= cfg.StopsThresholdPct && onTime == passed
+		if !stopsCheck.OK {
+			if metrics.StopsPassedPct < cfg.StopsThresholdPct {
+				stopsCheck.Violations = append(stopsCheck.Violations, fmt.Sprintf(
+					"Пройдено %.0f%% остановок при пороге %.0f%%",
+					metrics.StopsPassedPct, cfg.StopsThresholdPct,
+				))
+			}
+			stopsCheck.Violations = append(stopsCheck.Violations, formatStopDelays(outside, cfg)...)
+		}
+	}
+
+	// 5. Control points are user-defined and checked in route order with the
+	// same radius and time window as stops.
+	controlPoints := append([]model.ControlPoint(nil), route.ControlPoints...)
+	sort.Slice(controlPoints, func(i, j int) bool { return controlPoints[i].Seq < controlPoints[j].Seq })
+	controlCheck := model.RuleCheck{
+		Enabled: cfg.ControlPointsEnabled,
+		Total:   len(controlPoints),
+	}
+	if cfg.ControlPointsEnabled && len(controlPoints) > 0 {
+		controlCheck.Applicable = true
+		cpCursor := 0
+		cpAlong := 0.0
+		cpTarget := 0.0
+		for _, cp := range controlPoints {
+			targetAlong := routeAlong(projector, geo.Pt{Lon: cp.Lon, Lat: cp.Lat}, routePoints[0], routePoints[len(routePoints)-1], cpTarget, false, false, cfg.StopRadiusM)
+			cpTarget = targetAlong
+			actual, next, along, found := firstPassByProgress(clean, projections, targetAlong, cpAlong, cfg.StopRadiusM, cpCursor)
+			if !found {
+				controlCheck.Violations = append(controlCheck.Violations, fmt.Sprintf("КП «%s» не пройден", cp.Name))
+				continue
+			}
+			cpCursor, cpAlong = next, along
+			controlCheck.Passed++
+			planned := scheduleBase.Add(time.Duration(cp.ScheduledOffsetS) * time.Second)
+			delay := actual.Sub(planned).Seconds()
+			if cfg.inTime(delay) {
+				controlCheck.InTime++
+			} else {
+				controlCheck.Violations = append(controlCheck.Violations, fmt.Sprintf(
+					"КП «%s»: %s (допуск −%d/+%d мин)",
+					cp.Name, formatDelay(delay), cfg.ScheduleEarlyS/60, cfg.ScheduleToleranceS/60,
+				))
 			}
 		}
+		controlCheck.OK = controlCheck.Passed == controlCheck.Total && controlCheck.InTime == controlCheck.Total
 	}
 
-	if missed > 0 && float64(missed)/float64(totalStops) > 0.10 {
-		critical = true
-		reasons = append(reasons, fmt.Sprintf("Пропущено остановок: %d из %d", missed, totalStops))
-	}
+	// 6. Combine the enabled criteria. OR is the customer's default: a trip is
+	// accepted if at least one criterion is met. Deviation still wins over both.
+	verdict := combineChecks(deviationCheck, controlCheck, stopsCheck, cfg.CombineMode)
 
-	// A delay caused by a deviation or a GPS gap is a consequence, not a
-	// separate violation: keep one root-cause event per trip.
-	if !critical && (metrics.AvgDelayS > 300 || (totalStops > 0 && metrics.OnTimePct < 70)) {
-		critical = true
-		offSchedule := 100 - metrics.OnTimePct
-		// Name the rule that actually fired. "Среднее опоздание 3.6 мин" alone
-		// looks inconsistent with the 5-minute threshold, while the real trigger
-		// was the share of stops outside the tolerance.
-		if metrics.AvgDelayS > 300 {
-			reasons = append(reasons, fmt.Sprintf(
-				"Нарушение графика: среднее опоздание %.1f мин (порог 5 мин), %.0f%% остановок вне допуска",
-				metrics.AvgDelayS/60, offSchedule,
-			))
-		} else {
-			reasons = append(reasons, fmt.Sprintf(
-				"Нарушение графика: %.0f%% остановок вне допуска (порог 30%%), среднее опоздание %.1f мин",
-				offSchedule, metrics.AvgDelayS/60,
-			))
+	reasons = append(reasons, verdictReasons(deviationCheck, controlCheck, stopsCheck, cfg.CombineMode, verdict)...)
+
+	// A schedule event is emitted when at least one stop is outside the
+	// allowed window. Its severity follows the verdict: a stop outside the
+	// window that did not fail the trip is a warning, not a critical failure.
+	if len(outside) > 0 {
+		severity := "warning"
+		if !verdict {
+			severity = "critical"
 		}
-		if !firstDelay.IsZero() {
-			events = append(events, model.Event{
-				Type:        "delay",
-				Cause:       "schedule",
-				VehicleID:   vehicleID,
-				StartTS:     firstDelay,
-				EndTS:       lastDelay,
-				DurationS:   int(lastDelay.Sub(firstDelay).Seconds()),
-				Severity:    "critical",
-				Detected:    true,
-				Explanation: fmt.Sprintf("Опоздание на остановках, среднее %.1f мин", metrics.AvgDelayS/60),
-			})
-		}
+		events = append(events, model.Event{
+			Type:      "delay",
+			Cause:     "schedule",
+			VehicleID: vehicleID,
+			StartTS:   outside[0].at,
+			EndTS:     outside[len(outside)-1].at,
+			DurationS: int(outside[len(outside)-1].at.Sub(outside[0].at).Seconds()),
+			Severity:  severity,
+			Detected:  true,
+			Explanation: fmt.Sprintf(
+				"Остановки вне допуска: %d (допуск −%d/+%d мин), максимум %s",
+				len(outside), cfg.ScheduleEarlyS/60, cfg.ScheduleToleranceS/60, formatDelay(worstDelay(outside)),
+			),
+		})
 	}
 
 	// Explainability: every event carries the stretch between stops where it
-	// happened and the rule threshold that triggered it, so the card can show
-	// "rule, threshold, fact and segment" instead of an unexplained number.
+	// happened and the rule threshold that triggered it.
 	for i := range events {
 		events[i].Segment = attachSegment(events[i].Segment, passes, events[i].StartTS)
 		events[i].Evidence = attachThresholds(events[i].Evidence, cfg, events[i].Type)
 	}
 
-	if !critical {
-		reasons = append(reasons, "Критичных нарушений нет")
+	if verdict {
 		trip.Verdict = "pass"
 	} else {
 		trip.Verdict = "fail"
 	}
-
 	metrics.EventsCount = len(events)
 	trip.Metrics = metrics
 	trip.Reasons = reasons
 	trip.Events = events
+	trip.Rules = &model.VerdictRules{
+		Combine:         cfg.CombineMode,
+		EarlyToleranceS: cfg.ScheduleEarlyS,
+		LateToleranceS:  cfg.ScheduleToleranceS,
+		StopRadiusM:     cfg.StopRadiusM,
+		Deviation:       deviationCheck,
+		ControlPoints:   controlCheck,
+		Stops:           stopsCheck,
+	}
 	return trip, events
+}
+
+// stopDelay is a passed stop whose time is outside the allowed window.
+type stopDelay struct {
+	name   string
+	at     time.Time
+	delayS float64
+}
+
+func formatStopDelays(items []stopDelay, cfg Config) []string {
+	const limit = 3
+	result := make([]string, 0, limit+1)
+	for i, item := range items {
+		if i == limit {
+			result = append(result, fmt.Sprintf("и ещё %d остановок вне допуска", len(items)-limit))
+			break
+		}
+		result = append(result, fmt.Sprintf(
+			"Остановка «%s»: %s (допуск −%d/+%d мин)",
+			item.name, formatDelay(item.delayS), cfg.ScheduleEarlyS/60, cfg.ScheduleToleranceS/60,
+		))
+	}
+	return result
+}
+
+func worstDelay(items []stopDelay) float64 {
+	worst := 0.0
+	for _, item := range items {
+		if math.Abs(item.delayS) > math.Abs(worst) {
+			worst = item.delayS
+		}
+	}
+	return worst
+}
+
+func formatDelay(delayS float64) string {
+	sign := "+"
+	if delayS < 0 {
+		sign = "−"
+		delayS = -delayS
+	}
+	minutes := int(delayS) / 60
+	seconds := int(delayS) % 60
+	if minutes > 0 {
+		return fmt.Sprintf("%s%d мин %d с", sign, minutes, seconds)
+	}
+	return fmt.Sprintf("%s%d с", sign, seconds)
+}
+
+func combineChecks(deviation, control, stops model.RuleCheck, mode string) bool {
+	applicable := 0
+	ok := false
+	if control.Applicable {
+		applicable++
+		ok = control.OK
+	}
+	if stops.Applicable {
+		applicable++
+		if applicable == 1 {
+			ok = stops.OK
+		} else if mode == "and" {
+			ok = ok && stops.OK
+		} else {
+			ok = ok || stops.OK
+		}
+	}
+	if applicable == 0 {
+		// Both criteria are disabled: there is nothing to reject the trip for.
+		ok = true
+	}
+	if !deviation.OK {
+		return false
+	}
+	return ok
+}
+
+func verdictReasons(deviation, control, stops model.RuleCheck, mode string, verdict bool) []string {
+	reasons := make([]string, 0, 8)
+	if !deviation.OK {
+		reasons = append(reasons, deviation.Violations...)
+	}
+	if control.Enabled {
+		if !control.Applicable {
+			reasons = append(reasons, "Критерий А (КП): контрольные пункты не заданы — не применяется")
+		} else {
+			reasons = append(reasons, fmt.Sprintf(
+				"Критерий А (КП): %d/%d пройдены, %d/%d в допуске — %s",
+				control.Passed, control.Total, control.InTime, control.Total, okLabel(control.OK),
+			))
+			if !control.OK {
+				reasons = append(reasons, control.Violations...)
+			}
+		}
+	}
+	if stops.Enabled {
+		if !stops.Applicable {
+			reasons = append(reasons, "Критерий Б (остановки): на маршруте нет остановок — не применяется")
+		} else {
+			reasons = append(reasons, fmt.Sprintf(
+				"Критерий Б (остановки): %d/%d (%.0f%%) при пороге %.0f%%, в допуске %d/%d — %s",
+				stops.Passed, stops.Total, stops.Actual, stops.Threshold, stops.InTime, stops.Passed, okLabel(stops.OK),
+			))
+			if !stops.OK {
+				reasons = append(reasons, stops.Violations...)
+			}
+		}
+	}
+	reasons = append(reasons, outcomeLine(deviation, control, stops, mode, verdict))
+	return reasons
+}
+
+func outcomeLine(deviation, control, stops model.RuleCheck, mode string, verdict bool) string {
+	if !verdict {
+		parts := make([]string, 0, 3)
+		if !deviation.OK {
+			parts = append(parts, "сход с маршрута")
+		}
+		if control.Applicable && !control.OK {
+			parts = append(parts, "критерий А (КП)")
+		}
+		if stops.Applicable && !stops.OK {
+			parts = append(parts, "критерий Б (остановки)")
+		}
+		if len(parts) == 0 {
+			parts = append(parts, "правила зачёта")
+		}
+		return "Рейс не зачтён: " + strings.Join(parts, "; ")
+	}
+	parts := make([]string, 0, 2)
+	if control.Applicable && control.OK {
+		parts = append(parts, "критерий А (КП)")
+	}
+	if stops.Applicable && stops.OK {
+		parts = append(parts, "критерий Б (остановки)")
+	}
+	if len(parts) == 0 {
+		return "Рейс зачтён: критерии остановок и КП отключены"
+	}
+	suffix := ""
+	if control.Applicable && stops.Applicable {
+		suffix = fmt.Sprintf(" (правило %s)", combineLabel(mode))
+	}
+	return "Рейс зачтён: " + strings.Join(parts, " и ") + suffix
+}
+
+func okLabel(ok bool) string {
+	if ok {
+		return "выполнен"
+	}
+	return "не выполнен"
+}
+
+func combineLabel(mode string) string {
+	if mode == "and" {
+		return "И"
+	}
+	return "ИЛИ"
 }
 
 func detectDeviations(vehicleID string, route []geo.Pt, points []model.Point, cfg Config) ([]model.Event, bool) {
@@ -322,7 +577,7 @@ func detectDeviations(vehicleID string, route []geo.Pt, points []model.Point, cf
 				Detected:     true,
 				Explanation:  fmt.Sprintf("Отклонение от трассы до %.0f м в течение %d с", maxDistance, duration),
 			}
-			if maxDistance > 200 || duration > 120 {
+			if maxDistance > cfg.DeviationThresholdM {
 				event.Severity = "critical"
 				critical = true
 			}
@@ -443,24 +698,89 @@ func outlierRuns(points []model.Point) [][]model.Point {
 // returns its index, so stops are matched strictly in route order. Without this
 // a loop route matches its terminal stops while the bus is still at the depot
 // on the first lap, and every later stop looks tens of minutes early.
-func firstPassFrom(points []model.Point, stop model.Stop, radiusM float64, from int) (time.Time, int, bool) {
-	stopPoint := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
-	for i := from; i < len(points); i++ {
-		if geo.HaversineMeters(stopPoint, geo.Pt{Lon: points[i].Lon, Lat: points[i].Lat}) <= radiusM {
-			return points[i].TS, i, true
-		}
+// routeAlong resolves the progress of a stop or checkpoint. The first and the
+// last stop of a loop share coordinates, so the closest-segment projection is
+// ambiguous there; the route endpoints decide it unambiguously.
+func routeAlong(projector *geo.Projector, point, routeStart, routeEnd geo.Pt, minAlong float64, first, last bool, radiusM float64) float64 {
+	if first && geo.HaversineMeters(point, routeStart) <= radiusM {
+		return 0
 	}
-	return time.Time{}, from, false
+	if last && geo.HaversineMeters(point, routeEnd) <= radiusM {
+		return projector.Total()
+	}
+	if along, ok := projector.AlongFirstWithin(point, minAlong, radiusM); ok {
+		return along
+	}
+	along, _ := projector.ProjectAfter(point, minAlong)
+	return along
 }
 
-func firstPass(points []model.Point, stop model.Stop, radiusM float64) (time.Time, bool) {
-	stopPoint := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
-	for _, point := range points {
-		if geo.HaversineMeters(stopPoint, geo.Pt{Lon: point.Lon, Lat: point.Lat}) <= radiusM {
-			return point.TS, true
+type trackProjection struct {
+	along   float64
+	lateral float64
+}
+
+func projectTrack(projector *geo.Projector, points []model.Point, route []geo.Pt, loop bool) []trackProjection {
+	result := make([]trackProjection, len(points))
+	total := projector.Total()
+	previous := 0.0
+	for i, point := range points {
+		p := geo.Pt{Lon: point.Lon, Lat: point.Lat}
+		window := 300.0
+		if i > 0 {
+			// 120 km/h is the outlier limit used elsewhere; a GPS gap can
+			// legitimately move the bus several kilometres between points, so
+			// the window grows with the time step.
+			if dt := point.TS.Sub(points[i-1].TS).Seconds(); dt > 0 {
+				window = 300 + 33.4*dt
+			}
+		}
+		along, lateral, ok := projector.ProjectWithin(p, previous-50, previous+window)
+		if !ok {
+			along, lateral = projector.Project(p)
+		}
+		if loop && len(route) >= 2 && total > 0 {
+			// At a loop closure the closest segment is ambiguous: the start and
+			// the end are the same place. Choose the branch from the previous
+			// point so a first point does not jump to the end of the trip.
+			startDistance := geo.HaversineMeters(p, route[0])
+			endDistance := geo.HaversineMeters(p, route[len(route)-1])
+			if startDistance <= 200 && endDistance <= 200 {
+				if i > 0 && result[i-1].along > total/2 {
+					along = total
+				} else {
+					along = 0
+				}
+			}
+		}
+		result[i] = trackProjection{along: along, lateral: lateral}
+		previous = along
+	}
+	return result
+}
+
+// firstPassByProgress finds the first point inside the radius that is also at
+// the right progress along the route. The progress check keeps a loop route
+// from matching an outbound stop on the return leg when the two stops are
+// physically close.
+func firstPassByProgress(points []model.Point, projections []trackProjection, targetAlong, fromAlong, radiusM float64, from int) (time.Time, int, float64, bool) {
+	for i := from; i < len(points); i++ {
+		if projections[i].lateral > radiusM {
+			continue
+		}
+		along := projections[i].along
+		if along < fromAlong-1 {
+			continue
+		}
+		if math.Abs(along-targetAlong) <= radiusM {
+			return points[i].TS, i, along, true
+		}
+		if along > targetAlong+radiusM {
+			// The bus has passed the stop without ever entering the radius.
+			break
 		}
 	}
-	return time.Time{}, false
+	return time.Time{}, from, fromAlong, false
 }
 
 func nearestRoute(routes []model.Route, point model.Point) model.Route {
@@ -615,6 +935,7 @@ func attachThresholds(evidence map[string]any, cfg Config, eventType string) map
 	case "delay":
 		evidence["tolerance_s"] = cfg.ScheduleToleranceS
 		evidence["early_s"] = cfg.ScheduleEarlyS
+		evidence["stop_radius_m"] = cfg.StopRadiusM
 	}
 	return evidence
 }

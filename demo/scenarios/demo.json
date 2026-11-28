@@ -1,8 +1,9 @@
 {
   "name": "demo",
   "bus_count": 100,
-  "route_ids": ["route-1", "route-5", "route-12"],
+  "route_ids": ["route-31", "route-40", "route-28"],
   "events": ["deviation", "gps_loss", "outlier", "delay"],
   "seed": 42,
-  "duration_s": 3600
+  "duration_s": 3600,
+  "delay_s": 1200
 }

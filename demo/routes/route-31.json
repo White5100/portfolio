@@ -2254,5 +2254,31 @@
       "start_time": "07:05",
       "interval_s": 600
     }
+  ],
+  "control_points": [
+    {
+      "id": "cp-31-1",
+      "name": "КП Промышленная",
+      "lon": 73.489496,
+      "lat": 61.241829,
+      "seq": 1,
+      "scheduled_offset_s": 548
+    },
+    {
+      "id": "cp-31-2",
+      "name": "КП Комсомольский проспект",
+      "lon": 73.458656,
+      "lat": 61.237367,
+      "seq": 2,
+      "scheduled_offset_s": 920
+    },
+    {
+      "id": "cp-31-3",
+      "name": "КП Энергетиков",
+      "lon": 73.398161,
+      "lat": 61.248158,
+      "seq": 3,
+      "scheduled_offset_s": 1569
+    }
   ]
 }

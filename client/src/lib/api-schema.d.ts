@@ -772,7 +772,22 @@ export interface components {
             /** @description Array of [lon, lat] */
             geometry: number[][];
             stops: components["schemas"]["Stop"][];
+            /**
+             * @description User-defined checkpoints (criterion A). A trip must pass all of
+             *     them within the allowed time window. Empty means criterion A is
+             *     not applied.
+             */
+            control_points?: components["schemas"]["ControlPoint"][];
             schedule: components["schemas"]["Schedule"][];
+        };
+        ControlPoint: {
+            id: string;
+            name: string;
+            lon: number;
+            lat: number;
+            seq: number;
+            /** @description Planned arrival offset from the trip start, seconds. */
+            scheduled_offset_s: number;
         };
         Stop: {
             id: string;
@@ -823,7 +838,11 @@ export interface components {
             gps_loss_s: number;
             /** @default 1000 */
             outlier_m: number;
-            /** @default 420 */
+            /**
+             * @description Planned lateness, seconds. Must exceed the checker late tolerance
+             *     (15 min by default) for the delay to become a violation.
+             * @default 1200
+             */
             delay_s: number;
             /** @default 2 */
             gps_drop_pct: number;
@@ -912,14 +931,50 @@ export interface components {
             verdict?: "pass" | "fail";
             reasons?: string[];
             metrics?: components["schemas"]["TripMetrics"];
+            rules?: components["schemas"]["VerdictRules"];
             events?: components["schemas"]["Event"][];
         };
         TripMetrics: {
             stops_passed_pct?: number;
+            stops_passed?: number;
+            stops_total?: number;
+            stops_in_time?: number;
             avg_delay_s?: number;
             max_deviation_m?: number;
             events_count?: number;
             on_time_pct?: number;
+        };
+        /**
+         * @description One acceptance criterion with the applied threshold and the observed
+         *     value, so the UI can explain the verdict instead of showing a bare
+         *     pass/fail.
+         */
+        RuleCheck: {
+            enabled?: boolean;
+            /** @description False when the criterion has no data (no checkpoints or no stops). */
+            applicable?: boolean;
+            ok?: boolean;
+            /** @description Meters for a deviation, percent for stops. */
+            threshold?: number;
+            actual?: number;
+            passed?: number;
+            total?: number;
+            in_time?: number;
+            violations?: string[];
+        };
+        /**
+         * @description The rule set applied to this trip. Deviation is a hard fail; control
+         *     points (A) and stops (B) are combined with `combine`.
+         */
+        VerdictRules: {
+            /** @enum {string} */
+            combine?: "or" | "and";
+            early_tolerance_s?: number;
+            late_tolerance_s?: number;
+            stop_radius_m?: number;
+            deviation?: components["schemas"]["RuleCheck"];
+            control_points?: components["schemas"]["RuleCheck"];
+            stops?: components["schemas"]["RuleCheck"];
         };
         Quality: {
             scenario_id?: string;
@@ -934,16 +989,29 @@ export interface components {
         };
         /** @description Optional checker rule thresholds for a what-if recompute. */
         ThresholdOverrides: {
-            /** @description Distance from the route that counts as a deviation. */
+            /** @description Distance from the route that fails the trip. */
             deviation_threshold_m?: number;
             /** @description Minimum deviation duration to report the event. */
             min_duration_s?: number;
             /** @description Silence long enough to count as a GPS loss. */
             gps_gap_s?: number;
-            /** @description Radius that counts as passing a stop. */
+            /** @description Radius that counts as passing a stop or a control point. */
             stop_radius_m?: number;
             /** @description Allowed lateness before a stop is considered late. */
             schedule_tolerance_s?: number;
+            /** @description Allowed early arrival before a stop is considered early. */
+            schedule_early_s?: number;
+            /** @description Share of stops a trip must pass for criterion B. */
+            stops_threshold_pct?: number;
+            /** @description Enable criterion A (all control points passed in time). */
+            control_points_enabled?: boolean;
+            /** @description Enable criterion B (share of stops and their timing). */
+            stops_enabled?: boolean;
+            /**
+             * @description OR means one criterion is enough; AND requires both.
+             * @enum {string}
+             */
+            combine_mode?: "or" | "and";
         };
         ImportTrackRequest: {
             name?: string;
@@ -984,9 +1052,21 @@ export interface components {
             trips_pass?: number;
             trips_fail?: number;
             events?: number;
-            config?: {
-                [key: string]: number;
-            };
+            config?: components["schemas"]["AppliedRules"];
+        };
+        /** @description Throttles and switches that were applied to the recompute. */
+        AppliedRules: {
+            deviation_threshold_m?: number;
+            min_duration_s?: number;
+            gps_gap_s?: number;
+            stop_radius_m?: number;
+            schedule_tolerance_s?: number;
+            schedule_early_s?: number;
+            stops_threshold_pct?: number;
+            control_points_enabled?: boolean;
+            stops_enabled?: boolean;
+            /** @enum {string} */
+            combine_mode?: "or" | "and";
         };
     };
     responses: {

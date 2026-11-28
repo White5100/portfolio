@@ -102,14 +102,44 @@
     <EmptyState title={copy.trip.noTrip} hint={copy.trip.noTripHint} />
   {:else}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Metric label={copy.trip.stopsPassed} value={`${trip.metrics.stops_passed_pct.toFixed(0)}%`} tone={trip.metrics.stops_passed_pct < 90 ? 'warning' : 'success'} />
-      <Metric label={copy.trip.avgDelay} value={minutes(trip.metrics.avg_delay_s)} tone={trip.metrics.avg_delay_s > 300 ? 'danger' : 'default'} />
-      <Metric label={copy.trip.maxDeviation} value={`${Math.round(trip.metrics.max_deviation_m)} ${copy.common.meters}`} tone={trip.metrics.max_deviation_m > 200 ? 'danger' : 'default'} />
+      <Metric label={copy.trip.stopsPassed} value={`${trip.metrics.stops_passed_pct.toFixed(0)}%`} tone={trip.metrics.stops_passed_pct < (trip.rules?.stops.threshold ?? 50) ? 'warning' : 'success'} />
+      <Metric label={copy.trip.avgDelay} value={minutes(trip.metrics.avg_delay_s)} tone={Math.abs(trip.metrics.avg_delay_s) > (trip.rules?.late_tolerance_s ?? 900) ? 'danger' : 'default'} />
+      <Metric label={copy.trip.maxDeviation} value={`${Math.round(trip.metrics.max_deviation_m)} ${copy.common.meters}`} tone={trip.metrics.max_deviation_m > (trip.rules?.deviation.threshold ?? 100) ? 'danger' : 'default'} />
       <Metric label={copy.trip.eventsCount} value={String(events.length)} tone={events.length > 0 ? 'warning' : 'success'} />
     </div>
 
+    {#if trip.rules}
+      <div class="flex flex-wrap gap-2 text-[11px]">
+        <span
+          class={`rounded-lg border px-2.5 py-1 ${trip.rules.deviation.ok ? 'border-success/40 bg-success/10 text-success' : 'border-danger/40 bg-danger/10 text-danger'}`}
+        >
+          {copy.trip.deviationRule}: {Math.round(trip.rules.deviation.actual ?? 0)} /
+          {Math.round(trip.rules.deviation.threshold ?? 0)} {copy.common.meters}
+        </span>
+        <span
+          class={`rounded-lg border px-2.5 py-1 ${!trip.rules.control_points.applicable || trip.rules.control_points.ok ? 'border-border bg-surface text-muted' : 'border-danger/40 bg-danger/10 text-danger'}`}
+        >
+          {copy.trip.checkpointRule}:
+          {#if trip.rules.control_points.applicable}
+            {trip.rules.control_points.passed ?? 0}/{trip.rules.control_points.total ?? 0}
+          {:else}
+            —
+          {/if}
+        </span>
+        <span
+          class={`rounded-lg border px-2.5 py-1 ${!trip.rules.stops.applicable || trip.rules.stops.ok ? 'border-border bg-surface text-muted' : 'border-danger/40 bg-danger/10 text-danger'}`}
+        >
+          {copy.trip.stopsRule}: {(trip.rules.stops.actual ?? 0).toFixed(0)}% ·
+          {copy.trip.thresholdShort} {(trip.rules.stops.threshold ?? 0).toFixed(0)}%
+        </span>
+        <span class="rounded-lg border border-border bg-surface px-2.5 py-1 text-muted">
+          {copy.trip.combineRule}: {trip.rules.combine === 'and' ? copy.quality.combineAnd : copy.quality.combineOr}
+        </span>
+      </div>
+    {/if}
+
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <MapView routes={routeList} {events} {track} height="480px" deviationThresholdM={200} highlightRoute={route?.id ?? ''} />
+      <MapView routes={routeList} {events} {track} height="480px" deviationThresholdM={trip.rules?.deviation.threshold ?? 100} highlightRoute={route?.id ?? ''} />
 
       <aside class="space-y-3">
         <div class="rounded-xl border border-border bg-surface p-4">

@@ -9,7 +9,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 |---|---|---|
 | `GET` | `/api/health` | Агрегированный health: gateway + downstream |
 | `GET` | `/api/routes` | Список маршрутов |
-| `GET` | `/api/routes/{id}` | Маршрут, остановки, расписание |
+| `GET` | `/api/routes/{id}` | Маршрут, остановки, контрольные пункты, расписание |
 | `GET` | `/api/scenarios` | Список сценариев |
 | `POST` | `/api/import` | Импорт внешнего GPS-трека как сценария |
 | `POST` | `/api/scenarios` | Создать сценарий |
@@ -18,7 +18,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/api/scenarios/{id}` | Статус, параметры, ground truth |
 | `GET` | `/api/scenarios/{id}/state?t=` | Состояние автобусов на момент t |
 | `GET` | `/api/scenarios/{id}/quality` | Precision/recall vs ground truth |
-| `POST` | `/api/scenarios/{id}/recheck` | Пересчёт событий и вердикта с другими порогами (what-if) |
+| `POST` | `/api/scenarios/{id}/recheck` | Пересчёт событий и вердикта с другими правилами (what-if) |
 | `GET` | `/api/scenarios/{id}/hotspots` | Тепловая карта: участки с наибольшим числом событий |
 | `GET` | `/api/trips` | Список рейсов (`scenario_id`, фильтры) |
 | `GET` | `/api/trips/{id}` | Рейс, метрики, вердикт |
@@ -93,7 +93,7 @@ Content-Type: application/json
   "gps_interval_s": 5,
   "gps_loss_s": 360,
   "outlier_m": 1000,
-  "delay_s": 420
+  "delay_s": 1200
 }
 ```
 
@@ -109,6 +109,52 @@ Content-Type: application/json
   "status": "generated",
   "bus_count": 100,
   "ground_truth_count": 4
+}
+```
+
+## Правила зачёта (what-if)
+
+`POST /api/scenarios/{id}/recheck` пересчитывает события и вердикты без
+перегенерации точек. Все поля необязательны; отсутствующие берутся из
+`DefaultConfig`:
+
+```json
+{
+  "deviation_threshold_m": 100,
+  "min_duration_s": 30,
+  "gps_gap_s": 60,
+  "stop_radius_m": 200,
+  "schedule_tolerance_s": 900,
+  "schedule_early_s": 600,
+  "stops_threshold_pct": 50,
+  "control_points_enabled": true,
+  "stops_enabled": true,
+  "combine_mode": "or"
+}
+```
+
+Вердикт:
+
+- сход с трассы больше `deviation_threshold_m` — незачёт всегда;
+- критерий А: все контрольные пункты пройдены в радиусе и в окне
+  `−schedule_early_s … +schedule_tolerance_s`;
+- критерий Б: пройдено не меньше `stops_threshold_pct` остановок, и все
+  пройденные остановки в том же окне;
+- `combine_mode=or` — достаточно одного критерия, `and` — нужны оба;
+- если оба критерия выключены, рейс зачтён без проверки остановок и КП.
+
+Каждый рейс отдаёт `rules` — пороги и фактическое значение по каждому
+критерию, чтобы UI объяснял вердикт, а не показывал голый pass/fail.
+
+```json
+"rules": {
+  "combine": "or",
+  "early_tolerance_s": 600,
+  "late_tolerance_s": 900,
+  "stop_radius_m": 200,
+  "deviation": {"enabled": true, "applicable": true, "ok": false, "threshold": 100, "actual": 304},
+  "control_points": {"enabled": true, "applicable": true, "ok": false, "passed": 1, "total": 2, "in_time": 1},
+  "stops": {"enabled": true, "applicable": true, "ok": true, "threshold": 50, "actual": 98, "passed": 50, "total": 51, "in_time": 50}
 }
 ```
 

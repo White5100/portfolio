@@ -467,10 +467,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Stop"
+        control_points:
+          type: array
+          description: |
+            User-defined checkpoints (criterion A). A trip must pass all of
+            them within the allowed time window. Empty means criterion A is
+            not applied.
+          items:
+            $ref: "#/components/schemas/ControlPoint"
         schedule:
           type: array
           items:
             $ref: "#/components/schemas/Schedule"
+
+    ControlPoint:
+      type: object
+      required: [id, name, lon, lat, seq, scheduled_offset_s]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        lon:
+          type: number
+        lat:
+          type: number
+        seq:
+          type: integer
+        scheduled_offset_s:
+          type: integer
+          description: Planned arrival offset from the trip start, seconds.
 
     Stop:
       type: object
@@ -574,7 +600,10 @@ components:
           type: integer
           minimum: 60
           maximum: 1800
-          default: 420
+          default: 1200
+          description: |
+            Planned lateness, seconds. Must exceed the checker late tolerance
+            (15 min by default) for the delay to become a violation.
         gps_drop_pct:
           type: number
           minimum: 0
@@ -728,6 +757,8 @@ components:
             type: string
         metrics:
           $ref: "#/components/schemas/TripMetrics"
+        rules:
+          $ref: "#/components/schemas/VerdictRules"
         events:
           type: array
           items:
@@ -738,6 +769,12 @@ components:
       properties:
         stops_passed_pct:
           type: number
+        stops_passed:
+          type: integer
+        stops_total:
+          type: integer
+        stops_in_time:
+          type: integer
         avg_delay_s:
           type: number
         max_deviation_m:
@@ -746,6 +783,58 @@ components:
           type: integer
         on_time_pct:
           type: number
+
+    RuleCheck:
+      type: object
+      description: |
+        One acceptance criterion with the applied threshold and the observed
+        value, so the UI can explain the verdict instead of showing a bare
+        pass/fail.
+      properties:
+        enabled:
+          type: boolean
+        applicable:
+          type: boolean
+          description: False when the criterion has no data (no checkpoints or no stops).
+        ok:
+          type: boolean
+        threshold:
+          type: number
+          description: Meters for a deviation, percent for stops.
+        actual:
+          type: number
+        passed:
+          type: integer
+        total:
+          type: integer
+        in_time:
+          type: integer
+        violations:
+          type: array
+          items:
+            type: string
+
+    VerdictRules:
+      type: object
+      description: |
+        The rule set applied to this trip. Deviation is a hard fail; control
+        points (A) and stops (B) are combined with `combine`.
+      properties:
+        combine:
+          type: string
+          enum: [or, and]
+        early_tolerance_s:
+          type: integer
+        late_tolerance_s:
+          type: integer
+        stop_radius_m:
+          type: number
+        deviation:
+          $ref: "#/components/schemas/RuleCheck"
+        control_points:
+          $ref: "#/components/schemas/RuleCheck"
+        stops:
+          $ref: "#/components/schemas/RuleCheck"
 
     Quality:
       type: object
@@ -775,7 +864,7 @@ components:
       properties:
         deviation_threshold_m:
           type: number
-          description: Distance from the route that counts as a deviation.
+          description: Distance from the route that fails the trip.
         min_duration_s:
           type: integer
           description: Minimum deviation duration to report the event.
@@ -784,10 +873,28 @@ components:
           description: Silence long enough to count as a GPS loss.
         stop_radius_m:
           type: number
-          description: Radius that counts as passing a stop.
+          description: Radius that counts as passing a stop or a control point.
         schedule_tolerance_s:
           type: integer
           description: Allowed lateness before a stop is considered late.
+        schedule_early_s:
+          type: integer
+          description: Allowed early arrival before a stop is considered early.
+        stops_threshold_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Share of stops a trip must pass for criterion B.
+        control_points_enabled:
+          type: boolean
+          description: Enable criterion A (all control points passed in time).
+        stops_enabled:
+          type: boolean
+          description: Enable criterion B (share of stops and their timing).
+        combine_mode:
+          type: string
+          enum: [or, and]
+          description: OR means one criterion is enough; AND requires both.
 
     ImportTrackRequest:
       type: object
@@ -872,6 +979,30 @@ components:
         events:
           type: integer
         config:
-          type: object
-          additionalProperties:
-            type: number
+          $ref: "#/components/schemas/AppliedRules"
+
+    AppliedRules:
+      type: object
+      description: Throttles and switches that were applied to the recompute.
+      properties:
+        deviation_threshold_m:
+          type: number
+        min_duration_s:
+          type: integer
+        gps_gap_s:
+          type: integer
+        stop_radius_m:
+          type: number
+        schedule_tolerance_s:
+          type: integer
+        schedule_early_s:
+          type: integer
+        stops_threshold_pct:
+          type: number
+        control_points_enabled:
+          type: boolean
+        stops_enabled:
+          type: boolean
+        combine_mode:
+          type: string
+          enum: [or, and]

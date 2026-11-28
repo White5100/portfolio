@@ -778,7 +778,7 @@
           height="560px"
           {selectedVehicle}
           highlightRoute={selectedRoute}
-          deviationThresholdM={50}
+          deviationThresholdM={100}
           deviationToggle
           {hotspots}
           onselect={(vehicleID: string) => pickBus(vehicleID)}
