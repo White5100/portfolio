@@ -111,6 +111,7 @@ export const copy = {
     trips: 'рейсов',
     incidents: 'инцидентов',
     showAll: 'Показать все автобусы',
+    removeEvent: 'Убрать событие с карты',
     openTrip: 'Открыть рейс',
     allBuses: 'Все автобусы',
     selectHint: 'Нажмите на событие или автобус, чтобы увидеть детали.',
@@ -270,6 +271,9 @@ export const copy = {
     zoomOut: 'Отдалить',
     resetView: 'Сбросить вид',
     onlySelected: 'Только выбранный',
+    onlyRoute: 'Только этот маршрут',
+    deviations: 'Сходы',
+    deviationsHint: 'Показать сходы с маршрута',
     showAllBuses: 'Все автобусы',
     clearSelection: 'Показать все автобусы',
     keyboardHint:
@@ -291,6 +295,7 @@ export const copy = {
     law: 'Обрабатываются обезличенные технические данные (cookie, IP-адрес, user-agent) в соответствии с Федеральным законом № 152-ФЗ «О персональных данных». Персональные данные не собираются.',
     rights:
       'Согласие можно отозвать в любой момент: очистите cookie и данные сайта в браузере. Вопросы — niktar411@yandex.ru.',
+    accept: 'Принять',
     more: 'Подробнее',
     policy: 'Политика обработки данных',
     cookiePolicy: 'Политика cookie',

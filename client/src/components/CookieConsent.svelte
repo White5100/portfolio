@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { readConsent } from '../lib/consent';
+  import { readConsent, saveConsent, type ConsentValue } from '../lib/consent';
   import { copy } from '../lib/i18n';
 
   let visible = $state(false);
@@ -8,6 +8,11 @@
   onMount(() => {
     visible = readConsent() === null;
   });
+
+  function choose(value: ConsentValue): void {
+    saveConsent(value);
+    visible = false;
+  }
 </script>
 
 {#if visible}
@@ -38,18 +43,25 @@
         </span>
         <div class="min-w-0">
           <h2 id="cookie-title" class="text-sm font-semibold text-text">{copy.cookie.title}</h2>
-          <p id="cookie-text" class="mt-1 text-xs leading-relaxed text-muted">{copy.cookie.text}</p>
+          <p id="cookie-text" class="mt-1 text-xs leading-relaxed text-muted">
+            {copy.cookie.text}
+            <a
+              class="font-medium text-accent underline underline-offset-2"
+              href="#/cookies"
+              onclick={() => {
+                visible = false;
+              }}>{copy.cookie.more}</a
+            >.
+          </p>
         </div>
       </div>
-      <a
-        class="mt-3 flex w-full items-center justify-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:bg-accent/90"
-        href="#/cookies"
-        onclick={() => {
-          visible = false;
-        }}
+      <button
+        type="button"
+        class="mt-3 w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:bg-accent/90"
+        onclick={() => choose('all')}
       >
-        {copy.cookie.more}
-      </a>
+        {copy.cookie.accept}
+      </button>
     </div>
   </div>
 {/if}
