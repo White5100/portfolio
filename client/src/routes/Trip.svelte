@@ -4,7 +4,7 @@
   import MapView from '../components/MapView.svelte';
   import Metric from '../components/Metric.svelte';
   import VerdictBadge from '../components/VerdictBadge.svelte';
-  import { api, errorMessage } from '../lib/api';
+  import { api, ApiError, errorMessage } from '../lib/api';
   import { copy } from '../lib/i18n';
   import { mockRouteByID, mockTripByID } from '../lib/mock';
   import type { Point, Route, Trip } from '../lib/types';
@@ -43,6 +43,10 @@
         trip = fallback;
         route = mockRouteByID(fallback.route_id) ?? null;
         error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.trip.apiFallback}`;
+      } else if (caught instanceof ApiError && caught.status === 404) {
+        // A missing trip is not an API failure: the empty state below says it
+        // in plain language, so there is no need for a raw server message.
+        error = '';
       } else {
         error = errorMessage(caught);
       }
@@ -76,7 +80,7 @@
         {copy.trip.title} {trip ? trip.vehicle_id : ''}
       </h1>
       <p class="mt-1 text-sm text-muted">
-        {route ? route.name : copy.common.loading}
+        {route ? route.name : loading ? copy.common.loading : ''}
       </p>
     </div>
     {#if trip}
