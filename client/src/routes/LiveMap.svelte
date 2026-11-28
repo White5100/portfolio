@@ -59,15 +59,37 @@
     events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
   );
   const eventCount = $derived(visibleEvents.length);
+  function busNumber(vehicleID: string): string {
+    return vehicleID.replace(/^bus-/, '');
+  }
+
   // Only the search box narrows the fleet. Selecting a bus must not hide the
   // others: otherwise the picker shows only buses of that one route and it
   // looks like the whole city drives a single route.
   const filteredBuses = $derived(
     buses.filter((bus) => {
-      const search = query.trim().toLowerCase();
-      return search === '' || bus.vehicle_id.toLowerCase().includes(search);
+      const needle = query.trim().replace(/^#/, '');
+      return needle === '' || busNumber(bus.vehicle_id).includes(needle);
     }),
   );
+
+  // Номер без лишних символов выбирает автобус сразу: «88» -> «Автобус 88».
+  $effect(() => {
+    const needle = query.trim().replace(/^#/, '');
+    if (!/^\d+$/.test(needle)) {
+      return;
+    }
+    const match = buses.find((bus) => busNumber(bus.vehicle_id) === needle);
+    if (match && selectedVehicle !== match.vehicle_id) {
+      selectedVehicle = match.vehicle_id;
+    }
+  });
+
+  function pickBus(vehicleID: string): void {
+    selectedVehicle = vehicleID;
+    query = busNumber(vehicleID);
+    busMenuOpen = false;
+  }
 
   onMount(() => {
     void load();
@@ -391,9 +413,6 @@
     <div>
       <div class="flex flex-wrap items-center gap-2">
         <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.live.title}</h1>
-        <span class="rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning">
-          {copy.live.synthetic}
-        </span>
       </div>
       <p class="mt-1 text-sm text-muted">{copy.live.subtitle}</p>
     </div>
@@ -493,6 +512,7 @@
                   class="block w-full px-3 py-2 text-left text-sm text-muted transition hover:bg-surface-2"
                   onclick={() => {
                     selectedVehicle = '';
+                    query = '';
                     busMenuOpen = false;
                   }}
                 >
@@ -506,10 +526,7 @@
                     class={`flex w-full flex-col items-start px-3 py-2 text-left transition hover:bg-surface-2 ${
                       bus.vehicle_id === selectedVehicle ? 'bg-accent/10' : ''
                     }`}
-                    onclick={() => {
-                      selectedVehicle = bus.vehicle_id;
-                      busMenuOpen = false;
-                    }}
+                    onclick={() => pickBus(bus.vehicle_id)}
                   >
                     <span class="text-sm text-text">{busLabel(bus.vehicle_id)}</span>
                     <span class="text-[11px] text-muted">{routeName(bus.route_id)}</span>
@@ -589,9 +606,7 @@
           {selectedVehicle}
           highlightRoute={selectedRoute}
           deviationThresholdM={50}
-          onselect={(vehicleID) => {
-            selectedVehicle = vehicleID;
-          }}
+          onselect={(vehicleID) => pickBus(vehicleID)}
           onclear={() => (selectedVehicle = '')}
         />
       </div>
@@ -662,25 +677,6 @@
         {/if}
       </div>
 
-      {#if scenario}
-        <div class="rounded-xl border border-border bg-surface p-3 text-xs text-muted">
-          <div class="flex justify-between gap-2">
-            <span>{copy.live.scenario}</span>
-            <span class="text-text">{scenario.id}</span>
-          </div>
-          <div class="mt-1 flex justify-between gap-2">
-            <span>{copy.common.seedLabel}</span>
-            <span class="text-text">{scenario.seed}</span>
-          </div>
-          <div class="mt-1 flex flex-wrap gap-1">
-            {#each scenario.params.events as event}
-              <span class="rounded border border-border px-1.5 py-0.5 text-[10px]">
-                {eventLabels[event] ?? event}
-              </span>
-            {/each}
-          </div>
-        </div>
-      {/if}
     </aside>
   </div>
 </section>

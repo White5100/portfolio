@@ -71,3 +71,57 @@ select {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
 }
+
+/* --- Тёмная тема ---------------------------------------------------------- */
+html[data-theme="dark"] {
+  --color-bg: #0a1120;
+  --color-surface: #111a2b;
+  --color-surface-2: #162034;
+  --color-border: #25324a;
+  --color-text: #e7eefb;
+  --color-muted: #98a8c2;
+  --color-accent: #5b9bff;
+  --color-accent-soft: #16304f;
+  --color-danger: #ff6b6b;
+  --color-warning: #f0b45b;
+  --color-success: #4cd08a;
+  --color-outlier: #b48cff;
+  --color-route: #5b9bff;
+  --color-track: #93a6c4;
+  --color-direction-back: #2dd4bf;
+  --color-map-bg: #0d1626;
+  --color-map-water: #12263f;
+  --color-map-park: #16301f;
+  --color-map-road: #22304a;
+  --color-map-road-edge: #2b3a55;
+  --color-map-road-major: #4a3f22;
+  --color-map-building: #1a2438;
+  --color-map-signal: #e7eefb;
+}
+
+html[data-theme="dark"] .map-basemap {
+  filter: invert(1) hue-rotate(180deg) brightness(0.6) contrast(0.95) saturate(0.35);
+  opacity: 0.55;
+}
+
+/* Волна переключения темы: круг расходится от кнопки. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}

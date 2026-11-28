@@ -77,6 +77,8 @@ export const copy = {
     kmh: 'км/ч',
     groundTruth: 'ground truth',
     apiUnavailable: 'API недоступен',
+    themeDark: 'Тёмная тема',
+    themeLight: 'Светлая тема',
     seedLabel: 'Зерно генератора',
     seedHint: 'Одно и то же число даёт одинаковый набор автобусов и событий',
     segment: 'Участок',
@@ -270,7 +272,7 @@ export const copy = {
   filters: {
     title: 'Автобусы',
     search: 'Поиск по номеру',
-    placeholder: 'Например, bus-17',
+    placeholder: 'Номер автобуса, например 17',
     allRoutes: 'Все маршруты',
     found: 'Найдено',
     empty: 'Ничего не найдено',

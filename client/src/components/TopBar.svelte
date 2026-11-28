@@ -26,6 +26,52 @@
     }
   }
 
+
+  type Theme = 'light' | 'dark';
+  let theme = $state<Theme>('light');
+
+  onMount(() => {
+    const stored = localStorage.getItem('rp-theme');
+    const initial: Theme = stored === 'dark' ? 'dark' : 'light';
+    theme = initial;
+    document.documentElement.dataset.theme = initial;
+  });
+
+  // Переключение темы волной из точки клика (View Transitions API).
+  function toggleTheme(event: MouseEvent): void {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    const apply = (): void => {
+      theme = next;
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('rp-theme', next);
+    };
+
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => { ready: Promise<void> };
+    };
+    if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      apply();
+      return;
+    }
+
+    const transition = doc.startViewTransition(apply);
+    const x = event.clientX;
+    const y = event.clientY;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    void transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
+        },
+        {
+          duration: 650,
+          easing: 'cubic-bezier(.4, 0, .2, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      );
+    });
+  }
+
   const modeLabel = $derived(
     mode === 'live' ? copy.common.apiOk : mode === 'loading' ? '…' : copy.common.demoMode,
   );
@@ -55,13 +101,24 @@
     </a>
 
     <div class="flex shrink-0 items-center gap-2">
-      {#if health?.commit}
-        <span
-          class="hidden rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-muted md:inline"
-        >
-          {health.commit}
-        </span>
-      {/if}
+      <button
+        type="button"
+        class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface-2 text-muted transition hover:text-text"
+        aria-label={theme === 'dark' ? copy.common.themeLight : copy.common.themeDark}
+        title={theme === 'dark' ? copy.common.themeLight : copy.common.themeDark}
+        onclick={toggleTheme}
+      >
+        {#if theme === 'dark'}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" stroke-linecap="round" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" stroke-linejoin="round" />
+          </svg>
+        {/if}
+      </button>
       <span class={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${modeClass}`}>
         <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
         {modeLabel}
