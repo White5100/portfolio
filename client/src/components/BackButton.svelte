@@ -1,18 +1,8 @@
 <script lang="ts">
   import { copy } from '../lib/i18n';
-  import { navigate } from '../lib/router.svelte';
+  import { goBack } from '../lib/router.svelte';
 
   let { label = copy.common.back }: { label?: string } = $props();
-
-  function goBack(): void {
-    // Prefer real browser history so the button returns to the previous screen,
-    // not always to the map. A direct open has nothing to go back to.
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-      return;
-    }
-    navigate('/');
-  }
 </script>
 
 <button
