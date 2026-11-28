@@ -23,7 +23,6 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/api/trips/{id}/points` | Фактический GPS-трек рейса |
 | `GET` | `/api/reports/trips` | Отчёт по рейсам (JSON) |
 | `GET` | `/api/reports/trips.csv` | Отчёт CSV |
-| `GET` | `/api/export/trips.json` | Экспорт JSON |
 
 ## Внутренний API
 
