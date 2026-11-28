@@ -1,0 +1,12 @@
+[Unit]
+Description=RouteProof deploy from main
+Documentation=https://github.com/niktar411/HAKATON-28-11-2026
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/routeproof-deploy
+Environment=COMPOSE_PARALLEL_LIMIT=1
+TimeoutStartSec=3600
+Nice=10
