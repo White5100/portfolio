@@ -36,7 +36,7 @@
 </script>
 
 <article class="rounded-xl border border-border bg-surface p-3">
-  <div class={`flex items-start justify-between gap-2 ${dismissible ? 'pr-7' : ''}`}>
+  <div class={`flex items-start justify-between gap-2 ${dismissible ? 'pr-8' : ''}`}>
     <div class="min-w-0">
       <div class="text-sm font-medium">{label}</div>
       <div class="text-[11px] text-muted">

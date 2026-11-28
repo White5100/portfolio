@@ -811,7 +811,7 @@
                 </button>
                 <button
                   type="button"
-                  class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-md bg-surface/80 text-base leading-none text-muted transition hover:bg-surface-2 hover:text-danger"
+                  class="absolute top-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-md bg-surface/80 text-lg leading-none text-muted transition hover:bg-surface-2 hover:text-danger"
                   aria-label={`${copy.live.removeEvent}: ${eventLabels[event.type] ?? event.type}`}
                   title={copy.live.removeEvent}
                   onclick={(clicked) => {

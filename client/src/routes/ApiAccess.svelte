@@ -151,12 +151,12 @@ curl -X POST https://cool-domain.online/api/scenarios \\
                   {endpoint.method}
                 </span>
               </td>
-              <td class="px-2 py-2 font-mono text-[11px] text-text">{endpoint.path}</td>
+              <td class="px-2 py-2 font-mono text-[11px] whitespace-nowrap text-text">{endpoint.path}</td>
               <td class="px-2 py-2 text-muted">{endpoint.text}</td>
               <td class="px-2 py-2 text-right">
                 <button
                   type="button"
-                  class="rounded border border-border px-2 py-1 text-[10px] text-muted hover:text-text"
+                  class="rounded border border-border px-2 py-1.5 text-[10px] text-muted hover:text-text"
                   onclick={() => void copyText(`https://cool-domain.online${endpoint.path}`, endpoint.path)}
                 >
                   {copied === endpoint.path ? copy.api.copied : copy.api.copy}

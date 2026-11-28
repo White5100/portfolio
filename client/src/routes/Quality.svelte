@@ -167,7 +167,7 @@
         onchange={applyThreshold}
         disabled={rechecking}
         aria-label={copy.quality.whatIf}
-        class="mt-3 w-full accent-[var(--color-accent)]"
+        class="mt-3 h-6 w-full cursor-pointer accent-[var(--color-accent)]"
       />
       <p class="mt-2 text-[11px] text-muted">
         {#if rechecking}
