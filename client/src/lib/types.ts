@@ -117,6 +117,16 @@ export interface Quality {
   detected: number;
 }
 
+/** Result of a what-if recompute with different rule thresholds. */
+export interface RecheckResult {
+  scenario_id: string;
+  quality: Quality;
+  trips_pass: number;
+  trips_fail: number;
+  events: number;
+  config: Record<string, number>;
+}
+
 export interface Health {
   service: string;
   status: string;

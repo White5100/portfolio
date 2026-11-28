@@ -2,6 +2,7 @@ import type {
   Health,
   Point,
   Quality,
+  RecheckResult,
   Route,
   Scenario,
   ScenarioCreated,
@@ -71,6 +72,11 @@ export const api = {
     request<Trip[]>(`/trips${scenarioID ? `?scenario_id=${encodeURIComponent(scenarioID)}` : ''}`),
   trip: (id: string) => request<Trip>(`/trips/${id}`),
   tripPoints: (id: string) => request<Point[]>(`/trips/${id}/points`),
+  recheck: (id: string, thresholds: Record<string, number>) =>
+    request<RecheckResult>(`/scenarios/${id}/recheck`, {
+      method: 'POST',
+      body: JSON.stringify(thresholds),
+    }),
   reportURL: (scenarioID: string, format: 'json' | 'csv') =>
     `${base}/reports/trips${format === 'csv' ? '.csv' : ''}?scenario_id=${encodeURIComponent(scenarioID)}`,
 };

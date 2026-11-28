@@ -124,3 +124,36 @@ func TestEventsCarrySegmentAndThreshold(t *testing.T) {
 		}
 	}
 }
+
+// What-if must actually change detection: with a threshold above the planted
+// 304 m deviation the event disappears and recall drops below one.
+func TestDeviationThresholdChangesDetection(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+		Name:      "whatif",
+		BusCount:  100,
+		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
+		Seed:      42,
+		DurationS: 3600,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	base := DefaultConfig()
+	_, _, strict := Check("whatif", routes, points, groundTruth, base)
+	if strict.Matched != 4 {
+		t.Fatalf("expected 4 matched with default thresholds, got %d", strict.Matched)
+	}
+
+	relaxed := base
+	relaxed.DeviationThresholdM = 400 // above the planted 304 m deviation
+	_, _, loose := Check("whatif", routes, points, groundTruth, relaxed)
+	if loose.Matched >= strict.Matched {
+		t.Fatalf("threshold 400 m did not change detection: %d vs %d", loose.Matched, strict.Matched)
+	}
+	if loose.Recall >= 1 {
+		t.Fatalf("expected recall below 1 after relaxing the threshold, got %.2f", loose.Recall)
+	}
+}

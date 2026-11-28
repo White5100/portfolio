@@ -3,7 +3,9 @@ package checker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -33,6 +35,7 @@ func NewHandler(store *Store, simulatorURL, routesURL, internalToken string) *Ha
 
 func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.Handler) {
 	mux.Handle("POST /internal/check", internal(http.HandlerFunc(h.check)))
+	mux.Handle("POST /internal/scenarios/{id}/recheck", internal(http.HandlerFunc(h.recheck)))
 	mux.Handle("GET /internal/trips", internal(http.HandlerFunc(h.list)))
 	mux.Handle("GET /internal/trips/{id}", internal(http.HandlerFunc(h.get)))
 	mux.Handle("GET /internal/trips/{id}/events", internal(http.HandlerFunc(h.events)))
@@ -75,6 +78,93 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 		"scenario_id": request.ScenarioID,
 		"trips":       trips,
 		"quality":     quality,
+	})
+}
+
+// checkOverrides carries optional rule thresholds for a what-if recompute.
+type checkOverrides struct {
+	DeviationM         *float64 `json:"deviation_threshold_m"`
+	MinDurationS       *int     `json:"min_duration_s"`
+	GPSGapS            *int     `json:"gps_gap_s"`
+	StopRadiusM        *float64 `json:"stop_radius_m"`
+	ScheduleToleranceS *int     `json:"schedule_tolerance_s"`
+}
+
+func (o checkOverrides) config() Config {
+	cfg := DefaultConfig()
+	if o.DeviationM != nil && *o.DeviationM > 0 {
+		cfg.DeviationThresholdM = *o.DeviationM
+	}
+	if o.MinDurationS != nil && *o.MinDurationS > 0 {
+		cfg.DeviationMinDurationS = *o.MinDurationS
+	}
+	if o.GPSGapS != nil && *o.GPSGapS > 0 {
+		cfg.GPSGapS = *o.GPSGapS
+	}
+	if o.StopRadiusM != nil && *o.StopRadiusM > 0 {
+		cfg.StopRadiusM = *o.StopRadiusM
+	}
+	if o.ScheduleToleranceS != nil && *o.ScheduleToleranceS > 0 {
+		cfg.ScheduleToleranceS = *o.ScheduleToleranceS
+	}
+	return cfg
+}
+
+// recheck recomputes trips, verdicts and quality with different rule thresholds
+// without regenerating the scenario: the "what-if" step for the jury.
+func (h *Handler) recheck(w http.ResponseWriter, r *http.Request) {
+	scenarioID := r.PathValue("id")
+
+	var overrides checkOverrides
+	if err := json.NewDecoder(r.Body).Decode(&overrides); err != nil && !errors.Is(err, io.EOF) {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid threshold overrides")
+		return
+	}
+	cfg := overrides.config()
+
+	var scenario model.Scenario
+	if err := h.fetchJSON(r.Context(), h.simulatorURL+"/internal/scenarios/"+scenarioID, &scenario); err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		return
+	}
+	var points []model.Point
+	if err := h.fetchJSON(r.Context(), h.simulatorURL+"/internal/scenarios/"+scenarioID+"/points", &points); err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		return
+	}
+	var routes []model.Route
+	if err := h.fetchJSON(r.Context(), h.routesURL+"/internal/routes", &routes); err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		return
+	}
+
+	trips, events, quality := Check(scenarioID, routes, points, scenario.GroundTruth, cfg)
+	if err := h.store.Save(r.Context(), scenarioID, trips, events, quality); err != nil {
+		slog.WarnContext(r.Context(), "persist recomputed result failed", "error", err)
+	}
+
+	pass, fail := 0, 0
+	for _, trip := range trips {
+		if trip.Verdict == "pass" {
+			pass++
+		} else {
+			fail++
+		}
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"scenario_id": scenarioID,
+		"quality":     quality,
+		"trips_pass":  pass,
+		"trips_fail":  fail,
+		"events":      len(events),
+		"config": map[string]any{
+			"deviation_threshold_m": cfg.DeviationThresholdM,
+			"min_duration_s":        cfg.DeviationMinDurationS,
+			"gps_gap_s":             cfg.GPSGapS,
+			"stop_radius_m":         cfg.StopRadiusM,
+			"schedule_tolerance_s":  cfg.ScheduleToleranceS,
+		},
 	})
 }
 

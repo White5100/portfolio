@@ -12,6 +12,10 @@
   let trips = $state<Trip[]>([]);
   let loading = $state(true);
   let error = $state('');
+  let demo = $state(false);
+  let threshold = $state(50);
+  let rechecking = $state(false);
+  let recheckSummary = $state<{ pass: number; fail: number; events: number } | null>(null);
 
   onMount(async () => {
     loading = true;
@@ -39,6 +43,31 @@
     scenario = mockScenario;
     quality = mockQuality;
     trips = mockTrips;
+    demo = true;
+  }
+
+  // What-if: recompute events and verdicts with another deviation threshold.
+  // The scenario is not regenerated, so the jury sees the rule at work.
+  async function applyThreshold(): Promise<void> {
+    if (!scenario || demo) {
+      return;
+    }
+    rechecking = true;
+    error = '';
+    try {
+      const result = await api.recheck(scenario.id, { deviation_threshold_m: threshold });
+      quality = result.quality;
+      recheckSummary = {
+        pass: result.trips_pass,
+        fail: result.trips_fail,
+        events: result.events,
+      };
+      trips = await api.trips(scenario.id);
+    } catch (caught) {
+      error = errorMessage(caught);
+    } finally {
+      rechecking = false;
+    }
   }
 
   const detectedEvents = $derived(trips.flatMap((trip) => trip.events ?? []));
@@ -93,6 +122,40 @@
         hint={`${copy.quality.detected}: ${quality.detected}, ${copy.quality.falsePositives}: ${quality.false_positives}`}
         tone={quality.missed === 0 && quality.false_positives === 0 ? 'success' : 'warning'}
       />
+    </div>
+
+    <div class="rounded-lg border border-border bg-surface p-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold">{copy.quality.whatIf}</h2>
+          <p class="mt-1 text-[11px] text-muted">{copy.quality.whatIfHint}</p>
+        </div>
+        <span class="text-sm font-medium tabular-nums">
+          {threshold} {copy.common.meters}
+        </span>
+      </div>
+      <input
+        type="range"
+        min="50"
+        max="400"
+        step="25"
+        bind:value={threshold}
+        onchange={applyThreshold}
+        disabled={demo || rechecking}
+        aria-label={copy.quality.whatIf}
+        class="mt-3 w-full accent-[var(--color-accent)]"
+      />
+      <p class="mt-2 text-[11px] text-muted">
+        {#if rechecking}
+          {copy.quality.recalculating}
+        {:else if recheckSummary}
+          {copy.quality.recheckResult}: {recheckSummary.pass} {copy.common.pass} /
+          {recheckSummary.fail} {copy.common.fail} · {recheckSummary.events}
+          {copy.quality.eventsShort}
+        {:else}
+          {copy.quality.whatIfIdle}
+        {/if}
+      </p>
     </div>
 
     <div class="rounded-lg border border-border bg-surface">
