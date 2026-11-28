@@ -66,8 +66,21 @@
     scenario = await api.scenario(id);
     events = scenario.ground_truth;
     await refreshState(id);
+    await loadDetectedEvents(id);
     startPolling(id);
     demo = false;
+  }
+
+  async function loadDetectedEvents(id: string): Promise<void> {
+    try {
+      const trips = await api.trips(id);
+      const detected = trips.flatMap((trip) => trip.events ?? []);
+      if (detected.length > 0) {
+        events = detected;
+      }
+    } catch {
+      // Keep the ground truth as a fallback for the event feed.
+    }
   }
 
   async function refreshState(id: string): Promise<void> {
@@ -102,6 +115,7 @@
       events = scenario.ground_truth;
       await api.startScenario(created.id);
       await refreshState(created.id);
+      await loadDetectedEvents(created.id);
       startPolling(created.id);
       demo = false;
     } catch (caught) {
