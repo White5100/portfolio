@@ -1,8 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { loadTrafficLights } from '../lib/api';
-  import { busLabel, copy } from '../lib/i18n';
+  import { copy } from '../lib/i18n';
   import type { EventItem, Point, Route, TrafficLight } from '../lib/types';
+  import BusLayer from './map/BusLayer.svelte';
+  import IncidentLayer from './map/IncidentLayer.svelte';
+  import MapBackground from './map/MapBackground.svelte';
+  import MapLegend from './map/MapLegend.svelte';
+  import MapOverlay from './map/MapOverlay.svelte';
+  import RouteLayer from './map/RouteLayer.svelte';
+  import TrackLayer from './map/TrackLayer.svelte';
 
   type Props = {
     routes?: Route[];
@@ -645,6 +652,12 @@
   }
 
   const selectedBus = $derived(busMarkers.find((bus) => bus.vehicle_id === selectedVehicle) ?? null);
+  const selectedRouteName = $derived(
+    selectedBus?.route_id
+      ? (routes.find((route) => route.id === selectedBus.route_id)?.name ?? selectedBus.route_id)
+          .replace(/^Маршрут\s*/, '')
+      : '',
+  );
   const selectedBackward = $derived(selectedBus ? !selectedBus.forward : false);
   const hoveredBus = $derived(busMarkers.find((bus) => bus.vehicle_id === hovered) ?? null);
   const directionColor = $derived(
@@ -763,271 +776,32 @@
     >
       <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
-        <g class="map-basemap">
-          {#if frameW < 900}
-            <image
-              href="/map/surgut-wide.webp"
-              x={wide.x}
-              y={wide.y}
-              width={wide.width}
-              height={wide.height}
-              preserveAspectRatio="none"
-            />
-          {/if}
-          <image
-            href="/map/surgut-network.webp"
-            x={sprite.x}
-            y={sprite.y}
-            width={sprite.width}
-            height={sprite.height}
-            preserveAspectRatio="none"
-          />
-          {#if scale >= 1.5}
-            <image
-              href="/map/surgut-detail.webp"
-              x={detail.x}
-              y={detail.y}
-              width={detail.width}
-              height={detail.height}
-              preserveAspectRatio="none"
-            />
-          {/if}
-        </g>
+        <MapBackground {frameW} {scale} {wide} {sprite} {detail} />
 
-        {#each routePaths as route (route.id)}
-          {@const dimmed = highlightRoute !== '' && route.id !== highlightRoute}
-          <polyline
-            points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke="var(--color-surface)"
-            stroke-width={dimmed ? 6 : 10}
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            opacity={dimmed ? 0.35 : 1}
-            vector-effect="non-scaling-stroke"
-          />
-          <polyline
-            points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke={routeStroke(route.id)}
-            stroke-width={dimmed ? 2 : 5}
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            opacity={dimmed ? 0.25 : 1}
-            vector-effect="non-scaling-stroke"
-          />
-          {#if !dimmed && (highlightRoute !== '' || scale >= 3)}
-            {#each route.stops as stop (stop.id)}
-              <circle
-                cx={stop.x}
-                cy={stop.y}
-                r={(3.2 * unit) / scale}
-                fill="var(--color-surface)"
-                stroke={routeStroke(route.id)}
-                stroke-width={(1.4 * unit) / scale}
-              />
-            {/each}
-          {:else if highlightRoute === '' && scale >= 2}
-            {#each route.stops as stop (stop.id)}
-              <circle
-                cx={stop.x}
-                cy={stop.y}
-                r={(1.5 * unit) / scale}
-                fill={routeStroke(route.id)}
-                opacity="0.4"
-              />
-            {/each}
-          {/if}
-        {/each}
+        <RouteLayer {routePaths} {highlightRoute} {scale} {unit} {routeStroke} />
 
-        {#each incidentSegments as segment (segment.key)}
-          <polyline
-            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke="var(--color-surface)"
-            stroke-width="9"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            opacity="0.9"
-            vector-effect="non-scaling-stroke"
-          />
-          <polyline
-            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke={segment.color}
-            stroke-width="5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            vector-effect="non-scaling-stroke"
-          />
-        {/each}
+        <IncidentLayer {incidentSegments} {lightMarkers} {scale} {unit} />
 
-        {#each lightMarkers as light (light.id)}
-          {#if scale >= 8}
-            <g
-              transform={`translate(${light.x} ${light.y}) scale(${unit / scale})`}
-              pointer-events="none"
-            >
-              <rect
-                x="-3.5"
-                y="-6"
-                width="7"
-                height="12"
-                rx="2"
-                fill="var(--color-map-signal)"
-                stroke="var(--color-surface)"
-                stroke-width="1"
-              />
-              <circle cx="0" cy="-3.6" r="1.4" fill="var(--color-danger)" />
-              <circle cx="0" cy="0" r="1.4" fill="var(--color-warning)" />
-              <circle cx="0" cy="3.6" r="1.4" fill="var(--color-success)" />
-            </g>
-          {:else if scale >= 4}
-            <circle
-              cx={light.x}
-              cy={light.y}
-              r={(2 * unit) / scale}
-              fill="var(--color-map-signal)"
-              stroke="var(--color-surface)"
-              stroke-width={(0.8 * unit) / scale}
-              pointer-events="none"
-            />
-          {/if}
-        {/each}
+        <TrackLayer
+          {trackPath}
+          {trackOff}
+          {arrowMarkers}
+          {selectedArrow}
+          {directionColor}
+          {scale}
+          {unit}
+        />
 
-        {#if trackPath.length > 1}
-          <polyline
-            points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke="var(--color-surface)"
-            stroke-width="9"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            opacity="0.9"
-            vector-effect="non-scaling-stroke"
-          />
-          <polyline
-            points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
-            fill="none"
-            stroke="var(--color-track)"
-            stroke-width="4"
-            stroke-dasharray="10 7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            vector-effect="non-scaling-stroke"
-          />
-        {/if}
+        <BusLayer
+          {busMarkers}
+          {selectedVehicle}
+          {hovered}
+          {unit}
+          {scale}
+          onselect={(vehicleID) => onselect(vehicleID)}
+          onhover={(vehicleID) => (hovered = vehicleID)}
+        />
 
-        {#each trackPath as point, index}
-          {#if index > 0 && (trackOff[index - 1] || trackOff[index])}
-            <line
-              x1={trackPath[index - 1].x}
-              y1={trackPath[index - 1].y}
-              x2={point.x}
-              y2={point.y}
-              stroke="var(--color-danger)"
-              stroke-width="6"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-            />
-          {/if}
-        {/each}
-
-        {#if arrowMarkers.length > 0}
-          {#each arrowMarkers as arrow}
-            <g
-              transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${unit / scale})`}
-              pointer-events="none"
-            >
-              <path
-                d="M 8 0 L -5 -5 L -5 5 Z"
-                fill={directionColor}
-                stroke="var(--color-surface)"
-                stroke-width="1.3"
-                stroke-linejoin="round"
-              />
-            </g>
-          {/each}
-        {/if}
-
-        {#if selectedArrow}
-          <g
-            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${unit / scale})`}
-            pointer-events="none"
-          >
-            <path
-              d="M 9 0 L -5 -5 L -5 5 Z"
-              fill={selectedArrow.color}
-              stroke="var(--color-surface)"
-              stroke-width="1.4"
-              stroke-linejoin="round"
-            />
-          </g>
-        {/if}
-
-        {#each busMarkers as bus (bus.vehicle_id)}
-          {#if bus.offRoute && bus.routeX !== null && bus.routeY !== null}
-            <line
-              x1={bus.routeX}
-              y1={bus.routeY}
-              x2={bus.rawX}
-              y2={bus.rawY}
-              stroke="var(--color-danger)"
-              stroke-width="2.5"
-              stroke-dasharray="5 4"
-              stroke-linecap="round"
-              opacity="0.9"
-              vector-effect="non-scaling-stroke"
-            />
-          {/if}
-        {/each}
-
-        {#each busMarkers as bus (bus.vehicle_id)}
-          {@const color = bus.offRoute
-            ? 'var(--color-danger)'
-            : bus.outlier
-              ? 'var(--color-warning)'
-              : bus.forward
-                ? 'var(--color-route)'
-                : 'var(--color-direction-back)'}
-          <g
-            role="button"
-            tabindex="0"
-            data-vehicle-id={bus.vehicle_id}
-            aria-label={bus.offRoute ? `${bus.vehicle_id} — ${copy.map.deviation}` : bus.vehicle_id}
-            class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            onpointerenter={(event) => {
-              if (event.pointerType === 'mouse') {
-                hovered = bus.vehicle_id;
-              }
-            }}
-            onpointerleave={() => (hovered = '')}
-            onkeydown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                onselect(bus.vehicle_id);
-              }
-            }}
-          >
-            <circle cx={bus.x} cy={bus.y} r={(14 * unit) / scale} fill="transparent" />
-            <circle
-              cx={bus.x}
-              cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 10 : 8) * unit) /
-                scale}
-              fill={color}
-              opacity={bus.offRoute || bus.outlier ? 0.25 : 0.16}
-            />
-            <circle
-              cx={bus.x}
-              cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle ? 6 : bus.offRoute ? 5.2 : 4.5) * unit) / scale}
-              fill={color}
-              stroke="var(--color-surface)"
-              stroke-width={(2 * unit) / scale}
-            />
-          </g>
-        {/each}
 
         {#each eventMarkers as marker}
           <circle
@@ -1082,104 +856,19 @@
       </g>
     </svg>
 
-    {#if selectedBus}
-      <div
-        class="absolute top-2 left-2 z-10 flex max-w-[calc(100%-5.5rem)] items-center gap-2 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
-      >
-        <span
-          class="h-2 w-2 shrink-0 rounded-full"
-          class:bg-danger={selectedBus.offRoute}
-          class:bg-warning={selectedBus.outlier}
-          class:bg-route={!selectedBus.offRoute && !selectedBus.outlier && selectedBus.forward}
-          class:bg-direction-back={!selectedBus.offRoute && !selectedBus.outlier && !selectedBus.forward}
-        ></span>
-        <span class="truncate font-semibold text-text">{busLabel(selectedBus.vehicle_id)}</span>
-        {#if selectedBus.route_id}
-          <span class="hidden truncate text-[11px] text-muted sm:inline">
-            {(routes.find((r) => r.id === selectedBus?.route_id)?.name ?? selectedBus.route_id)?.replace(/^Маршрут\s*/, '')}
-          </span>
-        {/if}
-        <button
-          type="button"
-          class="ml-1 grid h-6 w-6 shrink-0 place-items-center rounded-md text-base leading-none text-muted hover:bg-surface-2 hover:text-text"
-          aria-label={copy.map.clearSelection}
-          title={copy.map.clearSelection}
-          onclick={onclear}
-        >
-          ×
-        </button>
-      </div>
-    {/if}
-
-    {#if hoveredBus && hoveredPos}
-      <div
-        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[125%] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs shadow-lg"
-        style={`left:${hoveredPos.left}px; top:${hoveredPos.top}px`}
-      >
-        <div class="font-semibold text-text">{busLabel(hoveredBus.vehicle_id)}</div>
-        <div class="text-[11px] text-muted">
-          {Math.round(hoveredBus.speed_kmh)} {copy.common.kmh}
-          {#if hoveredBus.route_id}
-            · {hoveredBus.route_id}
-          {/if}
-        </div>
-      </div>
-    {/if}
+    <MapOverlay
+      {selectedBus}
+      {selectedRouteName}
+      {hoveredBus}
+      {hoveredPos}
+      {onclear}
+    />
   {/if}
 </div>
 
-{#if routes.length > 0 || track.length > 0}
-  <div
-    class="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[10px] text-muted sm:gap-x-3 sm:gap-y-1 sm:px-3 sm:py-2 sm:text-[11px]"
-  >
-    <span class="flex items-center gap-1.5">
-      <span class="h-1 w-4 rounded-full bg-route"></span>{copy.map.planned}
-    </span>
-    <span class="flex items-center gap-1.5">
-      <span class="h-0.5 w-4 border-t-2 border-dashed border-track"></span>{copy.map.track}
-    </span>
-    <span class="flex items-center gap-1.5">
-      <span class="h-2 w-2 rounded-full border-2 border-route bg-surface"></span>{copy.map.stop}
-    </span>
-    <span class="flex items-center gap-1.5">
-      <span class="h-2 w-2 rounded-full bg-route"></span>{copy.map.forward}
-    </span>
-    <span class="flex items-center gap-1.5">
-      <span class="h-2 w-2 rounded-full bg-direction-back"></span>{copy.map.backward}
-    </span>
-    <span class="flex items-center gap-1.5">
-      <svg viewBox="0 0 10 14" class="h-3 w-2.5" aria-hidden="true">
-        <rect
-          x="1"
-          y="0.5"
-          width="8"
-          height="13"
-          rx="2"
-          fill="var(--color-map-signal)"
-          stroke="var(--color-muted)"
-          stroke-width="0.6"
-        />
-        <circle cx="5" cy="4" r="1.3" fill="var(--color-danger)" />
-        <circle cx="5" cy="7" r="1.3" fill="var(--color-warning)" />
-        <circle cx="5" cy="10" r="1.3" fill="var(--color-success)" />
-      </svg>
-      {copy.map.trafficLight}
-    </span>
-    {#if deviationThresholdM > 0}
-      <span class="flex items-center gap-1.5">
-        <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviationSegment}
-      </span>
-    {/if}
-    <span class="hidden w-full text-[10px] leading-snug text-muted/80 sm:block">{copy.map.keyboardHint}</span>
-    <span class="w-full text-[10px] leading-snug text-muted/80 sm:hidden">{copy.map.touchHint}</span>
-    <a
-      class="ml-auto text-[10px] text-muted/80 hover:text-accent"
-      href="https://www.openstreetmap.org/copyright"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {copy.map.attribution}
-    </a>
-  </div>
-{/if}
+<MapLegend
+  routesCount={routes.length}
+  trackCount={track.length}
+  {deviationThresholdM}
+/>
 </div>
