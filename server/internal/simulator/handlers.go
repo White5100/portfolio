@@ -45,6 +45,7 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 	mux.Handle("POST /internal/scenarios/{id}/reset", internal(http.HandlerFunc(h.reset)))
 	mux.Handle("GET /internal/scenarios/{id}/state", internal(http.HandlerFunc(h.state)))
 	mux.Handle("GET /internal/scenarios/{id}/stream", internal(http.HandlerFunc(h.stream)))
+	mux.Handle("POST /internal/scenarios/{id}/incidents", internal(http.HandlerFunc(h.addIncident)))
 	mux.Handle("GET /internal/scenarios/{id}/points", internal(http.HandlerFunc(h.points)))
 	mux.Handle("POST /internal/import", internal(http.HandlerFunc(h.importTrack)))
 }
@@ -280,6 +281,61 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"id": id, "status": "generated"})
+}
+
+// addIncident добавляет ещё один заложенный инцидент в существующий сценарий:
+// жюри выбирает тип, симулятор пересобирает движение и запускает проверку.
+func (h *Handler) addIncident(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Type      string `json:"type"`
+		DurationS int    `json:"duration_s"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Type == "" {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "type is required")
+		return
+	}
+	scenario, ok := h.store.Get(r.PathValue("id"))
+	if !ok {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	routes, err := h.loadRoutes(r.Context())
+	if err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		return
+	}
+	selected := selectRoutes(routes, scenario.Params.RouteIDs)
+	if len(selected) == 0 {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "scenario has no routes")
+		return
+	}
+
+	params := scenario.Params
+	params.Events = append(append([]string{}, params.Events...), request.Type)
+	// По одному инциденту на тип: последняя шина получает добавленный тип.
+	params.IncidentCount = len(params.Events)
+
+	points, groundTruth, err := Generate(selected, params)
+	if err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "generation_failed", err.Error())
+		return
+	}
+
+	scenario.Params = params
+	scenario.GroundTruth = groundTruth
+	if err := h.store.Create(r.Context(), scenario, points); err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", err.Error())
+		return
+	}
+	h.runCheck(r.Context(), scenario.ID)
+
+	httpx.JSON(w, http.StatusCreated, map[string]any{
+		"id":                 scenario.ID,
+		"status":             scenario.Status,
+		"points":             len(points),
+		"ground_truth_count": len(groundTruth),
+		"added":              request.Type,
+	})
 }
 
 // stream отдаёт состояние сценария потоком (Server-Sent Events) раз в секунду.
