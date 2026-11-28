@@ -47,6 +47,20 @@ if [ ! -f "$ENV_FILE" ]; then
   exit 1
 fi
 
+set -a
+# shellcheck disable=SC1090
+. "$ENV_FILE"
+set +a
+
+set_env() {
+  local key="$1" value="$2"
+  if grep -q "^${key}=" "$ENV_FILE"; then
+    sed -i "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
+  else
+    printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
+  fi
+}
+
 compose() {
   docker compose --env-file "$ENV_FILE" \
     -f "$REPO_DIR/docker-compose.yml" \
@@ -83,10 +97,11 @@ else
   git checkout -B "$BRANCH" "origin/$BRANCH"
   git reset --hard "origin/$BRANCH"
   resolve_compose
-  export VERSION
-  export COMMIT
   VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0)"
   COMMIT="$(git rev-parse --short HEAD)"
+  set_env VERSION "$VERSION"
+  set_env COMMIT "$COMMIT"
+  export VERSION COMMIT
   COMPOSE_PARALLEL_LIMIT="$COMPOSE_PARALLEL_LIMIT" compose build --pull
   compose up -d --remove-orphans
   docker image prune -f >/dev/null
