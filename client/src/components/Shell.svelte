@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { copy } from '../lib/i18n';
   import SideNav from './SideNav.svelte';
   import TopBar from './TopBar.svelte';
 
@@ -14,4 +15,22 @@
       {@render children()}
     </main>
   </div>
+  <footer class="border-t border-border px-3 py-4 text-center text-xs text-muted lg:px-6">
+    <p>
+      {copy.footer.note} ·
+      <a
+        class="text-accent hover:underline"
+        href="https://gitlab.com/niktar411/routeproof"
+        target="_blank"
+        rel="noopener noreferrer">{copy.footer.source}</a
+      >
+      ·
+      <a
+        class="text-accent hover:underline"
+        href="https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md"
+        target="_blank"
+        rel="noopener noreferrer">{copy.footer.project}</a
+      >
+    </p>
+  </footer>
 </div>

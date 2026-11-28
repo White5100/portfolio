@@ -39,8 +39,8 @@
     loading = true;
     error = '';
     try {
-      routes = await api.routes();
-      const scenarios = await api.scenarios();
+      const [loadedRoutes, scenarios] = await Promise.all([api.routes(), api.scenarios()]);
+      routes = loadedRoutes;
       scenarios.sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
@@ -66,12 +66,14 @@
   }
 
   async function selectScenario(id: string): Promise<void> {
-    scenario = await api.scenario(id);
-    events = scenario.ground_truth;
-    await refreshState(id);
-    await loadDetectedEvents(id);
-    startPolling(id);
+    const [loadedScenario, state] = await Promise.all([api.scenario(id), api.state(id)]);
+    scenario = loadedScenario;
+    events = loadedScenario.ground_truth;
+    buses = state.buses;
     demo = false;
+    // Detected events and polling are not on the critical render path.
+    void loadDetectedEvents(id);
+    startPolling(id);
   }
 
   async function loadDetectedEvents(id: string): Promise<void> {
@@ -114,13 +116,17 @@
     error = '';
     try {
       const created = await api.createScenario(mockScenario.params);
-      scenario = await api.scenario(created.id);
-      events = scenario.ground_truth;
       await api.startScenario(created.id);
-      await refreshState(created.id);
-      await loadDetectedEvents(created.id);
-      startPolling(created.id);
+      const [loadedScenario, state] = await Promise.all([
+        api.scenario(created.id),
+        api.state(created.id),
+      ]);
+      scenario = loadedScenario;
+      events = loadedScenario.ground_truth;
+      buses = state.buses;
       demo = false;
+      void loadDetectedEvents(created.id);
+      startPolling(created.id);
     } catch (caught) {
       useMock();
       error = `${copy.live.generateFailed}: ${errorMessage(caught)}. ${copy.live.localDemo}`;

@@ -65,13 +65,24 @@
   {/if}
 
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-    <div class="space-y-4">
+    <form
+      class="space-y-4"
+      aria-label={copy.scenario.title}
+      toolname="create-routeproof-scenario"
+      tooldescription="Create a deterministic RouteProof bus telemetry scenario with routes and ground-truth events."
+      onsubmit={(event) => {
+        event.preventDefault();
+        void create();
+      }}
+    >
       <div class="grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-3">
         <label class="block text-xs text-muted">
           {copy.scenario.busCount}
           <input
             class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
             type="number"
+            name="bus_count"
+            toolparamdescription="Number of simulated buses, 1-500"
             min="1"
             max="500"
             bind:value={busCount}
@@ -82,6 +93,8 @@
           <input
             class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
             type="number"
+            name="seed"
+            toolparamdescription="Deterministic random seed for the scenario"
             bind:value={seed}
           />
         </label>
@@ -90,6 +103,8 @@
           <input
             class="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
             type="number"
+            name="duration_s"
+            toolparamdescription="Scenario duration in seconds, a multiple of 60"
             min="60"
             step="60"
             bind:value={duration}
@@ -107,6 +122,8 @@
           <div class="mt-3 flex flex-wrap gap-2">
             {#each routes as route}
               <button
+                type="button"
+                aria-pressed={selectedRoutes.includes(route.id)}
                 class={`rounded-lg border px-3 py-2 text-xs transition ${
                   selectedRoutes.includes(route.id)
                     ? 'border-accent/50 bg-accent/15 text-accent'
@@ -128,6 +145,8 @@
         <div class="mt-3 flex flex-wrap gap-2">
           {#each allEvents as event}
             <button
+              type="button"
+              aria-pressed={selectedEvents.includes(event)}
               class={`rounded-lg border px-3 py-2 text-xs transition ${
                 selectedEvents.includes(event)
                   ? 'border-warning/50 bg-warning/10 text-warning'
@@ -144,13 +163,13 @@
       </div>
 
       <button
+        type="submit"
         class="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-bg transition hover:opacity-90 disabled:opacity-50"
-        onclick={create}
         disabled={creating || selectedRoutes.length === 0 || selectedEvents.length === 0}
       >
         {creating ? copy.scenario.creating : copy.scenario.create}
       </button>
-    </div>
+    </form>
 
     <aside class="space-y-3">
       {#if created}

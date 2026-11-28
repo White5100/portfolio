@@ -1,0 +1,21 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "RouteProof",
+    "identifier": "did:web:cool-domain.online"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:cool-domain.online:routeproof:site",
+      "displayName": "RouteProof",
+      "type": "text/html",
+      "url": "https://cool-domain.online/"
+    },
+    {
+      "identifier": "urn:air:cool-domain.online:routeproof:llms",
+      "displayName": "RouteProof LLM guide",
+      "type": "text/markdown",
+      "url": "https://cool-domain.online/llms.txt"
+    }
+  ]
+}

@@ -7,7 +7,16 @@
   let health = $state<Health | null>(null);
   let mode = $state<'loading' | 'live' | 'demo'>('loading');
 
-  onMount(async () => {
+  onMount(() => {
+    // Health is useful but not needed for the first paint: run it after the
+    // initial render so it does not sit on the LCP critical path.
+    const timer = setTimeout(() => {
+      void loadHealth();
+    }, 0);
+    return () => clearTimeout(timer);
+  });
+
+  async function loadHealth(): Promise<void> {
     try {
       const result = await api.health();
       health = result;
@@ -15,7 +24,7 @@
     } catch {
       mode = 'demo';
     }
-  });
+  }
 
   const modeLabel = $derived(
     mode === 'live' ? 'API ok' : mode === 'loading' ? '…' : copy.common.demoMode,
