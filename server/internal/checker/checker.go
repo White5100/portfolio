@@ -16,6 +16,7 @@ type Config struct {
 	GPSGapS               int
 	StopRadiusM           float64
 	ScheduleToleranceS    int
+	ScheduleEarlyS        int
 }
 
 func DefaultConfig() Config {
@@ -23,8 +24,9 @@ func DefaultConfig() Config {
 		DeviationThresholdM:   50,
 		DeviationMinDurationS: 30,
 		GPSGapS:               60,
-		StopRadiusM:           30,
+		StopRadiusM:           60,
 		ScheduleToleranceS:    180,
+		ScheduleEarlyS:        60,
 	}
 }
 
@@ -159,7 +161,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	lastDelay := time.Time{}
 
 	for _, stop := range stops {
-		actual, found := firstPass(clean, stop)
+		actual, found := firstPass(clean, stop, cfg.StopRadiusM)
 		if !found {
 			missed++
 			continue
@@ -168,7 +170,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		planned := trip.ScheduledStart.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
 		delay := actual.Sub(planned).Seconds()
 		delaySum += delay
-		if delay >= -float64(cfg.ScheduleToleranceS) && delay <= float64(cfg.ScheduleToleranceS) {
+		if delay >= -float64(cfg.ScheduleEarlyS) && delay <= float64(cfg.ScheduleToleranceS) {
 			onTime++
 		}
 		if delay > float64(cfg.ScheduleToleranceS) {
@@ -201,7 +203,9 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		reasons = append(reasons, fmt.Sprintf("Пропущено остановок: %d из %d", missed, totalStops))
 	}
 
-	if metrics.AvgDelayS > 300 || (totalStops > 0 && metrics.OnTimePct < 70) {
+	// A delay caused by a deviation or a GPS gap is a consequence, not a
+	// separate violation: keep one root-cause event per trip.
+	if !critical && (metrics.AvgDelayS > 300 || (totalStops > 0 && metrics.OnTimePct < 70)) {
 		critical = true
 		reasons = append(reasons, fmt.Sprintf("Нарушение графика: среднее опоздание %.1f мин", metrics.AvgDelayS/60))
 		if !firstDelay.IsZero() {
@@ -367,10 +371,10 @@ func outlierRuns(points []model.Point) [][]model.Point {
 	return runs
 }
 
-func firstPass(points []model.Point, stop model.Stop) (time.Time, bool) {
+func firstPass(points []model.Point, stop model.Stop, radiusM float64) (time.Time, bool) {
 	stopPoint := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
 	for _, point := range points {
-		if geo.HaversineMeters(stopPoint, geo.Pt{Lon: point.Lon, Lat: point.Lat}) <= 30 {
+		if geo.HaversineMeters(stopPoint, geo.Pt{Lon: point.Lon, Lat: point.Lat}) <= radiusM {
 			return point.TS, true
 		}
 	}
