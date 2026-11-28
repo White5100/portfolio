@@ -5,7 +5,7 @@
   import MapView from '../components/MapView.svelte';
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
-  import { copy, eventLabels } from '../lib/i18n';
+  import { busLabel, copy, eventLabels } from '../lib/i18n';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
   import type { EventItem, Point, Route, Scenario } from '../lib/types';
@@ -19,6 +19,7 @@
   let error = $state('');
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
+  let busMenuOpen = $state(false);
   let query = $state('');
   let live = $state(true);
   let speed = $state(1);
@@ -271,14 +272,14 @@
   }
 
 
-  // "Маршрут №10" -> " · №10" для подписи автобуса в списке.
-  function routeShort(routeID: string | undefined): string {
+
+
+  // Название маршрута для серой подписи под автобусом.
+  function routeName(routeID: string | undefined): string {
     if (!routeID) {
       return '';
     }
-    const name = routes.find((route) => route.id === routeID)?.name ?? '';
-    const short = name.replace(/^Маршрут\s*/, '').trim();
-    return short === '' ? '' : ` · ${short}`;
+    return routes.find((route) => route.id === routeID)?.name ?? '';
   }
 
   function stopPolling(): void {
@@ -296,9 +297,10 @@
     error = '';
     try {
       const totalBuses = 100;
-      // Demo runs on the three routes with the most stops: a two-stop route has
-      // nothing to control between terminals.
-      const picked = [...routes].sort((a, b) => b.stops.length - a.stops.length).slice(0, 3);
+      // Bus routes with real intermediate stops. Two-stop routes have nothing
+      // to control between terminals, so they stay out of the demo fleet.
+      const rich = routes.filter((route) => route.stops.length >= 10);
+      const picked = rich.length >= 3 ? rich : [...routes].sort((a, b) => b.stops.length - a.stops.length).slice(0, 3);
       const base = Math.floor(totalBuses / Math.max(picked.length, 1));
       const extra = totalBuses % Math.max(picked.length, 1);
       const params =
@@ -461,20 +463,60 @@
               bind:value={query}
             />
           </label>
-          <label>
-            <span class="sr-only">{copy.live.selectBus}</span>
-            <select
-              class="max-w-[15rem] rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
-              bind:value={selectedVehicle}
+          <div class="relative">
+            <button
+              type="button"
+              class="flex min-w-[13rem] items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left transition hover:bg-surface"
+              aria-haspopup="listbox"
+              aria-expanded={busMenuOpen}
+              onclick={() => (busMenuOpen = !busMenuOpen)}
             >
-              <option value="">{copy.live.allBuses}</option>
-              {#each buses as bus (bus.vehicle_id)}
-                <option value={bus.vehicle_id}>
-                  {bus.vehicle_id}{routeShort(bus.route_id)}
-                </option>
-              {/each}
-            </select>
-          </label>
+              {#if selectedBus}
+                <span class="flex min-w-0 flex-col leading-tight">
+                  <span class="truncate text-sm font-medium text-text">{busLabel(selectedBus.vehicle_id)}</span>
+                  <span class="truncate text-[11px] text-muted">{routeName(selectedBus.route_id)}</span>
+                </span>
+              {:else}
+                <span class="text-sm text-muted">{copy.live.allBuses}</span>
+              {/if}
+              <span class="text-xs text-muted">▾</span>
+            </button>
+
+            {#if busMenuOpen}
+              <div
+                class="absolute right-0 z-20 mt-1 max-h-72 w-[17rem] overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg"
+                role="listbox"
+              >
+                <button
+                  type="button"
+                  class="block w-full px-3 py-2 text-left text-sm text-muted transition hover:bg-surface-2"
+                  onclick={() => {
+                    selectedVehicle = '';
+                    busMenuOpen = false;
+                  }}
+                >
+                  {copy.live.allBuses}
+                </button>
+                {#each filteredBuses as bus (bus.vehicle_id)}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={bus.vehicle_id === selectedVehicle}
+                    class={`flex w-full flex-col items-start px-3 py-2 text-left transition hover:bg-surface-2 ${
+                      bus.vehicle_id === selectedVehicle ? 'bg-accent/10' : ''
+                    }`}
+                    onclick={() => {
+                      selectedVehicle = bus.vehicle_id;
+                      busMenuOpen = false;
+                    }}
+                  >
+                    <span class="text-sm text-text">{busLabel(bus.vehicle_id)}</span>
+                    <span class="text-[11px] text-muted">{routeName(bus.route_id)}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
           <span class="text-xs text-muted tabular-nums">
             {filteredBuses.length} / {buses.length}
           </span>
@@ -586,7 +628,7 @@
           <dl class="mt-2 space-y-1 text-xs text-muted">
             <div class="flex justify-between gap-2">
               <dt>{copy.reports.vehicle}</dt>
-              <dd class="text-text">{selectedBus.vehicle_id}</dd>
+              <dd class="text-text">{busLabel(selectedBus.vehicle_id).replace('Автобус ', '')}</dd>
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.reports.route}</dt>

@@ -355,6 +355,12 @@ export const eventLabels: Record<string, string> = {
   congestion: 'Пробка',
 };
 
+/** "bus-17" -> "Автобус 17". The id stays technical, the UI speaks human. */
+export function busLabel(vehicleID: string): string {
+  const number = vehicleID.replace(/^bus-/, '');
+  return `Автобус ${number}`;
+}
+
 export const causeLabels: Record<string, string> = {
   shortcut: 'Срез маршрута',
   detour: 'Объезд',

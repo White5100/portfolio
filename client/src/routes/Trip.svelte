@@ -5,7 +5,7 @@
   import Metric from '../components/Metric.svelte';
   import VerdictBadge from '../components/VerdictBadge.svelte';
   import { api, ApiError, errorMessage } from '../lib/api';
-  import { copy } from '../lib/i18n';
+  import { busLabel, copy } from '../lib/i18n';
   import { mockRouteByID, mockTripByID } from '../lib/mock';
   import type { Point, Route, Trip } from '../lib/types';
 
@@ -77,7 +77,7 @@
     <div>
       <a href="#/" class="text-xs text-accent hover:underline">← {copy.nav.live}</a>
       <h1 class="mt-1 text-[22px] leading-tight font-semibold tracking-tight">
-        {copy.trip.title} {trip ? trip.vehicle_id : ''}
+        {copy.trip.title} {trip ? busLabel(trip.vehicle_id).replace('Автобус ', '') : ''}
       </h1>
       <p class="mt-1 text-sm text-muted">
         {route ? route.name : loading ? copy.common.loading : ''}
