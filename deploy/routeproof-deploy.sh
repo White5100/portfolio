@@ -7,7 +7,7 @@ set -Eeuo pipefail
 
 REPO_DIR="${REPO_DIR:-/srv/routeproof}"
 BRANCH="${BRANCH:-main}"
-PUBLIC_URL="${PUBLIC_URL:-https://cool-domain.online}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/api/health}"
 ENV_FILE="${ENV_FILE:-$REPO_DIR/.env}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 COMPOSE_PARALLEL_LIMIT="${COMPOSE_PARALLEL_LIMIT:-1}"
@@ -75,9 +75,9 @@ else
   log "images rebuilt for $COMMIT"
 fi
 
-log "waiting for $PUBLIC_URL/api/health"
+log "waiting for $HEALTH_URL"
 for _ in $(seq 1 "$HEALTH_TIMEOUT"); do
-  body="$(curl -fsS --max-time 5 "$PUBLIC_URL/api/health" 2>/dev/null || true)"
+  body="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null || true)"
   if printf '%s' "$body" | grep -q '"status":"ok"'; then
     log "health ok"
     exit 0
