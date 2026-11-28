@@ -3,6 +3,15 @@
   import { api } from '../lib/api';
   import { copy } from '../lib/i18n';
   import type { Health } from '../lib/types';
+  import {
+    readAnim,
+    readTheme,
+    saveAnim,
+    themeAnimLabels,
+    themeAnims,
+    toggleTheme as runThemeTransition,
+    type ThemeAnim,
+  } from '../lib/theme';
 
   let health = $state<Health | null>(null);
   let mode = $state<'loading' | 'live' | 'demo'>('loading');
@@ -27,78 +36,24 @@
   }
 
 
-  type Theme = 'light' | 'dark';
-  let theme = $state<Theme>('light');
+  let anim = $state<ThemeAnim>('dissolve');
+  let devMode = $state(false);
+  let theme = $state<'light' | 'dark'>('light');
 
   onMount(() => {
-    const stored = localStorage.getItem('rp-theme');
-    const initial: Theme = stored === 'dark' ? 'dark' : 'light';
-    theme = initial;
-    document.documentElement.dataset.theme = initial;
+    theme = readTheme();
+    anim = readAnim();
+    devMode = new URLSearchParams(location.search).has('dev');
   });
 
-  // Переключение темы волной из точки клика (View Transitions API).
-  function toggleTheme(event: MouseEvent): void {
-    const next: Theme = theme === 'dark' ? 'light' : 'dark';
-    const apply = (): void => {
-      theme = next;
-      document.documentElement.dataset.theme = next;
-      localStorage.setItem('rp-theme', next);
-    };
+  function onToggleTheme(): void {
+    runThemeTransition(anim);
+    theme = theme === 'dark' ? 'light' : 'dark';
+  }
 
-    const doc = document as Document & {
-      startViewTransition?: (callback: () => void) => { ready: Promise<void> };
-    };
-    if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      apply();
-      return;
-    }
-
-    const transition = doc.startViewTransition(apply);
-    const x = event.clientX;
-    const y = event.clientY;
-    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) * 1.05;
-
-    // Звезда-вихрь: зубчатый многоугольник растёт и закручивается от точки
-    // клика, а старый кадр уходит в лёгкий блюр и уменьшение.
-    const spikes = 9;
-    const inner = 0.78;
-    const steps = 16;
-    const clipAt = (progress: number): string => {
-      const r = radius * progress;
-      const spin = -0.85 * progress;
-      const points: string[] = [];
-      for (let i = 0; i < spikes * 2; i += 1) {
-        const angle = spin + (i / (spikes * 2)) * Math.PI * 2;
-        const length = (i % 2 === 0 ? 1 : inner) * r;
-        points.push(
-          `${(x + Math.cos(angle) * length).toFixed(1)}px ${(y + Math.sin(angle) * length).toFixed(1)}px`,
-        );
-      }
-      return `polygon(${points.join(', ')})`;
-    };
-    const frames = Array.from({ length: steps + 1 }, (_, index) => ({
-      clipPath: clipAt(index / steps),
-    }));
-
-    void transition.ready.then(() => {
-      document.documentElement.animate(frames, {
-        duration: 820,
-        easing: 'cubic-bezier(.22, .61, .36, 1)',
-        pseudoElement: '::view-transition-new(root)',
-      });
-      document.documentElement.animate(
-        [
-          { transform: 'scale(1)', filter: 'blur(0px)' },
-          { transform: 'scale(0.982)', filter: 'blur(7px)' },
-        ],
-        {
-          duration: 820,
-          easing: 'cubic-bezier(.4, 0, .2, 1)',
-          pseudoElement: '::view-transition-old(root)',
-        },
-      );
-    });
+  function pickAnim(next: ThemeAnim): void {
+    anim = next;
+    saveAnim(next);
   }
 
   const modeLabel = $derived(
@@ -135,7 +90,7 @@
         class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface-2 text-muted transition hover:text-text"
         aria-label={theme === 'dark' ? copy.common.themeLight : copy.common.themeDark}
         title={theme === 'dark' ? copy.common.themeLight : copy.common.themeDark}
-        onclick={toggleTheme}
+        onclick={() => onToggleTheme()}
       >
         {#if theme === 'dark'}
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
@@ -148,6 +103,21 @@
           </svg>
         {/if}
       </button>
+      {#if devMode}
+        <div class="hidden items-center gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5 md:flex">
+          {#each themeAnims as option}
+            <button
+              type="button"
+              class={`rounded-md px-2 py-1 text-[11px] transition ${
+                anim === option ? 'bg-accent text-white' : 'text-muted hover:text-text'
+              }`}
+              onclick={() => pickAnim(option)}
+            >
+              {themeAnimLabels[option]}
+            </button>
+          {/each}
+        </div>
+      {/if}
       <span class={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${modeClass}`}>
         <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
         {modeLabel}
