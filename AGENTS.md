@@ -88,7 +88,7 @@ docker compose config
 Если Go не установлен локально:
 
 ```bash
-docker run --rm -v "$PWD/server:/src" -w /src golang:1.24-alpine go test ./...
+docker run --rm -v "$PWD/server:/src" -w /src golang:1.27.4-alpine3.24 go test ./...
 ```
 
 ## Definition of Done блока

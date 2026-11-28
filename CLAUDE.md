@@ -3,8 +3,8 @@
 RouteProof — микросервисный проект под кейс «Симулятор телематики и контроль
 маршрутов».
 
-Стек: Svelte 5 + TypeScript + Vite + Tailwind v4 (atomic CSS) · Go 1.24+
-(gateway, routes, simulator, checker, reports) · PostgreSQL 17+ · nginx HTTP/3 +
+Стек: Svelte 5 + TypeScript + Vite + Tailwind v4 (atomic CSS) · Go 1.27+
+(gateway, routes, simulator, checker, reports) · PostgreSQL 19+ · nginx HTTP/3 +
 Brotli · Docker Compose.
 
 Главные документы:
