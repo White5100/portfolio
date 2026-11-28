@@ -28,6 +28,7 @@
   let clockMs = $state(Date.now());
   let stale = $state(false);
   let updatedAt = $state('');
+  let dismissedEvents = $state<string[]>([]);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pollToken = 0;
@@ -59,8 +60,20 @@
     buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
   );
   const selectedRoute = $derived(selectedBus?.route_id ?? '');
+  function eventKey(event: EventItem): string {
+    return `${event.type}-${event.vehicle_id}-${event.start_ts}`;
+  }
+
+  function dismissEvent(event: EventItem): void {
+    dismissedEvents = [...dismissedEvents, eventKey(event)];
+  }
+
   const visibleEvents = $derived(
-    events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
+    events.filter(
+      (event) =>
+        new Date(event.start_ts).getTime() <= clockMs &&
+        !dismissedEvents.includes(eventKey(event)),
+    ),
   );
   const eventCount = $derived(visibleEvents.length);
   // Only the search box narrows the fleet. Selecting a bus must not hide the
@@ -150,6 +163,7 @@
     clockMs = initial.at;
     stale = false;
     updatedAt = '';
+    dismissedEvents = [];
     demo = false;
     // Detected events and polling are not on the critical render path.
     void loadDetectedEvents(id, loadedScenario.ground_truth);
@@ -363,6 +377,7 @@
       clockMs = initial.at;
       stale = false;
       updatedAt = '';
+      dismissedEvents = [];
       demo = false;
       void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
@@ -383,6 +398,7 @@
     selectedVehicle = '';
     stale = false;
     updatedAt = '';
+    dismissedEvents = [];
     // Reset is a visible action: jump to the beginning of the scenario instead
     // of refilling the map with the same current positions one second later.
     live = false;
@@ -750,15 +766,29 @@
           <EmptyState title={copy.live.noEvents} hint={copy.live.addEventHint} />
         {:else}
           <div class="scrollbar-thin max-h-[480px] space-y-2 overflow-y-auto pr-1">
-            {#each visibleEvents as event}
-              <button
-                class="block w-full text-left"
-                onclick={() => {
-                  selectedVehicle = event.vehicle_id;
-                }}
-              >
-                <EventCard {event} />
-              </button>
+            {#each visibleEvents as event (eventKey(event))}
+              <div class="relative">
+                <button
+                  class="block w-full text-left"
+                  onclick={() => {
+                    selectedVehicle = event.vehicle_id;
+                  }}
+                >
+                  <EventCard {event} />
+                </button>
+                <button
+                  type="button"
+                  class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-md bg-surface/80 text-base leading-none text-muted transition hover:bg-surface-2 hover:text-danger"
+                  aria-label={`${copy.live.removeEvent}: ${eventLabels[event.type] ?? event.type}`}
+                  title={copy.live.removeEvent}
+                  onclick={(clicked) => {
+                    clicked.stopPropagation();
+                    dismissEvent(event);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
             {/each}
           </div>
         {/if}
