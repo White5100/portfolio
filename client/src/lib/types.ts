@@ -93,6 +93,7 @@ export interface EventItem {
   end_ts: string;
   duration_s: number;
   max_distance_m: number;
+  cause?: string;
   segment?: Record<string, unknown>;
   severity: 'info' | 'warning' | 'critical';
   ground_truth: boolean;

@@ -801,6 +801,11 @@ export interface components {
         Event: {
             /** @enum {string} */
             type?: "deviation" | "gps_loss" | "outlier" | "missed_stop" | "delay" | "wrong_order";
+            /**
+             * @description Root cause chosen by the checker: shortcut or detour for a deviation,
+             *     gps_gap, gps_outlier, schedule.
+             */
+            cause?: string;
             vehicle_id?: string;
             /** Format: date-time */
             start_ts?: string;

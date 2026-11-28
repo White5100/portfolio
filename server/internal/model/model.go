@@ -66,6 +66,7 @@ type Event struct {
 	EndTS        time.Time      `json:"end_ts"`
 	DurationS    int            `json:"duration_s"`
 	MaxDistanceM float64        `json:"max_distance_m"`
+	Cause        string         `json:"cause,omitempty"`
 	Segment      map[string]any `json:"segment,omitempty"`
 	Severity     string         `json:"severity"`
 	GroundTruth  bool           `json:"ground_truth"`
