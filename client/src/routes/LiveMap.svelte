@@ -9,7 +9,7 @@
   import { isBusy } from '../lib/ui-busy';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
-  import type { EventItem, EventType, Point, Route, Scenario } from '../lib/types';
+  import type { EventItem, EventType, Point, Route, Scenario , Hotspot } from '../lib/types';
 
   let routes = $state<Route[]>([]);
   let buses = $state<Point[]>([]);
@@ -20,6 +20,7 @@
   let error = $state('');
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
+  let hotspots = $state<Hotspot[]>([]);
   let query = $state('');
   let searchOpen = $state(false);
   let activeSuggestion = $state(-1);
@@ -31,6 +32,8 @@
   let dismissedEvents = $state<string[]>([]);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let stream: EventSource | null = null;
+  let streamOK = $state(false);
   let pollToken = 0;
   let stateController: AbortController | null = null;
   const allowDemo =
@@ -166,6 +169,7 @@
 
   async function selectScenario(id: string): Promise<void> {
     const loadedScenario = await api.scenario(id);
+    void loadHotspots(id);
     const initial = initialClock(loadedScenario);
     const state = await api.state(
       id,
@@ -272,6 +276,7 @@
 
   function startPolling(id: string): void {
     stopPolling();
+    startStream(id);
     const token = ++pollToken;
 
     const schedule = (): void => {
@@ -293,6 +298,11 @@
       // Во время эффекта смены темы не опрашиваем карту и не двигаем часы:
       // иначе перерисовка (~250 мс) попадает в середину волны.
       if (isBusy()) {
+        schedule();
+        return;
+      }
+      // Пока живой поток присылает состояние, опрос не нужен.
+      if (live && streamOK) {
         schedule();
         return;
       }
@@ -350,6 +360,57 @@
     return routes.find((route) => route.id === routeID)?.name ?? '';
   }
 
+
+  // Тепловая карта: участки, где чаще всего случаются события.
+  async function loadHotspots(id: string): Promise<void> {
+    try {
+      hotspots = await api.hotspots(id);
+    } catch {
+      hotspots = [];
+    }
+  }
+
+  // Server-Sent Events: сервер сам присылает состояние раз в секунду.
+  // Если поток оборвался — остаётся обычный опрос (он не отключается).
+  function startStream(id: string): void {
+    stopStream();
+    if (typeof EventSource === 'undefined') {
+      return;
+    }
+    try {
+      stream = new EventSource(`/api/scenarios/${id}/stream`);
+    } catch {
+      return;
+    }
+    stream.addEventListener('state', (event) => {
+      streamOK = true;
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { buses: Point[] };
+        if (isBusy()) {
+          return;
+        }
+        buses = payload.buses;
+        stale = false;
+        updatedAt = new Date().toLocaleTimeString('ru-RU', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+      } catch {
+        // ignore malformed frame, polling remains the fallback
+      }
+    });
+    stream.onerror = () => {
+      streamOK = false;
+    };
+  }
+
+  function stopStream(): void {
+    stream?.close();
+    stream = null;
+    streamOK = false;
+  }
+
   function stopPolling(): void {
     pollToken += 1;
     if (timer) {
@@ -391,6 +452,7 @@
       const created = await api.createScenario(params);
       await api.startScenario(created.id);
       const loadedScenario = await api.scenario(created.id);
+      void loadHotspots(created.id);
       const initial = initialClock(loadedScenario);
       const state = await api.state(
         created.id,
@@ -718,7 +780,8 @@
           highlightRoute={selectedRoute}
           deviationThresholdM={50}
           deviationToggle
-          onselect={(vehicleID) => pickBus(vehicleID)}
+          {hotspots}
+          onselect={(vehicleID: string) => pickBus(vehicleID)}
           onclear={() => (selectedVehicle = '')}
         />
       </div>

@@ -36,6 +36,7 @@ func NewHandler(store *Store, simulatorURL, routesURL, internalToken string) *Ha
 func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.Handler) {
 	mux.Handle("POST /internal/check", internal(http.HandlerFunc(h.check)))
 	mux.Handle("POST /internal/scenarios/{id}/recheck", internal(http.HandlerFunc(h.recheck)))
+	mux.Handle("GET /internal/scenarios/{id}/hotspots", internal(http.HandlerFunc(h.hotspots)))
 	mux.Handle("GET /internal/trips", internal(http.HandlerFunc(h.list)))
 	mux.Handle("GET /internal/trips/{id}", internal(http.HandlerFunc(h.get)))
 	mux.Handle("GET /internal/trips/{id}/events", internal(http.HandlerFunc(h.events)))
@@ -170,6 +171,12 @@ func (h *Handler) recheck(w http.ResponseWriter, r *http.Request) {
 			"schedule_tolerance_s":  cfg.ScheduleToleranceS,
 		},
 	})
+}
+
+// hotspots отдаёт агрегацию событий по участкам между остановками: из неё
+// строится тепловая карта проблемных мест.
+func (h *Handler) hotspots(w http.ResponseWriter, r *http.Request) {
+	httpx.JSON(w, http.StatusOK, h.store.Hotspots(r.PathValue("id")))
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {

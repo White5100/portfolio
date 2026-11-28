@@ -421,6 +421,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scenarios/{id}/hotspots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Problem stretches aggregated from the scenario events
+         * @description Groups detected events by the stretch between two stops, so the client
+         *     can draw a heat map of the places where violations actually happen.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ScenarioID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hotspots ordered by first appearance */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Hotspot"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scenarios/{id}/recheck": {
         parameters: {
             query?: never;
@@ -925,6 +967,16 @@ export interface components {
             points?: number;
             duration_s?: number;
             ground_truth_count?: number;
+        };
+        Hotspot: {
+            route_id?: string;
+            from_seq?: number;
+            to_seq?: number;
+            from_stop?: string;
+            to_stop?: string;
+            count?: number;
+            critical?: number;
+            types?: string[];
         };
         RecheckResult: {
             scenario_id?: string;

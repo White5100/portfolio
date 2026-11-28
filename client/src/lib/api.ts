@@ -1,5 +1,6 @@
 import type {
   Health,
+  Hotspot,
   ImportPoint,
   ImportResult,
   Point,
@@ -77,6 +78,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   quality: (id: string) => request<Quality>(`/scenarios/${id}/quality`),
+  hotspots: (id: string) => request<Hotspot[]>(`/scenarios/${id}/hotspots`),
   trips: (scenarioID?: string) =>
     request<Trip[]>(`/trips${scenarioID ? `?scenario_id=${encodeURIComponent(scenarioID)}` : ''}`),
   trip: (id: string) => request<Trip>(`/trips/${id}`),

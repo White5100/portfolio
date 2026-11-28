@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { busLabel, copy } from '../lib/i18n';
-  import type { EventItem, Point, Route } from '../lib/types';
+  import type { EventItem, Hotspot, Point, Route } from '../lib/types';
 
   type Props = {
     routes?: Route[];
@@ -15,11 +15,13 @@
     deviationThresholdM?: number;
     highlightRoute?: string;
     deviationToggle?: boolean;
+    hotspots?: Hotspot[];
   };
 
   type TrafficLight = { id: string; lat: number; lon: number };
 
   let {
+    hotspots = [],
     routes = [],
     buses = [],
     track = [],
@@ -195,6 +197,28 @@
   // SVG падает в разы — от этого зависит и отклик опроса, и стоимость снимка
   // страницы при смене темы.
   const MAX_POINTS = 120;
+
+  const hotspotLines = $derived(
+    (hotspots ?? []).flatMap((spot) => {
+      const route = routes.find((item) => item.id === spot.route_id);
+      if (!route) {
+        return [];
+      }
+      const from = route.stops.find((stop) => stop.seq === spot.from_seq);
+      const to = route.stops.find((stop) => stop.seq === spot.to_seq);
+      if (!from || !to) {
+        return [];
+      }
+      return [
+        {
+          id: `${spot.route_id}-${spot.from_seq}-${spot.to_seq}`,
+          from: project(from.lon, from.lat),
+          to: project(to.lon, to.lat),
+          spot,
+        },
+      ];
+    }),
+  );
 
   const routePaths = $derived(
     routes.map((route) => {
@@ -1124,6 +1148,20 @@
           {/if}
         {/if}
 
+        {#each hotspotLines as line (line.id)}
+          <line
+            x1={line.from.x}
+            y1={line.from.y}
+            x2={line.to.x}
+            y2={line.to.y}
+            stroke={line.spot.critical > 0 ? 'var(--color-danger)' : 'var(--color-warning)'}
+            stroke-width={((5 + Math.min(line.spot.count, 6) * 1.4) * unit) / scale}
+            stroke-linecap="round"
+            opacity="0.3"
+            pointer-events="none"
+          />
+        {/each}
+
         {#each shownBusMarkers as bus (bus.vehicle_id)}
           {#if showDeviations && bus.offRoute && bus.routeX !== null && bus.routeY !== null}
             <line
@@ -1351,6 +1389,11 @@
     <span class="flex items-center gap-1.5">
       <span class="h-2 w-2 rounded-full border-2 border-route bg-surface"></span>{copy.map.stop}
     </span>
+    {#if hotspotLines.length > 0}
+      <span class="flex items-center gap-1.5">
+        <span class="h-1 w-4 rounded-full bg-danger/40"></span>{copy.map.hotspot}
+      </span>
+    {/if}
     <span class="flex items-center gap-1.5">
       <span class="h-2 w-2 rounded-full bg-map-route"></span>{copy.map.forward}
     </span>
