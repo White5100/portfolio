@@ -14,8 +14,14 @@ fi
 echo "== lint =="
 "$BUN_BIN" run lint
 
+echo "== demo routes =="
+"$BUN_BIN" run validate:routes
+
 echo "== client typecheck =="
 "$BUN_BIN" run --cwd client check
+
+echo "== client tests =="
+"$BUN_BIN" run test
 
 echo "== client build =="
 "$BUN_BIN" run --cwd client build

@@ -43,6 +43,9 @@ jobs:
       - name: Svelte type check
         run: bun run --cwd client check
 
+      - name: Client unit tests
+        run: bun run test
+
       - name: Build SPA
         run: bun run build:client
 

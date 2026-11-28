@@ -15,7 +15,9 @@ fi
 
 if [ -n "$BUN_BIN" ]; then
   "$BUN_BIN" run lint
+  "$BUN_BIN" run validate:routes
   "$BUN_BIN" run --cwd client check
+  "$BUN_BIN" run test
   "$BUN_BIN" run --cwd client build
 else
   echo "pre-push: bun not found; client checks skipped"
