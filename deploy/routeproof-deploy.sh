@@ -53,6 +53,23 @@ compose() {
     -f "$COMPOSE_FILE" "$@"
 }
 
+mirror_gitlab() {
+  local gitlab_env=/etc/routeproof/gitlab.env
+  [ -f "$gitlab_env" ] || return 0
+  # shellcheck disable=SC1090
+  . "$gitlab_env"
+  if [ -z "${GITLAB_REMOTE:-}" ] || [ -z "${GITLAB_TOKEN:-}" ]; then
+    return 0
+  fi
+  if GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/etc/routeproof/gitlab-askpass.sh \
+    GITLAB_TOKEN="$GITLAB_TOKEN" \
+    git push -q --force "$GITLAB_REMOTE" "refs/heads/$BRANCH:refs/heads/$BRANCH" --tags; then
+    log "mirrored $BRANCH to GitLab"
+  else
+    log "GitLab mirror push failed"
+  fi
+}
+
 git fetch --prune origin "$BRANCH"
 LOCAL="$(git rev-parse HEAD)"
 REMOTE="$(git rev-parse "origin/$BRANCH")"
@@ -63,6 +80,7 @@ if [ "$LOCAL" = "$REMOTE" ] && [ "${FORCE_DEPLOY:-0}" != "1" ]; then
   compose up -d --remove-orphans
 else
   log "deploying $REMOTE (current $LOCAL)"
+  git checkout -B "$BRANCH" "origin/$BRANCH"
   git reset --hard "origin/$BRANCH"
   resolve_compose
   export VERSION
@@ -80,6 +98,7 @@ for _ in $(seq 1 "$HEALTH_TIMEOUT"); do
   body="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null || true)"
   if printf '%s' "$body" | grep -q '"status":"ok"'; then
     log "health ok"
+    mirror_gitlab
     exit 0
   fi
   sleep 1

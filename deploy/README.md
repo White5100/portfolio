@@ -116,6 +116,26 @@ curl -sI https://cool-domain.online/ | grep -i alt-svc
 sudo certbot renew --dry-run
 ```
 
+## Зеркало GitLab.com
+
+Публичное зеркало нужно для чекпоинтов и оценки. Создаётся один раз:
+
+```bash
+sudo GITLAB_TOKEN=<personal access token со scope api> ./setup-gitlab-mirror.sh
+```
+
+Скрипт создаёт публичный проект `routeproof` в namespace владельца токена,
+пишет `/etc/routeproof/gitlab.env` (0600) и делает первый push `main` + теги.
+Дальше каждый успешный деплой пушит `main` в GitLab (force, потому что это
+зеркало: правки вносятся только в GitHub). Токен не попадает в git и логи:
+для пароля используется `GIT_ASKPASS`.
+
+Проверка:
+
+```bash
+sudo cat /etc/routeproof/gitlab.env | grep GITLAB_REMOTE
+```
+
 ## Ограничения
 
 - Сборка идёт на сервере: первый деплой занимает 10–20 минут, дальше быстрее
