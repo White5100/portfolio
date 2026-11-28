@@ -154,6 +154,16 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	// 4. Stops and schedule.
 	stops := append([]model.Stop(nil), route.Stops...)
 	sort.Slice(stops, func(i, j int) bool { return stops[i].Seq < stops[j].Seq })
+	// A bus may enter the route mid-way. Derive the schedule base from the
+	// first stop it actually passes instead of assuming it started at stop #1.
+	scheduleBase := trip.ScheduledStart
+	for _, stop := range stops {
+		if actual, found := firstPass(clean, stop, cfg.StopRadiusM); found {
+			scheduleBase = actual.Add(-time.Duration(stop.ScheduledOffsetS) * time.Second)
+			break
+		}
+	}
+	trip.ScheduledStart = scheduleBase
 	passes := make([]stopPass, 0, len(stops))
 	passed := 0
 	missed := 0
@@ -170,7 +180,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		}
 		passed++
 		passes = append(passes, stopPass{stop: stop, at: actual})
-		planned := trip.ScheduledStart.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
+		planned := scheduleBase.Add(time.Duration(stop.ScheduledOffsetS) * time.Second)
 		delay := actual.Sub(planned).Seconds()
 		delaySum += delay
 		if delay >= -float64(cfg.ScheduleEarlyS) && delay <= float64(cfg.ScheduleToleranceS) {

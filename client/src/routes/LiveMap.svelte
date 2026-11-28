@@ -262,7 +262,12 @@
 <section class="space-y-4">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.live.title}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.live.title}</h1>
+        <span class="rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning">
+          {copy.live.synthetic}
+        </span>
+      </div>
       <p class="mt-1 text-sm text-muted">{copy.live.subtitle}</p>
     </div>
     <div class="flex flex-wrap gap-2">
