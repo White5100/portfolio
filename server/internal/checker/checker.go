@@ -209,7 +209,21 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	// separate violation: keep one root-cause event per trip.
 	if !critical && (metrics.AvgDelayS > 300 || (totalStops > 0 && metrics.OnTimePct < 70)) {
 		critical = true
-		reasons = append(reasons, fmt.Sprintf("Нарушение графика: среднее опоздание %.1f мин", metrics.AvgDelayS/60))
+		offSchedule := 100 - metrics.OnTimePct
+		// Name the rule that actually fired. "Среднее опоздание 3.6 мин" alone
+		// looks inconsistent with the 5-minute threshold, while the real trigger
+		// was the share of stops outside the tolerance.
+		if metrics.AvgDelayS > 300 {
+			reasons = append(reasons, fmt.Sprintf(
+				"Нарушение графика: среднее опоздание %.1f мин (порог 5 мин), %.0f%% остановок вне допуска",
+				metrics.AvgDelayS/60, offSchedule,
+			))
+		} else {
+			reasons = append(reasons, fmt.Sprintf(
+				"Нарушение графика: %.0f%% остановок вне допуска (порог 30%%), среднее опоздание %.1f мин",
+				offSchedule, metrics.AvgDelayS/60,
+			))
+		}
 		if !firstDelay.IsZero() {
 			events = append(events, model.Event{
 				Type:        "delay",
