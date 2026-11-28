@@ -25,10 +25,12 @@
     { method: 'GET', path: '/api/reports/trips.csv?scenario_id={id}', text: 'CSV-отчёт' },
   ];
 
-  const curlExample = `curl https://cool-domain.online/api/health
-curl https://cool-domain.online/api/routes
-curl "https://cool-domain.online/api/scenarios"
-curl -X POST https://cool-domain.online/api/scenarios \\
+  // Примеры должны работать и на локальном стенде, и в проде.
+  const origin = typeof location === 'undefined' ? 'https://cool-domain.online' : location.origin;
+  const curlExample = `curl ${origin}/api/health
+curl ${origin}/api/routes
+curl "${origin}/api/scenarios"
+curl -X POST ${origin}/api/scenarios \\
   -H "Content-Type: application/json" \\
   -d '{"name":"demo","bus_count":100,"route_ids":["route-10"],"events":["deviation"],"incident_count":1,"seed":42,"duration_s":3600}'`;
 
@@ -162,7 +164,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
                 <button
                   type="button"
                   class="rounded border border-border px-2 py-1.5 text-[10px] text-muted hover:text-text"
-                  onclick={() => void copyText(`https://cool-domain.online${endpoint.path}`, endpoint.path)}
+                  onclick={() => void copyText(`${origin}${endpoint.path}`, endpoint.path)}
                 >
                   {copied === endpoint.path ? copy.api.copied : copy.api.copy}
                 </button>

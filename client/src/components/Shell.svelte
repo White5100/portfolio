@@ -100,13 +100,13 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
         <a
           class="underline underline-offset-2 hover:text-accent"
-          href="https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md"
+          href="https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/plan.md"
           target="_blank"
           rel="noopener noreferrer">{copy.footer.project}</a
         >
         <a
           class="underline underline-offset-2 hover:text-accent"
-          href="https://gitlab.com/niktar411/routeproof"
+          href="https://github.com/niktar411/HAKATON-28-11-2026"
           target="_blank"
           rel="noopener noreferrer">{copy.footer.source}</a
         >

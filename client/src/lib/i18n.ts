@@ -47,7 +47,7 @@ export const copy = {
   },
   footer: {
     project: 'О проекте',
-    source: 'GitLab',
+    source: 'GitHub',
     note: 'Контроль маршрутов — демо-стенд хакатона',
     cookie: 'Cookie и данные',
     contacts: 'Контакты',
