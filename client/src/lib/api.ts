@@ -12,6 +12,19 @@ import type {
 
 const base = '/api';
 
+/** API failure with the HTTP status and the machine-readable error code. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status: number, code = '') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${base}${path}`, {
     headers: {
@@ -23,13 +36,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
+    let code = '';
     try {
-      const body = (await response.json()) as { error?: { message?: string } };
+      const body = (await response.json()) as { error?: { message?: string; code?: string } };
       message = body.error?.message ?? message;
+      code = body.error?.code ?? code;
     } catch {
       // ignore non-JSON errors
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status, code);
   }
 
   return (await response.json()) as T;
