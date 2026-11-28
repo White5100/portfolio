@@ -62,22 +62,58 @@ export function saveAnim(anim: ThemeAnim): void {
 }
 
 function runDreamyTransition(): void {
-  document.documentElement.animate(
+  // Три ступени: плотный блюр со свечением -> смягчение -> резкость.
+  // Старый слой уходит медленнее и теряет насыщенность, поэтому смена темы
+  // читается как «проявление», а не как переключение картинки.
+  const incoming: Keyframe[] = [
     {
-      opacity: ['0', '1'],
-      filter: ['blur(26px)', 'blur(0px)'],
-      transform: ['scale(1.035)', 'scale(1)'],
+      offset: 0,
+      opacity: 0,
+      filter: 'blur(30px) saturate(0.55) brightness(1.14)',
+      transform: 'scale(1.05)',
+      easing: 'cubic-bezier(.18,.72,.28,1)',
     },
     {
-      duration: 900,
-      easing: 'cubic-bezier(.22,.61,.36,1)',
-      pseudoElement: '::view-transition-new(root)',
+      offset: 0.55,
+      opacity: 1,
+      filter: 'blur(6px) saturate(1.04) brightness(1.03)',
+      transform: 'scale(1.012)',
+      easing: 'cubic-bezier(.32,.68,.32,1)',
     },
-  );
-  document.documentElement.animate(
-    { opacity: ['1', '0'], filter: ['blur(0px)', 'blur(12px)'] },
-    { duration: 900, easing: 'ease-in-out', pseudoElement: '::view-transition-old(root)' },
-  );
+    {
+      offset: 1,
+      opacity: 1,
+      filter: 'blur(0px) saturate(1) brightness(1)',
+      transform: 'scale(1)',
+    },
+  ];
+
+  const outgoing: Keyframe[] = [
+    {
+      offset: 0,
+      opacity: 1,
+      filter: 'blur(0px) saturate(1) brightness(1)',
+      transform: 'scale(1)',
+      easing: 'cubic-bezier(.4,0,.6,1)',
+    },
+    {
+      offset: 1,
+      opacity: 0,
+      filter: 'blur(18px) saturate(0.78) brightness(0.94)',
+      transform: 'scale(0.982)',
+    },
+  ];
+
+  document.documentElement.animate(incoming, {
+    duration: 1000,
+    fill: 'both',
+    pseudoElement: '::view-transition-new(root)',
+  });
+  document.documentElement.animate(outgoing, {
+    duration: 880,
+    fill: 'both',
+    pseudoElement: '::view-transition-old(root)',
+  });
 }
 
 function runBlinds(): void {
