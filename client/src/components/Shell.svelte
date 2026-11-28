@@ -19,14 +19,14 @@
     <p>
       {copy.footer.note} ·
       <a
-        class="text-accent hover:underline"
+        class="text-accent underline underline-offset-2 hover:opacity-80"
         href="https://gitlab.com/niktar411/routeproof"
         target="_blank"
         rel="noopener noreferrer">{copy.footer.source}</a
       >
       ·
       <a
-        class="text-accent hover:underline"
+        class="text-accent underline underline-offset-2 hover:opacity-80"
         href="https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md"
         target="_blank"
         rel="noopener noreferrer">{copy.footer.project}</a
