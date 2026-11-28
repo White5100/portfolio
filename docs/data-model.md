@@ -71,6 +71,11 @@ create index scenario_points_lookup
   on scenario_points (scenario_id, vehicle_id, ts);
 ```
 
+`params` содержит `incident_count` и список типов `events`. В `ground_truth`
+дополнительно хранятся `visual_only`-события `accident`/`congestion` с `segment`
+(индекс участка и координата). Они рисуются на карте, но не входят в
+precision/recall — checker их не детектирует.
+
 ## checker
 
 ```sql

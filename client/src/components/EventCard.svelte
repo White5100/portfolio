@@ -56,6 +56,9 @@
     {#if event.ground_truth}
       <span class="text-accent">{copy.common.groundTruth}</span>
     {/if}
+    {#if event.visual_only}
+      <span class="text-warning">{copy.map.visualMarker}</span>
+    {/if}
   </div>
   {#if causeLabel}
     <div class="mt-1 text-[11px] text-accent">

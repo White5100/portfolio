@@ -29,7 +29,7 @@ curl https://cool-domain.online/api/routes
 curl "https://cool-domain.online/api/scenarios"
 curl -X POST https://cool-domain.online/api/scenarios \\
   -H "Content-Type: application/json" \\
-  -d '{"name":"demo","bus_count":100,"route_ids":["route-10"],"events":["deviation"],"seed":42,"duration_s":3600}'`;
+  -d '{"name":"demo","bus_count":100,"route_ids":["route-10"],"events":["deviation"],"incident_count":1,"seed":42,"duration_s":3600}'`;
 
   async function copyText(text: string, key: string): Promise<void> {
     try {

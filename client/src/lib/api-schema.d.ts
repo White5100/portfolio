@@ -756,7 +756,14 @@ export interface components {
                 [key: string]: number;
             };
             route_ids: string[];
-            events: ("deviation" | "gps_loss" | "outlier" | "delay")[];
+            events: ("deviation" | "gps_loss" | "outlier" | "delay" | "accident" | "congestion")[];
+            /**
+             * @description Number of scripted incidents. Types are cycled through `events`.
+             *     `accident` and `congestion` are visual road markers and are not
+             *     included in precision/recall.
+             * @default 4
+             */
+            incident_count: number;
             /**
              * Format: int64
              * @default 42
@@ -818,7 +825,7 @@ export interface components {
         };
         Event: {
             /** @enum {string} */
-            type?: "deviation" | "gps_loss" | "outlier" | "missed_stop" | "delay" | "wrong_order";
+            type?: "deviation" | "gps_loss" | "outlier" | "missed_stop" | "delay" | "wrong_order" | "accident" | "congestion";
             /**
              * @description Root cause chosen by the checker: shortcut or detour for a deviation,
              *     gps_gap, gps_outlier, schedule.
@@ -837,6 +844,11 @@ export interface components {
             /** @enum {string} */
             severity?: "info" | "warning" | "critical";
             ground_truth?: boolean;
+            /**
+             * @description Road incident marker (accident/congestion) that is drawn on the map
+             *     but excluded from precision/recall because the checker does not detect it.
+             */
+            visual_only?: boolean;
             detected?: boolean;
             explanation?: string;
             evidence?: {

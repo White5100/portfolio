@@ -28,6 +28,7 @@ export interface ScenarioParams {
   bus_counts?: Record<string, number>;
   route_ids: string[];
   events: string[];
+  incident_count?: number;
   seed: number;
   duration_s: number;
   deviation_m?: number;
@@ -105,6 +106,7 @@ export interface EventItem {
   segment?: Record<string, unknown>;
   severity: 'info' | 'warning' | 'critical';
   ground_truth: boolean;
+  visual_only?: boolean;
   detected: boolean;
   explanation: string;
   evidence?: Record<string, unknown>;

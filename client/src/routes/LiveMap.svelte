@@ -106,23 +106,34 @@
   async function selectScenario(id: string): Promise<void> {
     const [loadedScenario, state] = await Promise.all([api.scenario(id), api.state(id)]);
     scenario = loadedScenario;
-    events = loadedScenario.ground_truth;
+    events = sortEvents(loadedScenario.ground_truth);
     buses = state.buses;
     live = true;
     speed = 1;
     clockMs = Date.now();
     demo = false;
     // Detected events and polling are not on the critical render path.
-    void loadDetectedEvents(id);
+    void loadDetectedEvents(id, loadedScenario.ground_truth);
     startPolling(id);
   }
 
-  async function loadDetectedEvents(id: string): Promise<void> {
+  function sortEvents(list: EventItem[]): EventItem[] {
+    return [...list].sort(
+      (a, b) => new Date(a.start_ts).getTime() - new Date(b.start_ts).getTime(),
+    );
+  }
+
+  async function loadDetectedEvents(id: string, groundTruth: EventItem[]): Promise<void> {
     try {
       const trips = await api.trips(id);
       const detected = trips.flatMap((trip) => trip.events ?? []);
       if (detected.length > 0) {
-        events = detected;
+        // Road markers (accident/congestion) are visual-only and never detected,
+        // so keep them next to the checker's events.
+        events = sortEvents([
+          ...detected,
+          ...groundTruth.filter((event) => event.visual_only),
+        ]);
       }
     } catch {
       // Keep the ground truth as a fallback for the event feed.
@@ -199,6 +210,7 @@
               ),
               route_ids: routes.map((route) => route.id),
               events: ['deviation', 'gps_loss', 'outlier', 'delay'],
+              incident_count: 4,
               seed: 42,
               duration_s: 3600,
             }
@@ -210,13 +222,13 @@
         api.state(created.id),
       ]);
       scenario = loadedScenario;
-      events = loadedScenario.ground_truth;
+      events = sortEvents(loadedScenario.ground_truth);
       buses = state.buses;
       live = true;
       speed = 1;
       clockMs = Date.now();
       demo = false;
-      void loadDetectedEvents(created.id);
+      void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
     } catch (caught) {
       useMock();
@@ -306,7 +318,7 @@
         <Metric
           label={copy.live.events}
           value={String(eventCount)}
-          hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.ground_truth.length} ${copy.live.groundTruth}` : ''}
+          hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.params.incident_count ?? scenario.ground_truth.length} ${copy.live.incidents}` : ''}
           tone={eventCount > 0 ? 'warning' : 'default'}
         />
       </div>
@@ -399,6 +411,7 @@
           height="560px"
           {selectedVehicle}
           highlightRoute={routeFilter || selectedRoute}
+          deviationThresholdM={50}
           onselect={(vehicleID) => {
             selectedVehicle = vehicleID;
           }}

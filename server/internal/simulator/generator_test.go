@@ -102,6 +102,43 @@ func TestGeneratedBusesAreVisibleImmediately(t *testing.T) {
 	}
 }
 
+func TestIncidentCountAndRoadMarkers(t *testing.T) {
+	routes := demoRoutes(t)
+	params := model.ScenarioParams{
+		BusCount:      12,
+		RouteIDs:      []string{"route-1", "route-5", "route-12"},
+		Events:        []string{"deviation", "accident", "congestion"},
+		IncidentCount: 6,
+		Seed:          42,
+		DurationS:     1200,
+	}
+	_, events, err := Generate(routes, params)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if len(events) != 6 {
+		t.Fatalf("expected 6 incidents, got %d", len(events))
+	}
+	visual := 0
+	for _, event := range events {
+		if event.Segment == nil {
+			t.Fatalf("%s event has no route segment", event.Type)
+		}
+		if _, ok := event.Segment["segment_index"]; !ok {
+			t.Fatalf("%s event segment has no segment_index: %v", event.Type, event.Segment)
+		}
+		if event.Type == "accident" || event.Type == "congestion" {
+			visual++
+			if !event.VisualOnly {
+				t.Fatalf("%s must be visual-only", event.Type)
+			}
+		}
+	}
+	if visual != 4 {
+		t.Fatalf("expected 4 visual road markers in the cycle, got %d", visual)
+	}
+}
+
 func TestEachBusStartsAtFirstStop(t *testing.T) {
 	routes := demoRoutes(t)
 	points, _, err := Generate(routes, model.ScenarioParams{
