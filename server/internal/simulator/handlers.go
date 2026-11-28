@@ -44,6 +44,7 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 	mux.Handle("POST /internal/scenarios/{id}/start", internal(http.HandlerFunc(h.start)))
 	mux.Handle("POST /internal/scenarios/{id}/reset", internal(http.HandlerFunc(h.reset)))
 	mux.Handle("GET /internal/scenarios/{id}/state", internal(http.HandlerFunc(h.state)))
+	mux.Handle("GET /internal/scenarios/{id}/stream", internal(http.HandlerFunc(h.stream)))
 	mux.Handle("GET /internal/scenarios/{id}/points", internal(http.HandlerFunc(h.points)))
 	mux.Handle("POST /internal/import", internal(http.HandlerFunc(h.importTrack)))
 }
@@ -279,6 +280,59 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"id": id, "status": "generated"})
+}
+
+// stream отдаёт состояние сценария потоком (Server-Sent Events) раз в секунду.
+// Клиент использует его вместо опроса, а при обрыве возвращается к polling.
+func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := h.store.Get(id); !ok {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		httpx.Error(w, r, http.StatusInternalServerError, "internal", "streaming unsupported")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+
+	send := func() bool {
+		state, ok := h.store.State(id, time.Now().UTC())
+		if !ok {
+			return false
+		}
+		payload, err := json.Marshal(state)
+		if err != nil {
+			return false
+		}
+		if _, err := fmt.Fprintf(w, "event: state\ndata: %s\n\n", payload); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
+	if !send() {
+		return
+	}
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			if !send() {
+				return
+			}
+		}
+	}
 }
 
 func (h *Handler) state(w http.ResponseWriter, r *http.Request) {

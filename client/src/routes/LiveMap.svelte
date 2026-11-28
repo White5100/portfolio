@@ -30,6 +30,8 @@
   let updatedAt = $state('');
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let stream: EventSource | null = null;
+  let streamOK = $state(false);
   let pollToken = 0;
   let stateController: AbortController | null = null;
   const allowDemo =
@@ -258,6 +260,7 @@
 
   function startPolling(id: string): void {
     stopPolling();
+    startStream(id);
     const token = ++pollToken;
 
     const schedule = (): void => {
@@ -279,6 +282,11 @@
       // Во время эффекта смены темы не опрашиваем карту и не двигаем часы:
       // иначе перерисовка (~250 мс) попадает в середину волны.
       if (isBusy()) {
+        schedule();
+        return;
+      }
+      // Пока живой поток присылает состояние, опрос не нужен.
+      if (live && streamOK) {
         schedule();
         return;
       }
@@ -334,6 +342,48 @@
       return '';
     }
     return routes.find((route) => route.id === routeID)?.name ?? '';
+  }
+
+
+  // Server-Sent Events: сервер сам присылает состояние раз в секунду.
+  // Если поток оборвался — остаётся обычный опрос (он не отключается).
+  function startStream(id: string): void {
+    stopStream();
+    if (typeof EventSource === 'undefined') {
+      return;
+    }
+    try {
+      stream = new EventSource(`/api/scenarios/${id}/stream`);
+    } catch {
+      return;
+    }
+    stream.addEventListener('state', (event) => {
+      streamOK = true;
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { buses: Point[] };
+        if (isBusy()) {
+          return;
+        }
+        buses = payload.buses;
+        stale = false;
+        updatedAt = new Date().toLocaleTimeString('ru-RU', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+      } catch {
+        // ignore malformed frame, polling remains the fallback
+      }
+    });
+    stream.onerror = () => {
+      streamOK = false;
+    };
+  }
+
+  function stopStream(): void {
+    stream?.close();
+    stream = null;
+    streamOK = false;
   }
 
   function stopPolling(): void {
