@@ -59,12 +59,13 @@
     events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
   );
   const eventCount = $derived(visibleEvents.length);
+  // Only the search box narrows the fleet. Selecting a bus must not hide the
+  // others: otherwise the picker shows only buses of that one route and it
+  // looks like the whole city drives a single route.
   const filteredBuses = $derived(
     buses.filter((bus) => {
       const search = query.trim().toLowerCase();
-      const matchesSearch = search === '' || bus.vehicle_id.toLowerCase().includes(search);
-      const matchesSelection = selectedRoute === '' || bus.route_id === selectedRoute;
-      return matchesSearch && matchesSelection;
+      return search === '' || bus.vehicle_id.toLowerCase().includes(search);
     }),
   );
 
