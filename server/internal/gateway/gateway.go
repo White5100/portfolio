@@ -15,16 +15,23 @@ import (
 )
 
 type Handler struct {
-	cfg     config.Config
-	client  *http.Client
-	routes  *httputil.ReverseProxy
-	sim     *httputil.ReverseProxy
-	checker *httputil.ReverseProxy
-	reports *httputil.ReverseProxy
+	cfg       config.Config
+	client    *http.Client
+	routes    *httputil.ReverseProxy
+	sim       *httputil.ReverseProxy
+	checker   *httputil.ReverseProxy
+	reports   *httputil.ReverseProxy
+	apiRoutes []apiRoute
+}
+
+type apiRoute struct {
+	prefix string
+	suffix string
+	proxy  *httputil.ReverseProxy
 }
 
 func New(cfg config.Config) *Handler {
-	return &Handler{
+	handler := &Handler{
 		cfg:     cfg,
 		client:  &http.Client{Timeout: 900 * time.Millisecond},
 		routes:  newProxy(cfg.RoutesURL, cfg.InternalToken),
@@ -32,6 +39,18 @@ func New(cfg config.Config) *Handler {
 		checker: newProxy(cfg.CheckerURL, cfg.InternalToken),
 		reports: newProxy(cfg.ReportsURL, cfg.InternalToken),
 	}
+	// Order matters: the checker owns two scenario sub-paths, so they must be
+	// matched before the generic /api/scenarios simulator route.
+	handler.apiRoutes = []apiRoute{
+		{prefix: "/api/import", proxy: handler.sim},
+		{prefix: "/api/routes", proxy: handler.routes},
+		{prefix: "/api/scenarios/", suffix: "/quality", proxy: handler.checker},
+		{prefix: "/api/scenarios/", suffix: "/recheck", proxy: handler.checker},
+		{prefix: "/api/scenarios", proxy: handler.sim},
+		{prefix: "/api/trips", proxy: handler.checker},
+		{prefix: "/api/reports", proxy: handler.reports},
+	}
+	return handler
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
@@ -40,25 +59,17 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 func (h *Handler) api(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case strings.HasPrefix(r.URL.Path, "/api/import"):
-		h.sim.ServeHTTP(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/routes"):
-		h.routes.ServeHTTP(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/scenarios/") && strings.HasSuffix(r.URL.Path, "/quality"):
-		h.checker.ServeHTTP(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/scenarios/") && strings.HasSuffix(r.URL.Path, "/recheck"):
-		// What-if recompute lives in the checker, not in the simulator.
-		h.checker.ServeHTTP(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/scenarios"):
-		h.sim.ServeHTTP(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/trips"):
-		h.checker.ServeHTTP(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/reports"):
-		h.reports.ServeHTTP(w, r)
-	default:
-		httpx.Error(w, r, http.StatusNotFound, "not_found", "unknown api path")
+	for _, route := range h.apiRoutes {
+		if !strings.HasPrefix(r.URL.Path, route.prefix) {
+			continue
+		}
+		if route.suffix != "" && !strings.HasSuffix(r.URL.Path, route.suffix) {
+			continue
+		}
+		route.proxy.ServeHTTP(w, r)
+		return
 	}
+	httpx.Error(w, r, http.StatusNotFound, "not_found", "unknown api path")
 }
 
 type serviceHealth struct {
@@ -69,11 +80,35 @@ type serviceHealth struct {
 }
 
 func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
-	downstream := map[string]serviceHealth{
-		"routes":    h.check(r.Context(), h.cfg.RoutesURL),
-		"simulator": h.check(r.Context(), h.cfg.SimulatorURL),
-		"checker":   h.check(r.Context(), h.cfg.CheckerURL),
-		"reports":   h.check(r.Context(), h.cfg.ReportsURL),
+	// One shared deadline, all downstream probes in parallel: four sequential
+	// 900 ms timeouts used to make a degraded health check take 3.6 s.
+	ctx, cancel := context.WithTimeout(r.Context(), 1200*time.Millisecond)
+	defer cancel()
+
+	services := []struct {
+		name string
+		url  string
+	}{
+		{"routes", h.cfg.RoutesURL},
+		{"simulator", h.cfg.SimulatorURL},
+		{"checker", h.cfg.CheckerURL},
+		{"reports", h.cfg.ReportsURL},
+	}
+	type result struct {
+		name   string
+		health serviceHealth
+	}
+	results := make(chan result, len(services))
+	for _, service := range services {
+		go func(name, url string) {
+			results <- result{name: name, health: h.check(ctx, url)}
+		}(service.name, service.url)
+	}
+
+	downstream := make(map[string]serviceHealth, len(services))
+	for range services {
+		item := <-results
+		downstream[item.name] = item.health
 	}
 	status := "ok"
 	for _, item := range downstream {
@@ -95,15 +130,18 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) check(ctx context.Context, baseURL string) serviceHealth {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/health", nil)
 	if err != nil {
-		return serviceHealth{Status: "error", Error: err.Error()}
+		slog.WarnContext(ctx, "build downstream health request failed", "url", baseURL, "error", err)
+		return serviceHealth{Status: "error", Error: "unavailable"}
 	}
 	response, err := h.client.Do(request)
 	if err != nil {
-		return serviceHealth{Status: "error", Error: err.Error()}
+		slog.WarnContext(ctx, "downstream health request failed", "url", baseURL, "error", err)
+		return serviceHealth{Status: "error", Error: "unavailable"}
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return serviceHealth{Status: "error", Error: response.Status}
+		slog.WarnContext(ctx, "downstream health returned non-200", "url", baseURL, "status", response.StatusCode)
+		return serviceHealth{Status: "error", Error: "unavailable"}
 	}
 	var payload struct {
 		Status string `json:"status"`
@@ -111,7 +149,8 @@ func (h *Handler) check(ctx context.Context, baseURL string) serviceHealth {
 		DB     string `json:"db"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return serviceHealth{Status: "error", Error: err.Error()}
+		slog.WarnContext(ctx, "decode downstream health failed", "url", baseURL, "error", err)
+		return serviceHealth{Status: "error", Error: "unavailable"}
 	}
 	return serviceHealth{Status: payload.Status, Commit: payload.Commit, DB: payload.DB}
 }

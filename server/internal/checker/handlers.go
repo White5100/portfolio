@@ -55,23 +55,25 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 
 	var scenario model.Scenario
 	if err := h.fetchJSON(r.Context(), h.simulatorURL+"/internal/scenarios/"+request.ScenarioID, &scenario); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", "simulator service is unavailable")
 		return
 	}
 	var points []model.Point
 	if err := h.fetchJSON(r.Context(), h.simulatorURL+"/internal/scenarios/"+request.ScenarioID+"/points", &points); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", "simulator service is unavailable")
 		return
 	}
 	var routes []model.Route
 	if err := h.fetchJSON(r.Context(), h.routesURL+"/internal/routes", &routes); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", "routes service is unavailable")
 		return
 	}
 
 	trips, events, quality := Check(request.ScenarioID, routes, points, scenario.GroundTruth, DefaultConfig())
 	if err := h.store.Save(r.Context(), request.ScenarioID, trips, events, quality); err != nil {
-		slog.WarnContext(r.Context(), "persist checker result failed", "error", err)
+		slog.ErrorContext(r.Context(), "persist checker result failed", "error", err, "scenario_id", request.ScenarioID)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to persist checker result")
+		return
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{
@@ -124,23 +126,25 @@ func (h *Handler) recheck(w http.ResponseWriter, r *http.Request) {
 
 	var scenario model.Scenario
 	if err := h.fetchJSON(r.Context(), h.simulatorURL+"/internal/scenarios/"+scenarioID, &scenario); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", "simulator service is unavailable")
 		return
 	}
 	var points []model.Point
 	if err := h.fetchJSON(r.Context(), h.simulatorURL+"/internal/scenarios/"+scenarioID+"/points", &points); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", "simulator service is unavailable")
 		return
 	}
 	var routes []model.Route
 	if err := h.fetchJSON(r.Context(), h.routesURL+"/internal/routes", &routes); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", "routes service is unavailable")
 		return
 	}
 
 	trips, events, quality := Check(scenarioID, routes, points, scenario.GroundTruth, cfg)
 	if err := h.store.Save(r.Context(), scenarioID, trips, events, quality); err != nil {
-		slog.WarnContext(r.Context(), "persist recomputed result failed", "error", err)
+		slog.ErrorContext(r.Context(), "persist recomputed result failed", "error", err, "scenario_id", scenarioID)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to persist checker result")
+		return
 	}
 
 	pass, fail := 0, 0
@@ -202,7 +206,7 @@ func (h *Handler) points(w http.ResponseWriter, r *http.Request) {
 	target := h.simulatorURL + "/internal/scenarios/" + url.PathEscape(trip.ScenarioID) + "/points?" + query.Encode()
 	var points []model.Point
 	if err := h.fetchJSON(r.Context(), target, &points); err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", "simulator service is unavailable")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, points)
@@ -228,19 +232,23 @@ func (h *Handler) qualityFor(w http.ResponseWriter, r *http.Request, scenarioID 
 func (h *Handler) fetchJSON(ctx context.Context, url string, target any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
+		slog.ErrorContext(ctx, "build checker upstream request failed", "url", url, "error", err)
 		return fmt.Errorf("build request: %w", err)
 	}
 	request.Header.Set("X-Internal-Token", h.internalToken)
 	response, err := h.client.Do(request)
 	if err != nil {
-		return fmt.Errorf("request %s: %w", url, err)
+		slog.ErrorContext(ctx, "checker upstream request failed", "url", url, "error", err)
+		return fmt.Errorf("request upstream: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s returned %d", url, response.StatusCode)
+		slog.WarnContext(ctx, "checker upstream returned non-200", "url", url, "status", response.StatusCode)
+		return fmt.Errorf("upstream returned %d", response.StatusCode)
 	}
 	if err := json.NewDecoder(response.Body).Decode(target); err != nil {
-		return fmt.Errorf("decode %s: %w", url, err)
+		slog.ErrorContext(ctx, "decode checker upstream response failed", "url", url, "error", err)
+		return fmt.Errorf("decode upstream response: %w", err)
 	}
 	return nil
 }

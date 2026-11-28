@@ -1,24 +1,35 @@
 # --- client build -----------------------------------------------------------
 FROM oven/bun:1.4.5-debian AS client-build
 WORKDIR /src
-COPY package.json ./
+COPY package.json bun.lock ./
 COPY client/package.json ./client/package.json
-RUN bun install
+RUN bun install --frozen-lockfile
 COPY client ./client
 RUN cd client && bun run build
 
 # --- nginx with HTTP/3 and Brotli ------------------------------------------
 FROM alpine:3.24.4 AS nginx-build
 ARG NGINX_VERSION=1.31.10
+ARG NGINX_SHA256=a9b690957fca84abdae8a9b52d66b1bb459282d7f01fe4b94b498ed8e977bdb3
 ARG OPENSSL_VERSION=4.1.0
+ARG OPENSSL_SHA256=50c17baf54cb008f6ce42d50deb4b28050a1aad711636cabd4b241c7e90cc2fd
+ARG NGX_BROTLI_COMMIT=53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1
 RUN apk add --no-cache build-base linux-headers pcre2-dev zlib-dev openssl-dev git wget cmake perl
 WORKDIR /src
 RUN wget -q "https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz" \
+    && echo "${NGINX_SHA256}  nginx-${NGINX_VERSION}.tar.gz" | sha256sum -c - \
     && wget -q "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" \
+    && echo "${OPENSSL_SHA256}  openssl-${OPENSSL_VERSION}.tar.gz" | sha256sum -c - \
     && mkdir -p /src/nginx /src/openssl \
     && tar -xzf "nginx-${NGINX_VERSION}.tar.gz" --strip-components=1 -C /src/nginx \
     && tar -xzf "openssl-${OPENSSL_VERSION}.tar.gz" --strip-components=1 -C /src/openssl \
-    && git clone --depth=1 --recurse-submodules --shallow-submodules https://github.com/google/ngx_brotli.git
+    && mkdir -p /src/ngx_brotli \
+    && cd /src/ngx_brotli \
+    && git init -q \
+    && git remote add origin https://github.com/google/ngx_brotli.git \
+    && git fetch -q --depth=1 origin "${NGX_BROTLI_COMMIT}" \
+    && git checkout -q FETCH_HEAD \
+    && git submodule update --init --recursive --depth=1
 
 RUN cd /src/ngx_brotli/deps/brotli \
     && mkdir -p out \

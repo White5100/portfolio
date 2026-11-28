@@ -15,18 +15,22 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 
-	mu      sync.RWMutex
-	trips   map[string][]model.Trip
-	events  map[string][]model.Event
-	quality map[string]model.Quality
+	mu         sync.RWMutex
+	trips      map[string][]model.Trip
+	events     map[string][]model.Event
+	quality    map[string]model.Quality
+	tripIndex  map[string]model.Trip
+	eventIndex map[string][]model.Event
 }
 
 func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{
-		pool:    pool,
-		trips:   make(map[string][]model.Trip),
-		events:  make(map[string][]model.Event),
-		quality: make(map[string]model.Quality),
+		pool:       pool,
+		trips:      make(map[string][]model.Trip),
+		events:     make(map[string][]model.Event),
+		quality:    make(map[string]model.Quality),
+		tripIndex:  make(map[string]model.Trip),
+		eventIndex: make(map[string][]model.Event),
 	}
 }
 
@@ -152,9 +156,11 @@ func (s *Store) Load(ctx context.Context) error {
 	}
 	eventRows.Close()
 
+	tripIndex := make(map[string]model.Trip)
 	for scenarioID, list := range trips {
 		for i := range list {
 			list[i].Events = eventsByTrip[list[i].ID]
+			tripIndex[list[i].ID] = list[i]
 		}
 		trips[scenarioID] = list
 	}
@@ -190,71 +196,90 @@ func (s *Store) Load(ctx context.Context) error {
 	s.trips = trips
 	s.events = eventsByScenario
 	s.quality = quality
+	s.tripIndex = tripIndex
+	s.eventIndex = eventsByTrip
 	s.mu.Unlock()
 	return nil
 }
 
 func (s *Store) Save(ctx context.Context, scenarioID string, trips []model.Trip, events []model.Event, quality model.Quality) error {
+	if s.pool != nil {
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin checker transaction: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		if _, err := tx.Exec(ctx, `delete from events where scenario_id = $1`, scenarioID); err != nil {
+			return fmt.Errorf("clear events: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `delete from trips where scenario_id = $1`, scenarioID); err != nil {
+			return fmt.Errorf("clear trips: %w", err)
+		}
+		for _, trip := range trips {
+			reasons, _ := json.Marshal(trip.Reasons)
+			metrics, _ := json.Marshal(trip.Metrics)
+			if _, err := tx.Exec(ctx, `
+				insert into trips (id, scenario_id, route_id, vehicle_id, scheduled_start, actual_start, actual_end, verdict, reasons, metrics)
+				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+				on conflict (id) do update
+				set verdict = excluded.verdict,
+				    reasons = excluded.reasons,
+				    metrics = excluded.metrics`,
+				trip.ID, trip.ScenarioID, trip.RouteID, trip.VehicleID,
+				trip.ScheduledStart, trip.ActualStart, trip.ActualEnd,
+				trip.Verdict, string(reasons), string(metrics),
+			); err != nil {
+				return fmt.Errorf("save trip %s: %w", trip.ID, err)
+			}
+		}
+
+		for _, event := range events {
+			tripID := "trip_" + scenarioID + "_" + event.VehicleID
+			segment, _ := json.Marshal(event.Segment)
+			evidence, _ := json.Marshal(event.Evidence)
+			if _, err := tx.Exec(ctx, `
+				insert into events (scenario_id, trip_id, type, start_ts, end_ts, duration_s, max_distance_m, segment, severity, detected, ground_truth, explanation, evidence)
+				values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+				scenarioID, tripID, event.Type, event.StartTS, event.EndTS, event.DurationS,
+				event.MaxDistanceM, string(segment), event.Severity, event.Detected,
+				event.GroundTruth, event.Explanation, string(evidence),
+			); err != nil {
+				return fmt.Errorf("save event: %w", err)
+			}
+		}
+
+		if _, err := tx.Exec(ctx, `
+			insert into quality_runs (
+				scenario_id, precision, recall, f1, matched, missed,
+				false_positives, ground_truth, detected
+			)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			quality.ScenarioID, quality.Precision, quality.Recall, quality.F1,
+			quality.Matched, quality.Missed, quality.FalsePositives,
+			quality.GroundTruth, quality.Detected,
+		); err != nil {
+			return fmt.Errorf("save quality: %w", err)
+		}
+
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit checker result: %w", err)
+		}
+	}
+
 	s.mu.Lock()
 	s.trips[scenarioID] = trips
 	s.events[scenarioID] = events
 	s.quality[scenarioID] = quality
-	s.mu.Unlock()
-
-	if s.pool == nil {
-		return nil
-	}
 	for _, trip := range trips {
-		reasons, _ := json.Marshal(trip.Reasons)
-		metrics, _ := json.Marshal(trip.Metrics)
-		_, err := s.pool.Exec(ctx, `
-			insert into trips (id, scenario_id, route_id, vehicle_id, scheduled_start, actual_start, actual_end, verdict, reasons, metrics)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-			on conflict (id) do update
-			set verdict = excluded.verdict,
-			    reasons = excluded.reasons,
-			    metrics = excluded.metrics`,
-			trip.ID, trip.ScenarioID, trip.RouteID, trip.VehicleID,
-			trip.ScheduledStart, trip.ActualStart, trip.ActualEnd,
-			trip.Verdict, string(reasons), string(metrics),
-		)
-		if err != nil {
-			return fmt.Errorf("save trip %s: %w", trip.ID, err)
-		}
-	}
-
-	if _, err := s.pool.Exec(ctx, `delete from events where trip_id like $1`, "trip_"+scenarioID+"_%"); err != nil {
-		return fmt.Errorf("clear events: %w", err)
+		s.tripIndex[trip.ID] = trip
+		s.eventIndex[trip.ID] = nil
 	}
 	for _, event := range events {
 		tripID := "trip_" + scenarioID + "_" + event.VehicleID
-		segment, _ := json.Marshal(event.Segment)
-		evidence, _ := json.Marshal(event.Evidence)
-		_, err := s.pool.Exec(ctx, `
-			insert into events (trip_id, type, start_ts, end_ts, duration_s, max_distance_m, segment, severity, detected, ground_truth, explanation, evidence)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-			tripID, event.Type, event.StartTS, event.EndTS, event.DurationS,
-			event.MaxDistanceM, string(segment), event.Severity, event.Detected,
-			event.GroundTruth, event.Explanation, string(evidence),
-		)
-		if err != nil {
-			return fmt.Errorf("save event: %w", err)
-		}
+		s.eventIndex[tripID] = append(s.eventIndex[tripID], event)
 	}
-
-	_, err := s.pool.Exec(ctx, `
-		insert into quality_runs (
-			scenario_id, precision, recall, f1, matched, missed,
-			false_positives, ground_truth, detected
-		)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		quality.ScenarioID, quality.Precision, quality.Recall, quality.F1,
-		quality.Matched, quality.Missed, quality.FalsePositives,
-		quality.GroundTruth, quality.Detected,
-	)
-	if err != nil {
-		return fmt.Errorf("save quality: %w", err)
-	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -274,34 +299,18 @@ func (s *Store) List(scenarioID string) []model.Trip {
 func (s *Store) Get(id string) (model.Trip, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for _, trips := range s.trips {
-		for _, trip := range trips {
-			if trip.ID == id {
-				return trip, true
-			}
-		}
-	}
-	return model.Trip{}, false
+	trip, ok := s.tripIndex[id]
+	return trip, ok
 }
 
 func (s *Store) Events(id string) ([]model.Event, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for scenarioID, trips := range s.trips {
-		for _, trip := range trips {
-			if trip.ID != id {
-				continue
-			}
-			result := make([]model.Event, 0)
-			for _, event := range s.events[scenarioID] {
-				if event.VehicleID == trip.VehicleID {
-					result = append(result, event)
-				}
-			}
-			return result, true
-		}
+	if _, ok := s.tripIndex[id]; !ok {
+		return nil, false
 	}
-	return nil, false
+	result := append([]model.Event(nil), s.eventIndex[id]...)
+	return result, true
 }
 
 func (s *Store) Quality(scenarioID string) (model.Quality, bool) {

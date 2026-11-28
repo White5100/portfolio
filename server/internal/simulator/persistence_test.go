@@ -46,7 +46,11 @@ func TestStoreLoadsStateAfterRestart(t *testing.T) {
 	if err := store.Create(ctx, scenario, points); err != nil {
 		t.Fatalf("create scenario: %v", err)
 	}
-	if !store.SetStatus(ctx, scenario.ID, "running") {
+	ok, err := store.SetStatus(ctx, scenario.ID, "running")
+	if err != nil {
+		t.Fatalf("set status: %v", err)
+	}
+	if !ok {
 		t.Fatal("set status returned false")
 	}
 

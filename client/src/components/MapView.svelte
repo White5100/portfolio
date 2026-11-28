@@ -772,7 +772,7 @@
     >
       <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
-        <g style="filter:saturate(0.4) contrast(0.96) brightness(1.03)">
+        <g class="map-basemap">
           {#if frameW < 900}
             <image
               href="/map/surgut-wide.webp"
@@ -791,14 +791,16 @@
             height={sprite.height}
             preserveAspectRatio="none"
           />
-          <image
-            href="/map/surgut-detail.webp"
-            x={detail.x}
-            y={detail.y}
-            width={detail.width}
-            height={detail.height}
-            preserveAspectRatio="none"
-          />
+          {#if scale >= 1.5}
+            <image
+              href="/map/surgut-detail.webp"
+              x={detail.x}
+              y={detail.y}
+              width={detail.width}
+              height={detail.height}
+              preserveAspectRatio="none"
+            />
+          {/if}
         </g>
 
         {#each routePaths as route (route.id)}
@@ -806,7 +808,7 @@
           <polyline
             points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
-            stroke="#ffffff"
+            stroke="var(--color-surface)"
             stroke-width={dimmed ? 6 : 10}
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -829,7 +831,7 @@
                 cx={stop.x}
                 cy={stop.y}
                 r={(3.2 * unit) / scale}
-                fill="#ffffff"
+                fill="var(--color-surface)"
                 stroke={routeStroke(route.id)}
                 stroke-width={(1.4 * unit) / scale}
               />
@@ -851,7 +853,7 @@
           <polyline
             points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
-            stroke="#ffffff"
+            stroke="var(--color-surface)"
             stroke-width="9"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -881,21 +883,21 @@
                 width="7"
                 height="12"
                 rx="2"
-                fill="#111827"
-                stroke="#ffffff"
+                fill="var(--color-map-signal)"
+                stroke="var(--color-surface)"
                 stroke-width="1"
               />
-              <circle cx="0" cy="-3.6" r="1.4" fill="#ef4444" />
-              <circle cx="0" cy="0" r="1.4" fill="#f59e0b" />
-              <circle cx="0" cy="3.6" r="1.4" fill="#22c55e" />
+              <circle cx="0" cy="-3.6" r="1.4" fill="var(--color-danger)" />
+              <circle cx="0" cy="0" r="1.4" fill="var(--color-warning)" />
+              <circle cx="0" cy="3.6" r="1.4" fill="var(--color-success)" />
             </g>
           {:else if scale >= 4}
             <circle
               cx={light.x}
               cy={light.y}
               r={(2 * unit) / scale}
-              fill="#111827"
-              stroke="#ffffff"
+              fill="var(--color-map-signal)"
+              stroke="var(--color-surface)"
               stroke-width={(0.8 * unit) / scale}
               pointer-events="none"
             />
@@ -906,7 +908,7 @@
           <polyline
             points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
-            stroke="#ffffff"
+            stroke="var(--color-surface)"
             stroke-width="9"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -949,7 +951,7 @@
               <path
                 d="M 8 0 L -5 -5 L -5 5 Z"
                 fill={directionColor}
-                stroke="#ffffff"
+                stroke="var(--color-surface)"
                 stroke-width="1.3"
                 stroke-linejoin="round"
               />
@@ -965,7 +967,7 @@
             <path
               d="M 9 0 L -5 -5 L -5 5 Z"
               fill={selectedArrow.color}
-              stroke="#ffffff"
+              stroke="var(--color-surface)"
               stroke-width="1.4"
               stroke-linejoin="round"
             />
@@ -1030,7 +1032,7 @@
               cy={bus.y}
               r={((bus.vehicle_id === selectedVehicle ? 6 : bus.offRoute ? 5.2 : 4.5) * unit) / scale}
               fill={color}
-              stroke="#ffffff"
+              stroke="var(--color-surface)"
               stroke-width={(2 * unit) / scale}
             />
           </g>
@@ -1183,10 +1185,10 @@
       </span>
       <span class="flex items-center gap-1.5">
         <svg viewBox="0 0 10 14" class="h-3 w-2.5" aria-hidden="true">
-          <rect x="1" y="0.5" width="8" height="13" rx="2" fill="#111827" stroke="#94a3b8" stroke-width="0.6" />
-          <circle cx="5" cy="4" r="1.3" fill="#ef4444" />
-          <circle cx="5" cy="7" r="1.3" fill="#f59e0b" />
-          <circle cx="5" cy="10" r="1.3" fill="#22c55e" />
+          <rect x="1" y="0.5" width="8" height="13" rx="2" fill="var(--color-map-signal)" stroke="var(--color-muted)" stroke-width="0.6" />
+          <circle cx="5" cy="4" r="1.3" fill="var(--color-danger)" />
+          <circle cx="5" cy="7" r="1.3" fill="var(--color-warning)" />
+          <circle cx="5" cy="10" r="1.3" fill="var(--color-success)" />
         </svg>
         {copy.map.trafficLight}
       </span>

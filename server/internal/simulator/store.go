@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
+	"sort"
 	"sync"
 	"time"
 
@@ -20,6 +20,7 @@ type Store struct {
 	mu        sync.RWMutex
 	scenarios map[string]model.Scenario
 	points    map[string][]model.Point
+	byVehicle map[string]map[string][]int
 }
 
 func NewStore(pool *pgxpool.Pool) *Store {
@@ -27,54 +28,64 @@ func NewStore(pool *pgxpool.Pool) *Store {
 		pool:      pool,
 		scenarios: make(map[string]model.Scenario),
 		points:    make(map[string][]model.Point),
+		byVehicle: make(map[string]map[string][]int),
 	}
 }
 
 func (s *Store) Create(ctx context.Context, scenario model.Scenario, points []model.Point) error {
+	if s.pool != nil {
+		// Persist first: a failed database write must not leave a scenario that
+		// exists only in memory and disappears on the next restart.
+		params, err := json.Marshal(scenario.Params)
+		if err != nil {
+			return fmt.Errorf("marshal scenario params: %w", err)
+		}
+		groundTruth, err := json.Marshal(scenario.GroundTruth)
+		if err != nil {
+			return fmt.Errorf("marshal ground truth: %w", err)
+		}
+
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin scenario transaction: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		if _, err := tx.Exec(ctx, `
+			insert into scenarios (id, name, params, seed, status, ground_truth)
+			values ($1, $2, $3, $4, $5, $6)
+			on conflict (id) do update
+			set status = excluded.status,
+			    ground_truth = excluded.ground_truth`,
+			scenario.ID, scenario.Name, string(params), scenario.Seed, scenario.Status, string(groundTruth)); err != nil {
+			return fmt.Errorf("insert scenario: %w", err)
+		}
+		if len(points) > 0 {
+			rows := make([][]any, 0, len(points))
+			for _, point := range points {
+				rows = append(rows, []any{
+					scenario.ID, point.VehicleID, point.RouteID, point.TS, point.Lat, point.Lon,
+					point.SpeedKMH, point.Course, point.Outlier,
+				})
+			}
+			if _, err := tx.CopyFrom(ctx,
+				pgx.Identifier{"scenario_points"},
+				[]string{"scenario_id", "vehicle_id", "route_id", "ts", "lat", "lon", "speed_kmh", "course", "outlier"},
+				pgx.CopyFromRows(rows),
+			); err != nil {
+				return fmt.Errorf("copy scenario points: %w", err)
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit scenario: %w", err)
+		}
+	}
+
 	s.mu.Lock()
 	s.scenarios[scenario.ID] = scenario
 	s.points[scenario.ID] = points
+	s.byVehicle[scenario.ID] = buildVehicleIndex(points)
 	s.mu.Unlock()
-
-	if s.pool == nil {
-		return nil
-	}
-	params, err := json.Marshal(scenario.Params)
-	if err != nil {
-		return fmt.Errorf("marshal scenario params: %w", err)
-	}
-	groundTruth, err := json.Marshal(scenario.GroundTruth)
-	if err != nil {
-		return fmt.Errorf("marshal ground truth: %w", err)
-	}
-	_, err = s.pool.Exec(ctx, `
-		insert into scenarios (id, name, params, seed, status, ground_truth)
-		values ($1, $2, $3, $4, $5, $6)
-		on conflict (id) do update
-		set status = excluded.status,
-		    ground_truth = excluded.ground_truth`,
-		scenario.ID, scenario.Name, string(params), scenario.Seed, scenario.Status, string(groundTruth))
-	if err != nil {
-		return fmt.Errorf("insert scenario: %w", err)
-	}
-	if len(points) == 0 {
-		return nil
-	}
-	rows := make([][]any, 0, len(points))
-	for _, point := range points {
-		rows = append(rows, []any{
-			scenario.ID, point.VehicleID, point.RouteID, point.TS, point.Lat, point.Lon,
-			point.SpeedKMH, point.Course, point.Outlier,
-		})
-	}
-	_, err = s.pool.CopyFrom(ctx,
-		pgx.Identifier{"scenario_points"},
-		[]string{"scenario_id", "vehicle_id", "route_id", "ts", "lat", "lon", "speed_kmh", "course", "outlier"},
-		pgx.CopyFromRows(rows),
-	)
-	if err != nil {
-		return fmt.Errorf("copy scenario points: %w", err)
-	}
 	return nil
 }
 
@@ -145,9 +156,15 @@ func (s *Store) Load(ctx context.Context) error {
 	}
 	pointRows.Close()
 
+	byVehicle := make(map[string]map[string][]int, len(points))
+	for scenarioID, scenarioPoints := range points {
+		byVehicle[scenarioID] = buildVehicleIndex(scenarioPoints)
+	}
+
 	s.mu.Lock()
 	s.scenarios = scenarios
 	s.points = points
+	s.byVehicle = byVehicle
 	s.mu.Unlock()
 	return nil
 }
@@ -169,7 +186,20 @@ func (s *Store) Get(id string) (model.Scenario, bool) {
 	return scenario, ok
 }
 
-func (s *Store) SetStatus(ctx context.Context, id, status string) bool {
+func (s *Store) SetStatus(ctx context.Context, id, status string) (bool, error) {
+	s.mu.RLock()
+	_, ok := s.scenarios[id]
+	s.mu.RUnlock()
+	if !ok {
+		return false, nil
+	}
+	if s.pool != nil {
+		// Database first: if persistence fails, the caller must see an error
+		// instead of a success that disappears after a restart.
+		if _, err := s.pool.Exec(ctx, `update scenarios set status = $1 where id = $2`, status, id); err != nil {
+			return false, fmt.Errorf("persist scenario status: %w", err)
+		}
+	}
 	s.mu.Lock()
 	scenario, ok := s.scenarios[id]
 	if ok {
@@ -177,15 +207,7 @@ func (s *Store) SetStatus(ctx context.Context, id, status string) bool {
 		s.scenarios[id] = scenario
 	}
 	s.mu.Unlock()
-	if !ok {
-		return false
-	}
-	if s.pool != nil {
-		if _, err := s.pool.Exec(ctx, `update scenarios set status = $1 where id = $2`, status, id); err != nil {
-			slog.WarnContext(ctx, "persist scenario status failed", "error", err, "scenario_id", id)
-		}
-	}
-	return true
+	return ok, nil
 }
 
 func (s *Store) Points(id string) []model.Point {
@@ -201,24 +223,35 @@ func (s *Store) State(id string, at time.Time) (model.ScenarioState, bool) {
 	if !ok {
 		return model.ScenarioState{}, false
 	}
-	latest := make(map[string]model.Point)
-	for _, point := range s.points[id] {
-		if point.TS.After(at) {
-			continue
+	points := s.points[id]
+	latest := make([]model.Point, 0, len(s.byVehicle[id]))
+	for _, indexes := range s.byVehicle[id] {
+		// indexes are sorted by time, so a binary search avoids scanning every
+		// point on every one-second poll.
+		position := sort.Search(len(indexes), func(i int) bool {
+			return points[indexes[i]].TS.After(at)
+		})
+		if position > 0 {
+			latest = append(latest, points[indexes[position-1]])
 		}
-		current, exists := latest[point.VehicleID]
-		if !exists || point.TS.After(current.TS) {
-			latest[point.VehicleID] = point
-		}
-	}
-	buses := make([]model.Point, 0, len(latest))
-	for _, point := range latest {
-		buses = append(buses, point)
 	}
 	return model.ScenarioState{
 		ScenarioID: id,
 		Status:     scenario.Status,
 		TS:         at,
-		Buses:      buses,
+		Buses:      latest,
 	}, true
+}
+
+func buildVehicleIndex(points []model.Point) map[string][]int {
+	index := make(map[string][]int)
+	for position, point := range points {
+		index[point.VehicleID] = append(index[point.VehicleID], position)
+	}
+	for vehicleID := range index {
+		sort.Slice(index[vehicleID], func(a, b int) bool {
+			return points[index[vehicleID][a]].TS.Before(points[index[vehicleID][b]].TS)
+		})
+	}
+	return index
 }

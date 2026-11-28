@@ -81,7 +81,8 @@ func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
 
 	routes, err := h.loadRoutes(r.Context())
 	if err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		slog.ErrorContext(r.Context(), "load routes for import failed", "error", err)
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", "routes service is unavailable")
 		return
 	}
 	routeID := request.RouteID
@@ -130,7 +131,8 @@ func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: time.Now().UTC(),
 	}
 	if err := h.store.Create(r.Context(), scenario, points); err != nil {
-		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", err.Error())
+		slog.ErrorContext(r.Context(), "persist imported scenario failed", "error", err, "scenario_id", scenario.ID)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to persist scenario")
 		return
 	}
 
@@ -173,7 +175,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 	routes, err := h.loadRoutes(r.Context())
 	if err != nil {
-		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", err.Error())
+		slog.ErrorContext(r.Context(), "load routes for scenario failed", "error", err)
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", "routes service is unavailable")
 		return
 	}
 	selected := selectRoutes(routes, params.RouteIDs)
@@ -207,7 +210,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 	points, groundTruth, err := Generate(selected, params)
 	if err != nil {
-		httpx.Error(w, r, http.StatusInternalServerError, "generation_failed", err.Error())
+		slog.ErrorContext(r.Context(), "generate scenario failed", "error", err)
+		httpx.Error(w, r, http.StatusInternalServerError, "generation_failed", "failed to generate scenario")
 		return
 	}
 
@@ -221,7 +225,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:   time.Now().UTC(),
 	}
 	if err := h.store.Create(r.Context(), scenario, points); err != nil {
-		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", err.Error())
+		slog.ErrorContext(r.Context(), "persist scenario failed", "error", err, "scenario_id", scenario.ID)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to persist scenario")
 		return
 	}
 
@@ -248,7 +253,13 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !h.store.SetStatus(r.Context(), id, "running") {
+	ok, err := h.store.SetStatus(r.Context(), id, "running")
+	if err != nil {
+		slog.ErrorContext(r.Context(), "set scenario status failed", "error", err, "scenario_id", id)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to update scenario")
+		return
+	}
+	if !ok {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
 		return
 	}
@@ -257,7 +268,13 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !h.store.SetStatus(r.Context(), id, "generated") {
+	ok, err := h.store.SetStatus(r.Context(), id, "generated")
+	if err != nil {
+		slog.ErrorContext(r.Context(), "set scenario status failed", "error", err, "scenario_id", id)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to update scenario")
+		return
+	}
+	if !ok {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "scenario not found")
 		return
 	}
