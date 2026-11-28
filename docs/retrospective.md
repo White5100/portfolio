@@ -93,8 +93,8 @@
 
 - **Симптом:** `console.log`, `fmt.Print`, токены в репозитории.
 - **Причина:** не было автоматической проверки.
-- **Здесь:** `slop-check` + Biome + `.gitignore` + red-team grep.
-- **Проверка:** `bun run check` и `grep -R "AI_API_KEY"` до коммита.
+- **Здесь:** `.githooks/pre-commit` + Biome + Svelte-линтер + `.gitignore`.
+- **Проверка:** `bun run check` и pre-commit на секреты/`console`/`TODO`.
 
 ## 13. Файлы разрастались
 
