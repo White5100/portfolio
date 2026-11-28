@@ -74,7 +74,7 @@ export function toggleTheme(): void {
   const transition = doc.startViewTransition(() => applyTheme(next));
   void transition.ready.then(() => {
     document.documentElement.animate(waveFrames(), {
-      duration: 600,
+      duration: 450,
       easing: 'linear',
       fill: 'both',
       pseudoElement: '::view-transition-old(root)',
