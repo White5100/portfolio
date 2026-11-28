@@ -1,0 +1,27 @@
+# Production override for /srv/routeproof.
+#
+# Usage (from the repository root):
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
+#
+# The host runs other services on 127.0.0.1 and 10.77.0.1, so the public
+# listener is bound to PUBLIC_BIND_IP explicitly instead of 0.0.0.0.
+
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:55433:5432"
+
+  gateway:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+
+  web:
+    environment:
+      PUBLIC_SERVER_NAME: ${PUBLIC_SERVER_NAME:-cool-domain.online}
+    ports: !override
+      - "${PUBLIC_BIND_IP:-95.174.92.200}:80:80"
+      - "${PUBLIC_BIND_IP:-95.174.92.200}:443:443"
+      - "${PUBLIC_BIND_IP:-95.174.92.200}:443:443/udp"
+    volumes: !override
+      - ${TLS_CERT_FILE:-/etc/letsencrypt/live/cool-domain.online/fullchain.pem}:/etc/nginx/tls/tls.crt:ro
+      - ${TLS_KEY_FILE:-/etc/letsencrypt/live/cool-domain.online/privkey.pem}:/etc/nginx/tls/tls.key:ro
