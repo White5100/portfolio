@@ -4,27 +4,19 @@
 
 ## Что внутри
 
-- Симулятор: детерминированные сценарии на 30–100 автобусов, 3 маршрута, seed, ground truth.
+- Симулятор: детерминированные сценарии на 100 автобусов, 38 демо-маршрутов, seed и ground truth.
 - Контролёр: сход с маршрута, потеря GPS, выбросы координат, опоздание, пропуск остановок.
-- Карта: план, факт, остановки, автобусы и события на подложке OpenStreetMap без внешних запросов.
-- Качество: precision, recall, F1 и сравнение detected vs ground truth.
+- Карта: план, факт, остановки, автобусы, события и тепловая карта проблемных участков на локальной подложке OpenStreetMap без внешних запросов.
+- Качество: precision, recall, F1, сравнение detected vs ground truth и what-if по порогу схода.
+- Живые данные: Server-Sent Events раз в секунду с автоматическим откатом на polling.
+- Редактор: жюри добавляет инцидент в готовый сценарий, система сразу его находит.
+- Импорт: внешний трек в CSV/JSON/GeoJSON/GPX проходит те же правила, что и синтетика.
 - Экспорт: JSON и CSV.
 
 ## Документация
 
-- [План проекта](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md)
-- [Архитектура](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/architecture.md)
-- [API](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/api.md)
-- [Правила чекера](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/checker-rules.md)
-- [Демо-сценарий](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/demo-script.md)
-
-## Исходный код
-
-- [GitLab](https://gitlab.com/niktar411/routeproof)
-- [GitHub](https://github.com/niktar411/HAKATON-28-11-2026)
-
-## API
-
-- [Health](https://cool-domain.online/api/health)
-- [Маршруты](https://cool-domain.online/api/routes)
-- [Сценарии](https://cool-domain.online/api/scenarios)
+- [План проекта](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/plan.md)
+- [Архитектура](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/architecture.md)
+- [API](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/api.md)
+- [Правила чекера](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/checker-rules.md)
+- [Демо-сценарий](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/demo-script.md)
