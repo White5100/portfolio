@@ -104,26 +104,16 @@
     };
   }
 
-  const tileImages = $derived.by(() => {
-    const firstX = Math.floor(view.minX / TILE);
-    const lastX = Math.floor((view.minX + view.width) / TILE);
-    const firstY = Math.floor(view.minY / TILE);
-    const lastY = Math.floor((view.minY + view.height) / TILE);
+  const SPRITE = { x: 11527, y: 4636, w: 13, h: 10 };
+
+  const sprite = $derived.by(() => {
     const scale = VIEW_W / view.width;
-    const size = TILE * scale;
-    const tiles: { key: string; href: string; x: number; y: number; size: number }[] = [];
-    for (let x = firstX; x <= lastX; x += 1) {
-      for (let y = firstY; y <= lastY; y += 1) {
-        tiles.push({
-          key: `${x}/${y}`,
-          href: `/map/tiles/${ZOOM}/${x}/${y}.png`,
-          x: (x * TILE - view.minX) * scale,
-          y: (y * TILE - view.minY) * scale,
-          size,
-        });
-      }
-    }
-    return tiles;
+    return {
+      x: (SPRITE.x * TILE - view.minX) * scale,
+      y: (SPRITE.y * TILE - view.minY) * scale,
+      width: SPRITE.w * TILE * scale,
+      height: SPRITE.h * TILE * scale,
+    };
   });
 
   const routePaths = $derived(
@@ -320,16 +310,14 @@
       <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
         <g style="filter:saturate(0.4) contrast(0.96) brightness(1.03)">
-          {#each tileImages as tile (tile.key)}
-            <image
-              href={tile.href}
-              x={tile.x}
-              y={tile.y}
-              width={tile.size}
-              height={tile.size}
-              preserveAspectRatio="none"
-            />
-          {/each}
+          <image
+            href="/map/surgut-14.webp"
+            x={sprite.x}
+            y={sprite.y}
+            width={sprite.width}
+            height={sprite.height}
+            preserveAspectRatio="none"
+          />
         </g>
 
         {#each routePaths as route (route.id)}

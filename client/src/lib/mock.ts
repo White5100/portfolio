@@ -319,7 +319,8 @@ export const mockScenario: Scenario = {
   params: {
     name: 'demo',
     bus_count: 100,
-    route_ids: ['route-1', 'route-5', 'route-12'],
+    bus_counts: { 'route-10': 34, 'route-11': 33, 'route-45': 33 },
+    route_ids: ['route-10', 'route-11', 'route-45'],
     events: ['deviation', 'gps_loss', 'outlier', 'delay'],
     seed: 42,
     duration_s: 3600,

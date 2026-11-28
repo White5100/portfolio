@@ -21,8 +21,31 @@
   let selectedVehicle = $state<string>('');
   let query = $state('');
   let routeFilter = $state('');
+  let live = $state(true);
+  let speed = $state(1);
+  let clockMs = $state(Date.now());
 
   let timer: ReturnType<typeof setInterval> | null = null;
+
+  const startMs = $derived(
+    scenario ? new Date(scenario.created_at).getTime() - 120_000 : Date.now(),
+  );
+  const endMs = $derived(
+    scenario ? startMs + scenario.params.duration_s * 1000 : Date.now() + 3_600_000,
+  );
+  const clockLabel = $derived(
+    new Date(clockMs).toLocaleTimeString('ru-RU', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }),
+  );
+  const startLabel = $derived(
+    new Date(startMs).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+  );
+  const endLabel = $derived(
+    new Date(endMs).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+  );
 
   const selectedBus = $derived(
     buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
@@ -80,6 +103,9 @@
     scenario = loadedScenario;
     events = loadedScenario.ground_truth;
     buses = state.buses;
+    live = true;
+    speed = 1;
+    clockMs = Date.now();
     demo = false;
     // Detected events and polling are not on the critical render path.
     void loadDetectedEvents(id);
@@ -98,9 +124,9 @@
     }
   }
 
-  async function refreshState(id: string): Promise<void> {
+  async function refreshState(id: string, at?: number): Promise<void> {
     try {
-      const state = await api.state(id);
+      const state = await api.state(id, at ? new Date(at).toISOString() : undefined);
       buses = state.buses;
     } catch {
       // Keep the last known positions; the UI already shows the API status.
@@ -110,8 +136,38 @@
   function startPolling(id: string): void {
     stopPolling();
     timer = setInterval(() => {
-      void refreshState(id);
+      if (live) {
+        clockMs = Date.now();
+      } else {
+        clockMs = Math.min(endMs, clockMs + 1000 * speed);
+      }
+      void refreshState(id, clockMs);
     }, 1000);
+  }
+
+  function setSpeed(value: number): void {
+    speed = value;
+    if (live) {
+      clockMs = Date.now();
+      live = false;
+    }
+  }
+
+  function seek(value: number): void {
+    live = false;
+    clockMs = Math.max(startMs, Math.min(endMs, value));
+    if (scenario) {
+      void refreshState(scenario.id, clockMs);
+    }
+  }
+
+  function goLive(): void {
+    live = true;
+    speed = 1;
+    clockMs = Date.now();
+    if (scenario) {
+      void refreshState(scenario.id, clockMs);
+    }
   }
 
   function stopPolling(): void {
@@ -125,7 +181,24 @@
     generating = true;
     error = '';
     try {
-      const created = await api.createScenario(mockScenario.params);
+      const totalBuses = 100;
+      const base = Math.floor(totalBuses / Math.max(routes.length, 1));
+      const extra = totalBuses % Math.max(routes.length, 1);
+      const params =
+        routes.length > 0
+          ? {
+              name: 'demo',
+              bus_count: totalBuses,
+              bus_counts: Object.fromEntries(
+                routes.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
+              ),
+              route_ids: routes.map((route) => route.id),
+              events: ['deviation', 'gps_loss', 'outlier', 'delay'],
+              seed: 42,
+              duration_s: 3600,
+            }
+          : mockScenario.params;
+      const created = await api.createScenario(params);
       await api.startScenario(created.id);
       const [loadedScenario, state] = await Promise.all([
         api.scenario(created.id),
@@ -134,6 +207,9 @@
       scenario = loadedScenario;
       events = loadedScenario.ground_truth;
       buses = state.buses;
+      live = true;
+      speed = 1;
+      clockMs = Date.now();
       demo = false;
       void loadDetectedEvents(created.id);
       startPolling(created.id);
@@ -251,6 +327,57 @@
           <span class="text-xs text-muted tabular-nums">
             {filteredBuses.length} / {buses.length}
           </span>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-border bg-surface p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-baseline gap-2">
+            <span class="font-mono text-lg tabular-nums text-text">{clockLabel}</span>
+            <span class="text-[11px] text-muted">
+              {live ? copy.live.liveNow : `${copy.live.playing} ×${speed}`}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            {#each [1, 2, 5, 10] as value}
+              <button
+                type="button"
+                aria-pressed={!live && speed === value}
+                class={`rounded-md border px-2 py-1 text-xs tabular-nums transition ${
+                  !live && speed === value
+                    ? 'border-accent/50 bg-accent-soft text-accent'
+                    : 'border-border bg-surface-2 text-muted hover:text-text'
+                }`}
+                onclick={() => setSpeed(value)}
+              >
+                ×{value}
+              </button>
+            {/each}
+            <button
+              type="button"
+              class="rounded-md border border-border bg-surface-2 px-2 py-1 text-xs text-text transition hover:bg-surface disabled:opacity-50"
+              onclick={goLive}
+              disabled={live}
+            >
+              {copy.live.liveNow}
+            </button>
+          </div>
+        </div>
+        <label class="mt-3 block">
+          <span class="sr-only">{copy.live.timeline}</span>
+          <input
+            type="range"
+            min={startMs}
+            max={endMs}
+            step="1000"
+            value={clockMs}
+            oninput={(event) => seek(Number(event.currentTarget.value))}
+            class="w-full accent-[var(--color-accent)]"
+          />
+        </label>
+        <div class="flex justify-between text-[10px] text-muted tabular-nums">
+          <span>{startLabel}</span>
+          <span>{endLabel}</span>
         </div>
       </div>
 
