@@ -22,6 +22,7 @@
     "check": "bun run lint && bun run typecheck && bun run build:client && bun run check:go",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
+    "e2e": "sh scripts/e2e-demo.sh",
     "seed": "cd server && go run ./cmd/seed",
     "demo:reset": "docker compose down -v && docker compose up -d postgres",
     "hooks:install": "git config core.hooksPath .githooks"
