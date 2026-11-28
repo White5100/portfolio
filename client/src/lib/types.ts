@@ -161,6 +161,13 @@ export interface RecheckResult {
   config: Record<string, number>;
 }
 
+/** Static traffic-light marker bundled with the SPA map overlay. */
+export interface TrafficLight {
+  id: string;
+  lat: number;
+  lon: number;
+}
+
 export interface Health {
   service: string;
   status: string;

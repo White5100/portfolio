@@ -10,10 +10,14 @@ import type {
   ScenarioCreated,
   ScenarioParams,
   ScenarioState,
+  TrafficLight,
   Trip,
 } from './types';
 
 const base = '/api';
+// A screen must not stay in "loading" forever when a service accepts the
+// connection and never answers.
+const REQUEST_TIMEOUT_MS = 15_000;
 
 /** API failure with the HTTP status and the machine-readable error code. */
 export class ApiError extends Error {
@@ -29,28 +33,74 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${base}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-    ...init,
-  });
-
-  if (!response.ok) {
-    let message = `HTTP ${response.status}`;
-    let code = '';
-    try {
-      const body = (await response.json()) as { error?: { message?: string; code?: string } };
-      message = body.error?.message ?? message;
-      code = body.error?.code ?? code;
-    } catch {
-      // ignore non-JSON errors
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort(new DOMException('Request timed out', 'TimeoutError'));
+  }, REQUEST_TIMEOUT_MS);
+  // A caller signal (for example the polling canceller) still aborts the
+  // request, while the timeout prevents an endless wait on its own.
+  const external = init?.signal;
+  const forwardAbort = (): void => controller.abort(external?.reason);
+  if (external) {
+    if (external.aborted) {
+      forwardAbort();
+    } else {
+      external.addEventListener('abort', forwardAbort, { once: true });
     }
-    throw new ApiError(message, response.status, code);
   }
 
-  return (await response.json()) as T;
+  try {
+    const response = await fetch(`${base}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      let code = '';
+      try {
+        const body = (await response.json()) as { error?: { message?: string; code?: string } };
+        message = body.error?.message ?? message;
+        code = body.error?.code ?? code;
+      } catch {
+        // ignore non-JSON errors
+      }
+      throw new ApiError(message, response.status, code);
+    }
+
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timeout);
+    external?.removeEventListener('abort', forwardAbort);
+  }
+}
+
+/** Load the local traffic-light overlay. It is a static asset, not an API
+ * endpoint, but it still goes through this module so components never call
+ * `fetch` directly. */
+export async function loadTrafficLights(): Promise<TrafficLight[]> {
+  const response = await fetch('/data/traffic-lights.json', {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    return [];
+  }
+  const data: unknown = await response.json();
+  if (!Array.isArray(data)) {
+    return [];
+  }
+  return data.filter(
+    (item): item is TrafficLight =>
+      typeof item === 'object' &&
+      item !== null &&
+      typeof (item as TrafficLight).id === 'string' &&
+      typeof (item as TrafficLight).lat === 'number' &&
+      typeof (item as TrafficLight).lon === 'number',
+  );
 }
 
 export const api = {
@@ -91,5 +141,8 @@ export const api = {
 };
 
 export function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return 'Превышено время ожидания ответа';
+  }
   return error instanceof Error ? error.message : 'Неизвестная ошибка';
 }

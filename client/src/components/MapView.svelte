@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { loadTrafficLights } from '../lib/api';
   import { busLabel, copy } from '../lib/i18n';
-  import type { EventItem, Point, Route } from '../lib/types';
+  import type { EventItem, Point, Route, TrafficLight } from '../lib/types';
 
   type Props = {
     routes?: Route[];
@@ -15,8 +16,6 @@
     deviationThresholdM?: number;
     highlightRoute?: string;
   };
-
-  type TrafficLight = { id: string; lat: number; lon: number };
 
   let {
     routes = [],
@@ -436,18 +435,9 @@
     const element = container;
     const wheel = (event: WheelEvent): void => onWheel(event);
     element.addEventListener('wheel', wheel, { passive: false });
-    void fetch('/data/traffic-lights.json')
-      .then((response) => (response.ok ? response.json() : []))
-      .then((data: unknown) => {
-        if (Array.isArray(data)) {
-          trafficLights = data.filter(
-            (item): item is TrafficLight =>
-              typeof item === 'object' &&
-              item !== null &&
-              typeof (item as TrafficLight).lat === 'number' &&
-              typeof (item as TrafficLight).lon === 'number',
-          );
-        }
+    void loadTrafficLights()
+      .then((lights) => {
+        trafficLights = lights;
       })
       .catch(() => {
         trafficLights = [];
