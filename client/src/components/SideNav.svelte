@@ -20,7 +20,7 @@
   aria-label={copy.nav.main}
 >
   <div
-    class="grid grid-cols-2 gap-1 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
+    class="grid grid-cols-3 gap-1 lg:sticky lg:top-20 lg:block lg:space-y-1 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2"
   >
     <div class="hidden px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase lg:block">
       {copy.nav.sections}
@@ -29,7 +29,7 @@
       <a
         href={`#${item.path}`}
         aria-current={isActive(item.path) ? 'page' : undefined}
-        class={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition ${
+        class={`flex shrink-0 items-center gap-2 rounded-lg px-2 py-1.5 text-xs whitespace-nowrap transition lg:gap-2.5 lg:px-3 lg:py-2 lg:text-sm ${
           isActive(item.path)
             ? 'bg-accent-soft font-medium text-accent'
             : 'text-muted hover:bg-surface-2 hover:text-text'
