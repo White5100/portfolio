@@ -3,6 +3,7 @@
   import { copy } from './lib/i18n';
   import { router, tripIDFromPath } from './lib/router.svelte';
   import LiveMap from './routes/LiveMap.svelte';
+  import ApiAccess from './routes/ApiAccess.svelte';
   import Quality from './routes/Quality.svelte';
   import Reports from './routes/Reports.svelte';
   import Scenario from './routes/Scenario.svelte';
@@ -22,6 +23,8 @@
     <Quality />
   {:else if router.path.startsWith('/reports')}
     <Reports />
+  {:else if router.path.startsWith('/api-access')}
+    <ApiAccess />
   {:else}
     <div class="rounded-lg border border-border bg-surface p-8 text-center">
       <p class="text-sm text-text">{copy.common.notFound}</p>

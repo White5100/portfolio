@@ -50,13 +50,18 @@
   const selectedBus = $derived(
     buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
   );
-  const eventCount = $derived(events.length);
+  const selectedRoute = $derived(selectedBus?.route_id ?? '');
+  const visibleEvents = $derived(
+    events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
+  );
+  const eventCount = $derived(visibleEvents.length);
   const filteredBuses = $derived(
     buses.filter((bus) => {
       const search = query.trim().toLowerCase();
       const matchesSearch = search === '' || bus.vehicle_id.toLowerCase().includes(search);
       const matchesRoute = routeFilter === '' || bus.route_id === routeFilter;
-      return matchesSearch && matchesRoute;
+      const matchesSelection = selectedRoute === '' || bus.route_id === selectedRoute;
+      return matchesSearch && matchesRoute && matchesSelection;
     }),
   );
 
@@ -301,7 +306,7 @@
         <Metric
           label={copy.live.events}
           value={String(eventCount)}
-          hint={scenario ? `${scenario.ground_truth.length} ${copy.live.groundTruth}` : ''}
+          hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.params.bus_count} ${copy.live.trips}` : ''}
           tone={eventCount > 0 ? 'warning' : 'default'}
         />
       </div>
@@ -389,10 +394,10 @@
       <MapView
         {routes}
         buses={filteredBuses}
-        {events}
+        events={visibleEvents}
         height="560px"
         {selectedVehicle}
-        highlightRoute={routeFilter}
+        highlightRoute={routeFilter || selectedRoute}
         onselect={(vehicleID) => {
           selectedVehicle = vehicleID;
         }}
@@ -403,15 +408,15 @@
       <div class="rounded-xl border border-border bg-surface p-3">
         <div class="mb-2 flex items-center justify-between">
           <h2 class="text-sm font-semibold">{copy.live.events}</h2>
-          <span class="text-[11px] text-muted">{events.length}</span>
+          <span class="text-[11px] text-muted">{visibleEvents.length}</span>
         </div>
         {#if loading}
           <div class="py-6 text-center text-xs text-muted">{copy.common.loading}</div>
-        {:else if events.length === 0}
+        {:else if visibleEvents.length === 0}
           <EmptyState title={copy.live.noEvents} hint={copy.live.addEventHint} />
         {:else}
           <div class="scrollbar-thin max-h-[480px] space-y-2 overflow-y-auto pr-1">
-            {#each events as event}
+            {#each visibleEvents as event}
               <button
                 class="block w-full text-left"
                 onclick={() => {
@@ -447,6 +452,13 @@
             onclick={() => void openTrip(selectedBus.vehicle_id)}
           >
             {copy.live.openTrip}
+          </button>
+          <button
+            type="button"
+            class="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-muted transition hover:text-text"
+            onclick={() => (selectedVehicle = '')}
+          >
+            {copy.live.showAll}
           </button>
         {:else}
           <p class="mt-2 text-xs text-muted">
