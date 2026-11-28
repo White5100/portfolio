@@ -16,7 +16,10 @@
   --color-route: #0d4cd3;
   --color-track: #5b6b82;
   --color-direction-back: #0f766e;
-  --color-map-bg: #eef3f8;
+  --color-map-bg: #12161e;
+  --color-map-route: #4f8bff;
+  --color-map-route-back: #2dd4bf;
+  --color-map-line-casing: #0a0f17;
   --color-map-water: #c7e2f4;
   --color-map-park: #dcecdc;
   --color-map-road: #ffffff;
@@ -45,7 +48,7 @@ body {
 }
 
 .map-basemap {
-  filter: saturate(0.4) contrast(0.96) brightness(1.03);
+  filter: saturate(0.98) contrast(1.02);
 }
 
 * {
