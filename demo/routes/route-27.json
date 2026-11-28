@@ -674,10 +674,74 @@
     },
     {
       "id": "route-27-stop-2",
+      "name": "По требованию",
+      "lon": 73.362113,
+      "lat": 61.264979,
+      "seq": 2,
+      "scheduled_offset_s": 187
+    },
+    {
+      "id": "route-27-stop-3",
+      "name": "По требованию",
+      "lon": 73.351069,
+      "lat": 61.275592,
+      "seq": 3,
+      "scheduled_offset_s": 385
+    },
+    {
+      "id": "route-27-stop-4",
+      "name": "По требованию",
+      "lon": 73.34914,
+      "lat": 61.27819,
+      "seq": 4,
+      "scheduled_offset_s": 457
+    },
+    {
+      "id": "route-27-stop-5",
+      "name": "По требованию",
+      "lon": 73.314584,
+      "lat": 61.275506,
+      "seq": 5,
+      "scheduled_offset_s": 719
+    },
+    {
+      "id": "route-27-stop-6",
+      "name": "По требованию",
+      "lon": 73.29375,
+      "lat": 61.275623,
+      "seq": 6,
+      "scheduled_offset_s": 858
+    },
+    {
+      "id": "route-27-stop-7",
+      "name": "По требованию",
+      "lon": 73.2823,
+      "lat": 61.275698,
+      "seq": 7,
+      "scheduled_offset_s": 935
+    },
+    {
+      "id": "route-27-stop-8",
+      "name": "По требованию",
+      "lon": 73.270272,
+      "lat": 61.26317,
+      "seq": 8,
+      "scheduled_offset_s": 1130
+    },
+    {
+      "id": "route-27-stop-9",
+      "name": "По требованию",
+      "lon": 73.261424,
+      "lat": 61.260201,
+      "seq": 9,
+      "scheduled_offset_s": 1203
+    },
+    {
+      "id": "route-27-stop-10",
       "name": "СГС (парк)",
       "lon": 73.235099,
       "lat": 61.264528,
-      "seq": 2,
+      "seq": 10,
       "scheduled_offset_s": 1398
     }
   ],

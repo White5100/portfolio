@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const EXPECTED_ROUTES = 38;
-const EXPECTED_STOPS = 647;
+const EXPECTED_ROUTES = 37;
+const EXPECTED_STOPS = 772;
 const MAX_STOP_DISTANCE_M = 60;
+const MIN_STOPS_PER_ROUTE = 3;
 
 type Point = [number, number];
 type Stop = { id: string; name: string; lon: number; lat: number };
@@ -55,8 +56,24 @@ for (const route of routes) {
       failures.push(`${route.id} ${stop.name}: ${best.toFixed(1)} m from geometry (max ${MAX_STOP_DISTANCE_M})`);
     }
   }
-  if (route.stops.length <= 2) {
-    warnings.push(`${route.id}: ${route.stops.length} stops`);
+  if (route.stops.length < MIN_STOPS_PER_ROUTE) {
+    failures.push(
+      `${route.id}: ${route.stops.length} stops, expected at least ${MIN_STOPS_PER_ROUTE}`,
+    );
+  }
+  const stopIDs = new Set<string>();
+  for (const stop of route.stops) {
+    if (stopIDs.has(stop.id)) {
+      failures.push(`${route.id}: duplicate stop id ${stop.id}`);
+    }
+    stopIDs.add(stop.id);
+  }
+  for (let i = 1; i < route.stops.length; i += 1) {
+    if (route.stops[i].scheduled_offset_s < route.stops[i - 1].scheduled_offset_s) {
+      failures.push(
+        `${route.id} ${route.stops[i].name}: scheduled_offset_s decreases at seq ${i + 1}`,
+      );
+    }
   }
 }
 
@@ -65,7 +82,7 @@ for (const route of routes) {
   const key = JSON.stringify(route.geometry);
   const owner = geometryOwners.get(key);
   if (owner) {
-    warnings.push(`${route.id}: same geometry as ${owner}`);
+    failures.push(`${route.id}: same geometry as ${owner}`);
   } else {
     geometryOwners.set(key, route.id);
   }

@@ -162,10 +162,50 @@
     },
     {
       "id": "route-111-stop-2",
+      "name": "По требованию",
+      "lon": 73.382829,
+      "lat": 61.295812,
+      "seq": 2,
+      "scheduled_offset_s": 128
+    },
+    {
+      "id": "route-111-stop-3",
+      "name": "По требованию",
+      "lon": 73.387148,
+      "lat": 61.305261,
+      "seq": 3,
+      "scheduled_offset_s": 262
+    },
+    {
+      "id": "route-111-stop-4",
+      "name": "По требованию",
+      "lon": 73.391403,
+      "lat": 61.314706,
+      "seq": 4,
+      "scheduled_offset_s": 395
+    },
+    {
+      "id": "route-111-stop-5",
+      "name": "По требованию",
+      "lon": 73.381343,
+      "lat": 61.319883,
+      "seq": 5,
+      "scheduled_offset_s": 514
+    },
+    {
+      "id": "route-111-stop-6",
+      "name": "По требованию",
+      "lon": 73.372382,
+      "lat": 61.32269,
+      "seq": 6,
+      "scheduled_offset_s": 586
+    },
+    {
+      "id": "route-111-stop-7",
       "name": "СОТ Чернореченский",
       "lon": 73.362163,
       "lat": 61.322989,
-      "seq": 2,
+      "seq": 7,
       "scheduled_offset_s": 658
     }
   ],

@@ -494,10 +494,66 @@
     },
     {
       "id": "route-116-stop-2",
+      "name": "По требованию",
+      "lon": 73.501816,
+      "lat": 61.295699,
+      "seq": 2,
+      "scheduled_offset_s": 133
+    },
+    {
+      "id": "route-116-stop-3",
+      "name": "По требованию",
+      "lon": 73.513518,
+      "lat": 61.285589,
+      "seq": 3,
+      "scheduled_offset_s": 298
+    },
+    {
+      "id": "route-116-stop-4",
+      "name": "По требованию",
+      "lon": 73.520263,
+      "lat": 61.283156,
+      "seq": 4,
+      "scheduled_offset_s": 361
+    },
+    {
+      "id": "route-116-stop-5",
+      "name": "По требованию",
+      "lon": 73.518828,
+      "lat": 61.276361,
+      "seq": 5,
+      "scheduled_offset_s": 481
+    },
+    {
+      "id": "route-116-stop-6",
+      "name": "По требованию",
+      "lon": 73.480189,
+      "lat": 61.275779,
+      "seq": 6,
+      "scheduled_offset_s": 688
+    },
+    {
+      "id": "route-116-stop-7",
+      "name": "По требованию",
+      "lon": 73.476342,
+      "lat": 61.266629,
+      "seq": 7,
+      "scheduled_offset_s": 812
+    },
+    {
+      "id": "route-116-stop-8",
+      "name": "По требованию",
+      "lon": 73.456357,
+      "lat": 61.263256,
+      "seq": 8,
+      "scheduled_offset_s": 990
+    },
+    {
+      "id": "route-116-stop-9",
       "name": "СТН (парк)",
       "lon": 73.467668,
       "lat": 61.261562,
-      "seq": 2,
+      "seq": 9,
       "scheduled_offset_s": 1156
     }
   ],

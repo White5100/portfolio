@@ -134,10 +134,42 @@
     },
     {
       "id": "route-43-stop-2",
+      "name": "По требованию",
+      "lon": 73.423183,
+      "lat": 61.278889,
+      "seq": 2,
+      "scheduled_offset_s": 86
+    },
+    {
+      "id": "route-43-stop-3",
+      "name": "По требованию",
+      "lon": 73.411897,
+      "lat": 61.28049,
+      "seq": 3,
+      "scheduled_offset_s": 164
+    },
+    {
+      "id": "route-43-stop-4",
+      "name": "По требованию",
+      "lon": 73.390552,
+      "lat": 61.283641,
+      "seq": 4,
+      "scheduled_offset_s": 311
+    },
+    {
+      "id": "route-43-stop-5",
+      "name": "По требованию",
+      "lon": 73.378579,
+      "lat": 61.285353,
+      "seq": 5,
+      "scheduled_offset_s": 394
+    },
+    {
+      "id": "route-43-stop-6",
       "name": "п. Лунный",
       "lon": 73.384431,
       "lat": 61.287647,
-      "seq": 2,
+      "seq": 6,
       "scheduled_offset_s": 485
     }
   ],

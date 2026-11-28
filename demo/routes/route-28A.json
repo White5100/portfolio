@@ -178,10 +178,34 @@
     },
     {
       "id": "route-28A-stop-2",
+      "name": "По требованию",
+      "lon": 73.416505,
+      "lat": 61.254613,
+      "seq": 2,
+      "scheduled_offset_s": 106
+    },
+    {
+      "id": "route-28A-stop-3",
+      "name": "По требованию",
+      "lon": 73.420278,
+      "lat": 61.261724,
+      "seq": 3,
+      "scheduled_offset_s": 208
+    },
+    {
+      "id": "route-28A-stop-4",
+      "name": "По требованию",
+      "lon": 73.424684,
+      "lat": 61.268198,
+      "seq": 4,
+      "scheduled_offset_s": 303
+    },
+    {
+      "id": "route-28A-stop-5",
       "name": "СПОПАТ (парк)",
       "lon": 73.434494,
       "lat": 61.276761,
-      "seq": 2,
+      "seq": 5,
       "scheduled_offset_s": 474
     }
   ],

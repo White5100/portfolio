@@ -162,10 +162,66 @@
     },
     {
       "id": "route-45-stop-2",
+      "name": "По требованию",
+      "lon": 73.41567,
+      "lat": 61.279972,
+      "seq": 2,
+      "scheduled_offset_s": 138
+    },
+    {
+      "id": "route-45-stop-3",
+      "name": "По требованию",
+      "lon": 73.406899,
+      "lat": 61.281278,
+      "seq": 3,
+      "scheduled_offset_s": 199
+    },
+    {
+      "id": "route-45-stop-4",
+      "name": "По требованию",
+      "lon": 73.390552,
+      "lat": 61.283641,
+      "seq": 4,
+      "scheduled_offset_s": 312
+    },
+    {
+      "id": "route-45-stop-5",
+      "name": "По требованию",
+      "lon": 73.377819,
+      "lat": 61.2854,
+      "seq": 5,
+      "scheduled_offset_s": 400
+    },
+    {
+      "id": "route-45-stop-6",
+      "name": "По требованию",
+      "lon": 73.357626,
+      "lat": 61.286035,
+      "seq": 6,
+      "scheduled_offset_s": 535
+    },
+    {
+      "id": "route-45-stop-7",
+      "name": "По требованию",
+      "lon": 73.345163,
+      "lat": 61.286184,
+      "seq": 7,
+      "scheduled_offset_s": 617
+    },
+    {
+      "id": "route-45-stop-8",
+      "name": "По требованию",
+      "lon": 73.334164,
+      "lat": 61.284905,
+      "seq": 8,
+      "scheduled_offset_s": 692
+    },
+    {
+      "id": "route-45-stop-9",
       "name": "Ж/д вокзал",
       "lon": 73.323976,
       "lat": 61.289063,
-      "seq": 2,
+      "seq": 9,
       "scheduled_offset_s": 791
     }
   ],

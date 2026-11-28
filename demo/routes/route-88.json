@@ -246,10 +246,50 @@
     },
     {
       "id": "route-88-stop-2",
+      "name": "По требованию",
+      "lon": 73.425988,
+      "lat": 61.270258,
+      "seq": 2,
+      "scheduled_offset_s": 149
+    },
+    {
+      "id": "route-88-stop-3",
+      "name": "По требованию",
+      "lon": 73.430685,
+      "lat": 61.262762,
+      "seq": 3,
+      "scheduled_offset_s": 302
+    },
+    {
+      "id": "route-88-stop-4",
+      "name": "По требованию",
+      "lon": 73.450195,
+      "lat": 61.259574,
+      "seq": 4,
+      "scheduled_offset_s": 440
+    },
+    {
+      "id": "route-88-stop-5",
+      "name": "По требованию",
+      "lon": 73.457096,
+      "lat": 61.253427,
+      "seq": 5,
+      "scheduled_offset_s": 541
+    },
+    {
+      "id": "route-88-stop-6",
+      "name": "По требованию",
+      "lon": 73.462881,
+      "lat": 61.245907,
+      "seq": 6,
+      "scheduled_offset_s": 651
+    },
+    {
+      "id": "route-88-stop-7",
       "name": "25 микрорайон",
       "lon": 73.451824,
       "lat": 61.24331,
-      "seq": 2,
+      "seq": 7,
       "scheduled_offset_s": 782
     }
   ],

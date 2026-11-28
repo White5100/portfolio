@@ -186,10 +186,50 @@
     },
     {
       "id": "route-13-stop-2",
+      "name": "По требованию",
+      "lon": 73.425988,
+      "lat": 61.270258,
+      "seq": 2,
+      "scheduled_offset_s": 145
+    },
+    {
+      "id": "route-13-stop-3",
+      "name": "По требованию",
+      "lon": 73.421692,
+      "lat": 61.264065,
+      "seq": 3,
+      "scheduled_offset_s": 235
+    },
+    {
+      "id": "route-13-stop-4",
+      "name": "По требованию",
+      "lon": 73.43345,
+      "lat": 61.262366,
+      "seq": 4,
+      "scheduled_offset_s": 316
+    },
+    {
+      "id": "route-13-stop-5",
+      "name": "По требованию",
+      "lon": 73.450195,
+      "lat": 61.259574,
+      "seq": 5,
+      "scheduled_offset_s": 434
+    },
+    {
+      "id": "route-13-stop-6",
+      "name": "По требованию",
+      "lon": 73.457096,
+      "lat": 61.253427,
+      "seq": 6,
+      "scheduled_offset_s": 535
+    },
+    {
+      "id": "route-13-stop-7",
       "name": "ЖК Любимый",
       "lon": 73.465404,
       "lat": 61.253919,
-      "seq": 2,
+      "seq": 7,
       "scheduled_offset_s": 609
     }
   ],

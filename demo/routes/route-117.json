@@ -930,10 +930,122 @@
     },
     {
       "id": "route-117-stop-2",
+      "name": "По требованию",
+      "lon": 73.388678,
+      "lat": 61.260651,
+      "seq": 2,
+      "scheduled_offset_s": 207
+    },
+    {
+      "id": "route-117-stop-3",
+      "name": "По требованию",
+      "lon": 73.408915,
+      "lat": 61.258328,
+      "seq": 3,
+      "scheduled_offset_s": 346
+    },
+    {
+      "id": "route-117-stop-4",
+      "name": "По требованию",
+      "lon": 73.426922,
+      "lat": 61.256253,
+      "seq": 4,
+      "scheduled_offset_s": 470
+    },
+    {
+      "id": "route-117-stop-5",
+      "name": "По требованию",
+      "lon": 73.444366,
+      "lat": 61.256256,
+      "seq": 5,
+      "scheduled_offset_s": 600
+    },
+    {
+      "id": "route-117-stop-6",
+      "name": "По требованию",
+      "lon": 73.474773,
+      "lat": 61.260054,
+      "seq": 6,
+      "scheduled_offset_s": 816
+    },
+    {
+      "id": "route-117-stop-7",
+      "name": "По требованию",
+      "lon": 73.476108,
+      "lat": 61.270603,
+      "seq": 7,
+      "scheduled_offset_s": 977
+    },
+    {
+      "id": "route-117-stop-8",
+      "name": "По требованию",
+      "lon": 73.488196,
+      "lat": 61.271195,
+      "seq": 8,
+      "scheduled_offset_s": 1064
+    },
+    {
+      "id": "route-117-stop-9",
+      "name": "По требованию",
+      "lon": 73.499162,
+      "lat": 61.275992,
+      "seq": 9,
+      "scheduled_offset_s": 1202
+    },
+    {
+      "id": "route-117-stop-10",
+      "name": "По требованию",
+      "lon": 73.519348,
+      "lat": 61.277631,
+      "seq": 10,
+      "scheduled_offset_s": 1353
+    },
+    {
+      "id": "route-117-stop-11",
+      "name": "По требованию",
+      "lon": 73.52067,
+      "lat": 61.284486,
+      "seq": 11,
+      "scheduled_offset_s": 1507
+    },
+    {
+      "id": "route-117-stop-12",
+      "name": "По требованию",
+      "lon": 73.512411,
+      "lat": 61.293136,
+      "seq": 12,
+      "scheduled_offset_s": 1668
+    },
+    {
+      "id": "route-117-stop-13",
+      "name": "По требованию",
+      "lon": 73.523157,
+      "lat": 61.298822,
+      "seq": 13,
+      "scheduled_offset_s": 1806
+    },
+    {
+      "id": "route-117-stop-14",
+      "name": "По требованию",
+      "lon": 73.536141,
+      "lat": 61.305083,
+      "seq": 14,
+      "scheduled_offset_s": 1961
+    },
+    {
+      "id": "route-117-stop-15",
+      "name": "По требованию",
+      "lon": 73.557166,
+      "lat": 61.306675,
+      "seq": 15,
+      "scheduled_offset_s": 2103
+    },
+    {
+      "id": "route-117-stop-16",
       "name": "СОТ Черемушки-2",
       "lon": 73.5675,
       "lat": 61.298697,
-      "seq": 2,
+      "seq": 16,
       "scheduled_offset_s": 2262
     }
   ],

@@ -510,10 +510,90 @@
     },
     {
       "id": "route-36-stop-2",
+      "name": "По требованию",
+      "lon": 73.462428,
+      "lat": 61.262381,
+      "seq": 2,
+      "scheduled_offset_s": 170
+    },
+    {
+      "id": "route-36-stop-3",
+      "name": "По требованию",
+      "lon": 73.456357,
+      "lat": 61.263256,
+      "seq": 3,
+      "scheduled_offset_s": 422
+    },
+    {
+      "id": "route-36-stop-4",
+      "name": "По требованию",
+      "lon": 73.437445,
+      "lat": 61.265967,
+      "seq": 4,
+      "scheduled_offset_s": 553
+    },
+    {
+      "id": "route-36-stop-5",
+      "name": "По требованию",
+      "lon": 73.423397,
+      "lat": 61.268003,
+      "seq": 5,
+      "scheduled_offset_s": 651
+    },
+    {
+      "id": "route-36-stop-6",
+      "name": "По требованию",
+      "lon": 73.40542,
+      "lat": 61.270614,
+      "seq": 6,
+      "scheduled_offset_s": 776
+    },
+    {
+      "id": "route-36-stop-7",
+      "name": "По требованию",
+      "lon": 73.387966,
+      "lat": 61.273122,
+      "seq": 7,
+      "scheduled_offset_s": 897
+    },
+    {
+      "id": "route-36-stop-8",
+      "name": "По требованию",
+      "lon": 73.350158,
+      "lat": 61.275337,
+      "seq": 8,
+      "scheduled_offset_s": 1153
+    },
+    {
+      "id": "route-36-stop-9",
+      "name": "По требованию",
+      "lon": 73.314584,
+      "lat": 61.275506,
+      "seq": 9,
+      "scheduled_offset_s": 1389
+    },
+    {
+      "id": "route-36-stop-10",
+      "name": "По требованию",
+      "lon": 73.29375,
+      "lat": 61.275623,
+      "seq": 10,
+      "scheduled_offset_s": 1528
+    },
+    {
+      "id": "route-36-stop-11",
+      "name": "По требованию",
+      "lon": 73.281617,
+      "lat": 61.272854,
+      "seq": 11,
+      "scheduled_offset_s": 1644
+    },
+    {
+      "id": "route-36-stop-12",
       "name": "п. Снежный",
       "lon": 73.285176,
       "lat": 61.265237,
-      "seq": 2,
+      "seq": 12,
       "scheduled_offset_s": 1762
     }
   ],

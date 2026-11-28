@@ -8,7 +8,7 @@
 |---|---|---|---|
 | P0-01 | Каркас репозитория, Docker Compose, health | Никита | `docker compose up` поднимает postgres + 5 сервисов + web; `/api/health` отвечает |
 | P0-02 | Контракт API и схема данных | Никита/Игорь | `api/openapi.yaml`, `docs/api.md`, `docs/data-model.md` согласованы |
-| P0-03 | Маршруты: 38 маршрутов, 647 остановок, расписание | Игорь | `demo/routes/*.json` валидны; `GET /api/routes` возвращает 38 |
+| P0-03 | Маршруты: 37 маршрутов, 772 остановки, расписание | Игорь | `demo/routes/*.json` валидны; `GET /api/routes` возвращает 37 |
 | P0-04 | routes: БД, миграции, seed, list/get | Игорь | `bun run seed`; данные в Postgres; health `ok` |
 | P0-05 | simulator: генерация 30–100 автобусов, 4 события, ground truth | Игорь | `POST /api/scenarios` создаёт сценарий; точки и события в БД |
 | P0-06 | simulator: state для live-карты | Игорь | `GET /api/scenarios/{id}/state?t=` отдаёт позиции |

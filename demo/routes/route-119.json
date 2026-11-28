@@ -514,10 +514,66 @@
     },
     {
       "id": "route-119-stop-2",
+      "name": "По требованию",
+      "lon": 73.44912,
+      "lat": 61.233219,
+      "seq": 2,
+      "scheduled_offset_s": 202
+    },
+    {
+      "id": "route-119-stop-3",
+      "name": "По требованию",
+      "lon": 73.434823,
+      "lat": 61.235023,
+      "seq": 3,
+      "scheduled_offset_s": 301
+    },
+    {
+      "id": "route-119-stop-4",
+      "name": "По требованию",
+      "lon": 73.421156,
+      "lat": 61.236445,
+      "seq": 4,
+      "scheduled_offset_s": 396
+    },
+    {
+      "id": "route-119-stop-5",
+      "name": "По требованию",
+      "lon": 73.406604,
+      "lat": 61.233769,
+      "seq": 5,
+      "scheduled_offset_s": 500
+    },
+    {
+      "id": "route-119-stop-6",
+      "name": "По требованию",
+      "lon": 73.388379,
+      "lat": 61.2421,
+      "seq": 6,
+      "scheduled_offset_s": 680
+    },
+    {
+      "id": "route-119-stop-7",
+      "name": "По требованию",
+      "lon": 73.383047,
+      "lat": 61.247415,
+      "seq": 7,
+      "scheduled_offset_s": 763
+    },
+    {
+      "id": "route-119-stop-8",
+      "name": "По требованию",
+      "lon": 73.367608,
+      "lat": 61.250212,
+      "seq": 8,
+      "scheduled_offset_s": 881
+    },
+    {
+      "id": "route-119-stop-9",
       "name": "СПАТО (парк)",
       "lon": 73.367815,
       "lat": 61.256259,
-      "seq": 2,
+      "seq": 9,
       "scheduled_offset_s": 995
     }
   ],

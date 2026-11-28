@@ -274,10 +274,66 @@
     },
     {
       "id": "route-47-stop-2",
+      "name": "По требованию",
+      "lon": 73.425585,
+      "lat": 61.269724,
+      "seq": 2,
+      "scheduled_offset_s": 155
+    },
+    {
+      "id": "route-47-stop-3",
+      "name": "По требованию",
+      "lon": 73.44309,
+      "lat": 61.265157,
+      "seq": 3,
+      "scheduled_offset_s": 311
+    },
+    {
+      "id": "route-47-stop-4",
+      "name": "По требованию",
+      "lon": 73.474616,
+      "lat": 61.260626,
+      "seq": 4,
+      "scheduled_offset_s": 527
+    },
+    {
+      "id": "route-47-stop-5",
+      "name": "По требованию",
+      "lon": 73.478313,
+      "lat": 61.256614,
+      "seq": 5,
+      "scheduled_offset_s": 590
+    },
+    {
+      "id": "route-47-stop-6",
+      "name": "По требованию",
+      "lon": 73.483106,
+      "lat": 61.245998,
+      "seq": 6,
+      "scheduled_offset_s": 738
+    },
+    {
+      "id": "route-47-stop-7",
+      "name": "По требованию",
+      "lon": 73.471414,
+      "lat": 61.236462,
+      "seq": 7,
+      "scheduled_offset_s": 892
+    },
+    {
+      "id": "route-47-stop-8",
+      "name": "По требованию",
+      "lon": 73.450627,
+      "lat": 61.23835,
+      "seq": 8,
+      "scheduled_offset_s": 1037
+    },
+    {
+      "id": "route-47-stop-9",
       "name": "ЖК \"На Сайме\"",
       "lon": 73.428411,
       "lat": 61.241004,
-      "seq": 2,
+      "seq": 9,
       "scheduled_offset_s": 1210
     }
   ],

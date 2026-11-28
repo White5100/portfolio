@@ -350,10 +350,74 @@
     },
     {
       "id": "route-77A-stop-2",
+      "name": "По требованию",
+      "lon": 73.360683,
+      "lat": 61.24537,
+      "seq": 2,
+      "scheduled_offset_s": 167
+    },
+    {
+      "id": "route-77A-stop-3",
+      "name": "По требованию",
+      "lon": 73.341988,
+      "lat": 61.257671,
+      "seq": 3,
+      "scheduled_offset_s": 387
+    },
+    {
+      "id": "route-77A-stop-4",
+      "name": "По требованию",
+      "lon": 73.343015,
+      "lat": 61.262125,
+      "seq": 4,
+      "scheduled_offset_s": 451
+    },
+    {
+      "id": "route-77A-stop-5",
+      "name": "По требованию",
+      "lon": 73.351069,
+      "lat": 61.275592,
+      "seq": 5,
+      "scheduled_offset_s": 654
+    },
+    {
+      "id": "route-77A-stop-6",
+      "name": "По требованию",
+      "lon": 73.354522,
+      "lat": 61.28586,
+      "seq": 6,
+      "scheduled_offset_s": 807
+    },
+    {
+      "id": "route-77A-stop-7",
+      "name": "По требованию",
+      "lon": 73.375955,
+      "lat": 61.28541,
+      "seq": 7,
+      "scheduled_offset_s": 952
+    },
+    {
+      "id": "route-77A-stop-8",
+      "name": "По требованию",
+      "lon": 73.400964,
+      "lat": 61.282114,
+      "seq": 8,
+      "scheduled_offset_s": 1125
+    },
+    {
+      "id": "route-77A-stop-9",
+      "name": "По требованию",
+      "lon": 73.414796,
+      "lat": 61.280094,
+      "seq": 9,
+      "scheduled_offset_s": 1222
+    },
+    {
+      "id": "route-77A-stop-10",
       "name": "СПОПАТ (парк)",
       "lon": 73.434494,
       "lat": 61.276761,
-      "seq": 2,
+      "seq": 10,
       "scheduled_offset_s": 1367
     }
   ],

@@ -354,10 +354,82 @@
     },
     {
       "id": "route-22A-stop-2",
+      "name": "По требованию",
+      "lon": 73.411897,
+      "lat": 61.28049,
+      "seq": 2,
+      "scheduled_offset_s": 164
+    },
+    {
+      "id": "route-22A-stop-3",
+      "name": "По требованию",
+      "lon": 73.390552,
+      "lat": 61.283641,
+      "seq": 3,
+      "scheduled_offset_s": 312
+    },
+    {
+      "id": "route-22A-stop-4",
+      "name": "По требованию",
+      "lon": 73.373742,
+      "lat": 61.276485,
+      "seq": 4,
+      "scheduled_offset_s": 525
+    },
+    {
+      "id": "route-22A-stop-5",
+      "name": "По требованию",
+      "lon": 73.370947,
+      "lat": 61.269907,
+      "seq": 5,
+      "scheduled_offset_s": 618
+    },
+    {
+      "id": "route-22A-stop-6",
+      "name": "По требованию",
+      "lon": 73.350975,
+      "lat": 61.27073,
+      "seq": 6,
+      "scheduled_offset_s": 751
+    },
+    {
+      "id": "route-22A-stop-7",
+      "name": "По требованию",
+      "lon": 73.341234,
+      "lat": 61.25982,
+      "seq": 7,
+      "scheduled_offset_s": 920
+    },
+    {
+      "id": "route-22A-stop-8",
+      "name": "По требованию",
+      "lon": 73.348126,
+      "lat": 61.251417,
+      "seq": 8,
+      "scheduled_offset_s": 1047
+    },
+    {
+      "id": "route-22A-stop-9",
+      "name": "По требованию",
+      "lon": 73.366248,
+      "lat": 61.244371,
+      "seq": 9,
+      "scheduled_offset_s": 1211
+    },
+    {
+      "id": "route-22A-stop-10",
+      "name": "По требованию",
+      "lon": 73.381054,
+      "lat": 61.238468,
+      "seq": 10,
+      "scheduled_offset_s": 1340
+    },
+    {
+      "id": "route-22A-stop-11",
       "name": "ТРЦ \"Сити Молл\"",
       "lon": 73.371183,
       "lat": 61.238825,
-      "seq": 2,
+      "seq": 11,
       "scheduled_offset_s": 1462
     }
   ],

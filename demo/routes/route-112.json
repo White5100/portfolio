@@ -634,10 +634,154 @@
     },
     {
       "id": "route-112-stop-2",
+      "name": "По требованию",
+      "lon": 73.360846,
+      "lat": 61.265843,
+      "seq": 2,
+      "scheduled_offset_s": 150
+    },
+    {
+      "id": "route-112-stop-3",
+      "name": "По требованию",
+      "lon": 73.351069,
+      "lat": 61.275592,
+      "seq": 3,
+      "scheduled_offset_s": 333
+    },
+    {
+      "id": "route-112-stop-4",
+      "name": "По требованию",
+      "lon": 73.334753,
+      "lat": 61.275361,
+      "seq": 4,
+      "scheduled_offset_s": 481
+    },
+    {
+      "id": "route-112-stop-5",
+      "name": "По требованию",
+      "lon": 73.314584,
+      "lat": 61.275506,
+      "seq": 5,
+      "scheduled_offset_s": 616
+    },
+    {
+      "id": "route-112-stop-6",
+      "name": "По требованию",
+      "lon": 73.29375,
+      "lat": 61.275623,
+      "seq": 6,
+      "scheduled_offset_s": 755
+    },
+    {
+      "id": "route-112-stop-7",
+      "name": "По требованию",
+      "lon": 73.254454,
+      "lat": 61.275838,
+      "seq": 7,
+      "scheduled_offset_s": 1017
+    },
+    {
+      "id": "route-112-stop-8",
+      "name": "По требованию",
+      "lon": 73.235508,
+      "lat": 61.275946,
+      "seq": 8,
+      "scheduled_offset_s": 1144
+    },
+    {
+      "id": "route-112-stop-9",
+      "name": "По требованию",
+      "lon": 73.204589,
+      "lat": 61.276699,
+      "seq": 9,
+      "scheduled_offset_s": 1352
+    },
+    {
+      "id": "route-112-stop-10",
+      "name": "По требованию",
+      "lon": 73.183869,
+      "lat": 61.286583,
+      "seq": 10,
+      "scheduled_offset_s": 1548
+    },
+    {
+      "id": "route-112-stop-11",
+      "name": "По требованию",
+      "lon": 73.173912,
+      "lat": 61.292126,
+      "seq": 11,
+      "scheduled_offset_s": 1651
+    },
+    {
+      "id": "route-112-stop-12",
+      "name": "По требованию",
+      "lon": 73.153363,
+      "lat": 61.303088,
+      "seq": 12,
+      "scheduled_offset_s": 1856
+    },
+    {
+      "id": "route-112-stop-13",
+      "name": "По требованию",
+      "lon": 73.147104,
+      "lat": 61.308354,
+      "seq": 13,
+      "scheduled_offset_s": 1953
+    },
+    {
+      "id": "route-112-stop-14",
+      "name": "По требованию",
+      "lon": 73.177217,
+      "lat": 61.311661,
+      "seq": 14,
+      "scheduled_offset_s": 2164
+    },
+    {
+      "id": "route-112-stop-15",
+      "name": "По требованию",
+      "lon": 73.194882,
+      "lat": 61.31168,
+      "seq": 15,
+      "scheduled_offset_s": 2282
+    },
+    {
+      "id": "route-112-stop-16",
+      "name": "По требованию",
+      "lon": 73.214194,
+      "lat": 61.313692,
+      "seq": 16,
+      "scheduled_offset_s": 2415
+    },
+    {
+      "id": "route-112-stop-17",
+      "name": "По требованию",
+      "lon": 73.238452,
+      "lat": 61.324918,
+      "seq": 17,
+      "scheduled_offset_s": 2641
+    },
+    {
+      "id": "route-112-stop-18",
+      "name": "По требованию",
+      "lon": 73.24689,
+      "lat": 61.329553,
+      "seq": 18,
+      "scheduled_offset_s": 2727
+    },
+    {
+      "id": "route-112-stop-19",
+      "name": "По требованию",
+      "lon": 73.263047,
+      "lat": 61.339565,
+      "seq": 19,
+      "scheduled_offset_s": 2903
+    },
+    {
+      "id": "route-112-stop-20",
       "name": "ДКП \"Сургутское\"",
       "lon": 73.291667,
       "lat": 61.35205,
-      "seq": 2,
+      "seq": 20,
       "scheduled_offset_s": 3162
     }
   ],

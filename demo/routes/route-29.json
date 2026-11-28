@@ -346,10 +346,58 @@
     },
     {
       "id": "route-29-stop-2",
+      "name": "По требованию",
+      "lon": 73.375745,
+      "lat": 61.257496,
+      "seq": 2,
+      "scheduled_offset_s": 82
+    },
+    {
+      "id": "route-29-stop-3",
+      "name": "По требованию",
+      "lon": 73.38627,
+      "lat": 61.25519,
+      "seq": 3,
+      "scheduled_offset_s": 163
+    },
+    {
+      "id": "route-29-stop-4",
+      "name": "По требованию",
+      "lon": 73.396146,
+      "lat": 61.253539,
+      "seq": 4,
+      "scheduled_offset_s": 235
+    },
+    {
+      "id": "route-29-stop-5",
+      "name": "По требованию",
+      "lon": 73.398981,
+      "lat": 61.259191,
+      "seq": 5,
+      "scheduled_offset_s": 322
+    },
+    {
+      "id": "route-29-stop-6",
+      "name": "По требованию",
+      "lon": 73.416677,
+      "lat": 61.257417,
+      "seq": 6,
+      "scheduled_offset_s": 447
+    },
+    {
+      "id": "route-29-stop-7",
+      "name": "По требованию",
+      "lon": 73.426922,
+      "lat": 61.256253,
+      "seq": 7,
+      "scheduled_offset_s": 517
+    },
+    {
+      "id": "route-29-stop-8",
       "name": "32 микрорайон",
       "lon": 73.442208,
       "lat": 61.256114,
-      "seq": 2,
+      "seq": 8,
       "scheduled_offset_s": 627
     }
   ],

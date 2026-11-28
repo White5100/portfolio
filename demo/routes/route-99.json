@@ -314,10 +314,42 @@
     },
     {
       "id": "route-99-stop-2",
+      "name": "По требованию",
+      "lon": 73.351003,
+      "lat": 61.272758,
+      "seq": 2,
+      "scheduled_offset_s": 133
+    },
+    {
+      "id": "route-99-stop-3",
+      "name": "По требованию",
+      "lon": 73.370996,
+      "lat": 61.275087,
+      "seq": 3,
+      "scheduled_offset_s": 314
+    },
+    {
+      "id": "route-99-stop-4",
+      "name": "По требованию",
+      "lon": 73.376412,
+      "lat": 61.281488,
+      "seq": 4,
+      "scheduled_offset_s": 498
+    },
+    {
+      "id": "route-99-stop-5",
+      "name": "По требованию",
+      "lon": 73.400964,
+      "lat": 61.282114,
+      "seq": 5,
+      "scheduled_offset_s": 710
+    },
+    {
+      "id": "route-99-stop-6",
       "name": "СПОПАТ (парк)",
       "lon": 73.434494,
       "lat": 61.276761,
-      "seq": 2,
+      "seq": 6,
       "scheduled_offset_s": 958
     }
   ],
