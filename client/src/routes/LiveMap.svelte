@@ -21,6 +21,8 @@
   let selectedVehicle = $state<string>('');
   let busMenuOpen = $state(false);
   let query = $state('');
+  let searchOpen = $state(false);
+  let activeSuggestion = $state(-1);
   let live = $state(true);
   let speed = $state(1);
   let clockMs = $state(Date.now());
@@ -64,12 +66,23 @@
   // Only the search box narrows the fleet. Selecting a bus must not hide the
   // others: otherwise the picker shows only buses of that one route and it
   // looks like the whole city drives a single route.
-  const filteredBuses = $derived(
-    buses.filter((bus) => {
-      const search = query.trim().toLowerCase();
-      return search === '' || bus.vehicle_id.toLowerCase().includes(search);
-    }),
-  );
+  function searchKey(value: string): string {
+    return value.toLowerCase().replace(/[^0-9a-zа-яё]+/g, '');
+  }
+
+  function busSearchKey(bus: Point): string {
+    const route = routes.find((item) => item.id === bus.route_id);
+    return searchKey([bus.vehicle_id, busLabel(bus.vehicle_id), route?.name ?? ''].join(' '));
+  }
+
+  const filteredBuses = $derived.by(() => {
+    const search = searchKey(query);
+    if (search === '') {
+      return buses;
+    }
+    return buses.filter((bus) => busSearchKey(bus).includes(search));
+  });
+  const suggestions = $derived(filteredBuses.slice(0, 8));
 
   onMount(() => {
     void load();
@@ -407,6 +420,49 @@
     }
     navigate(`/trip/trip_${scenario.id}_${vehicleID}`);
   }
+
+  function pickBus(bus: Point): void {
+    selectedVehicle = bus.vehicle_id;
+    query = '';
+    searchOpen = false;
+    activeSuggestion = -1;
+  }
+
+  function onSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (suggestions.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      searchOpen = true;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      activeSuggestion = (activeSuggestion + step + suggestions.length) % suggestions.length;
+      return;
+    }
+    if (event.key === 'Enter') {
+      const bus = suggestions[activeSuggestion] ?? suggestions[0];
+      if (bus) {
+        event.preventDefault();
+        pickBus(bus);
+      }
+      return;
+    }
+    if (event.key === 'Escape' && searchOpen) {
+      event.preventDefault();
+      searchOpen = false;
+      activeSuggestion = -1;
+    }
+  }
+
+  function onSearchFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    const current = event.currentTarget as Node;
+    if (next && current.contains(next)) {
+      return;
+    }
+    searchOpen = false;
+    activeSuggestion = -1;
+  }
 </script>
 
 <section class="space-y-4">
@@ -494,25 +550,71 @@
 
       <div class="order-3 rounded-xl border border-border bg-surface p-3 sm:order-2">
         <div class="flex flex-wrap items-center gap-2">
-          <label class="min-w-0 flex-1">
-            <span class="sr-only">{copy.filters.search}</span>
-            <input
-              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
-              type="search"
-              placeholder={copy.filters.placeholder}
-              bind:value={query}
-            />
-          </label>
+          <div class="relative min-w-0 flex-1" onfocusout={onSearchFocusOut}>
+            <label class="block">
+              <span class="sr-only">{copy.filters.search}</span>
+              <input
+                class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                type="search"
+                placeholder={copy.filters.placeholder}
+                autocomplete="off"
+                role="combobox"
+                aria-expanded={searchOpen && query.trim() !== ''}
+                aria-controls="bus-search-results"
+                aria-autocomplete="list"
+                bind:value={query}
+                onfocus={() => {
+                  searchOpen = true;
+                }}
+                oninput={() => {
+                  searchOpen = true;
+                  activeSuggestion = -1;
+                }}
+                onkeydown={onSearchKeydown}
+              />
+            </label>
+            {#if searchOpen && query.trim() !== ''}
+              {#if suggestions.length === 0}
+                <p
+                  class="absolute inset-x-0 z-30 mt-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted shadow-lg"
+                >
+                  {copy.filters.empty}
+                </p>
+              {:else}
+                <div
+                  id="bus-search-results"
+                  class="absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg"
+                  role="listbox"
+                >
+                  {#each suggestions as bus, index (bus.vehicle_id)}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={activeSuggestion === index}
+                      class={`flex w-full flex-col items-start px-3 py-2 text-left transition hover:bg-surface-2 ${
+                        activeSuggestion === index ? 'bg-accent/10' : ''
+                      }`}
+                      onpointerdown={(event) => event.preventDefault()}
+                      onclick={() => pickBus(bus)}
+                    >
+                      <span class="text-sm text-text">{busLabel(bus.vehicle_id)}</span>
+                      <span class="text-[11px] text-muted">{routeName(bus.route_id)}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            {/if}
+          </div>
           <div class="relative">
             <button
               type="button"
-              class="flex min-w-[13rem] items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left transition hover:bg-surface"
+              class="flex min-w-[13rem] max-w-full items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2 text-left transition hover:bg-surface"
               aria-haspopup="listbox"
               aria-expanded={busMenuOpen}
               onclick={() => (busMenuOpen = !busMenuOpen)}
             >
               {#if selectedBus}
-                <span class="flex min-w-0 flex-col leading-tight">
+                <span class="flex min-w-0 items-baseline gap-1.5">
                   <span class="truncate text-sm font-medium text-text">{busLabel(selectedBus.vehicle_id)}</span>
                   <span class="truncate text-[11px] text-muted">{routeName(selectedBus.route_id)}</span>
                 </span>
