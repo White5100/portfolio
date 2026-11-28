@@ -779,6 +779,7 @@
           {selectedVehicle}
           highlightRoute={selectedRoute}
           deviationThresholdM={50}
+          deviationToggle
           {hotspots}
           onselect={(vehicleID: string) => pickBus(vehicleID)}
           onclear={() => (selectedVehicle = '')}

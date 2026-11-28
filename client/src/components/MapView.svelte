@@ -14,6 +14,7 @@
     onclear?: () => void;
     deviationThresholdM?: number;
     highlightRoute?: string;
+    deviationToggle?: boolean;
     hotspots?: Hotspot[];
   };
 
@@ -31,6 +32,7 @@
     onclear = () => {},
     deviationThresholdM = 0,
     highlightRoute = '',
+    deviationToggle = false,
   }: Props = $props();
 
   const ZOOM = 13;
@@ -1342,7 +1344,7 @@
           {soloActive ? copy.map.showAllBuses : copy.map.onlyRoute}
         </button>
       {/if}
-      {#if deviationCount > 0}
+      {#if deviationToggle}
         <button
           type="button"
           class="rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-xs font-medium text-text shadow-sm backdrop-blur transition hover:bg-surface-2 aria-pressed:border-danger/60 aria-pressed:bg-danger/10 aria-pressed:text-danger"
@@ -1352,7 +1354,7 @@
             showDeviations = !showDeviations;
           }}
         >
-          {copy.map.deviations}
+          {copy.map.deviations}{deviationCount > 0 ? ` · ${deviationCount}` : ''}
         </button>
       {/if}
     </div>
