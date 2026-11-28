@@ -20,7 +20,6 @@
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
   let query = $state('');
-  let routeFilter = $state('');
   let live = $state(true);
   let speed = $state(1);
   let clockMs = $state(Date.now());
@@ -59,9 +58,8 @@
     buses.filter((bus) => {
       const search = query.trim().toLowerCase();
       const matchesSearch = search === '' || bus.vehicle_id.toLowerCase().includes(search);
-      const matchesRoute = routeFilter === '' || bus.route_id === routeFilter;
       const matchesSelection = selectedRoute === '' || bus.route_id === selectedRoute;
-      return matchesSearch && matchesRoute && matchesSelection;
+      return matchesSearch && matchesSelection;
     }),
   );
 
@@ -210,6 +208,17 @@
     if (scenario) {
       void refreshState(scenario.id, clockMs);
     }
+  }
+
+
+  // "Маршрут №10" -> " · №10" для подписи автобуса в списке.
+  function routeShort(routeID: string | undefined): string {
+    if (!routeID) {
+      return '';
+    }
+    const name = routes.find((route) => route.id === routeID)?.name ?? '';
+    const short = name.replace(/^Маршрут\s*/, '').trim();
+    return short === '' ? '' : ` · ${short}`;
   }
 
   function stopPolling(): void {
@@ -368,14 +377,16 @@
             />
           </label>
           <label>
-            <span class="sr-only">{copy.filters.allRoutes}</span>
+            <span class="sr-only">{copy.live.selectBus}</span>
             <select
-              class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
-              bind:value={routeFilter}
+              class="max-w-[15rem] rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              bind:value={selectedVehicle}
             >
-              <option value="">{copy.filters.allRoutes}</option>
-              {#each routes as route (route.id)}
-                <option value={route.id}>{route.name}</option>
+              <option value="">{copy.live.allBuses}</option>
+              {#each buses as bus (bus.vehicle_id)}
+                <option value={bus.vehicle_id}>
+                  {bus.vehicle_id}{routeShort(bus.route_id)}
+                </option>
               {/each}
             </select>
           </label>
@@ -443,7 +454,7 @@
           events={visibleEvents}
           height="560px"
           {selectedVehicle}
-          highlightRoute={routeFilter || selectedRoute}
+          highlightRoute={selectedRoute}
           deviationThresholdM={50}
           onselect={(vehicleID) => {
             selectedVehicle = vehicleID;
