@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -62,17 +63,92 @@ func (s *Store) Create(ctx context.Context, scenario model.Scenario, points []mo
 	rows := make([][]any, 0, len(points))
 	for _, point := range points {
 		rows = append(rows, []any{
-			scenario.ID, point.VehicleID, point.TS, point.Lat, point.Lon, point.SpeedKMH, point.Course,
+			scenario.ID, point.VehicleID, point.RouteID, point.TS, point.Lat, point.Lon,
+			point.SpeedKMH, point.Course, point.Outlier,
 		})
 	}
 	_, err = s.pool.CopyFrom(ctx,
 		pgx.Identifier{"scenario_points"},
-		[]string{"scenario_id", "vehicle_id", "ts", "lat", "lon", "speed_kmh", "course"},
+		[]string{"scenario_id", "vehicle_id", "route_id", "ts", "lat", "lon", "speed_kmh", "course", "outlier"},
 		pgx.CopyFromRows(rows),
 	)
 	if err != nil {
 		return fmt.Errorf("copy scenario points: %w", err)
 	}
+	return nil
+}
+
+// Load rebuilds the in-memory view from PostgreSQL. Without it a container
+// restart leaves scenarios and points in the database but invisible to the
+// API until a new scenario is created.
+func (s *Store) Load(ctx context.Context) error {
+	if s.pool == nil {
+		return nil
+	}
+
+	scenarios := make(map[string]model.Scenario)
+	rows, err := s.pool.Query(ctx, `
+		select id, name, params, seed, status, ground_truth, created_at
+		from scenarios`)
+	if err != nil {
+		return fmt.Errorf("load scenarios: %w", err)
+	}
+	for rows.Next() {
+		var scenario model.Scenario
+		var params, groundTruth []byte
+		if err := rows.Scan(
+			&scenario.ID, &scenario.Name, &params, &scenario.Seed,
+			&scenario.Status, &groundTruth, &scenario.CreatedAt,
+		); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan scenario: %w", err)
+		}
+		if err := json.Unmarshal(params, &scenario.Params); err != nil {
+			rows.Close()
+			return fmt.Errorf("decode scenario %s params: %w", scenario.ID, err)
+		}
+		if err := json.Unmarshal(groundTruth, &scenario.GroundTruth); err != nil {
+			rows.Close()
+			return fmt.Errorf("decode scenario %s ground truth: %w", scenario.ID, err)
+		}
+		scenarios[scenario.ID] = scenario
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("iterate scenarios: %w", err)
+	}
+	rows.Close()
+
+	points := make(map[string][]model.Point)
+	pointRows, err := s.pool.Query(ctx, `
+		select scenario_id, vehicle_id, route_id, ts, lat, lon, speed_kmh, course, outlier
+		from scenario_points
+		order by scenario_id, ts`)
+	if err != nil {
+		return fmt.Errorf("load scenario points: %w", err)
+	}
+	for pointRows.Next() {
+		var scenarioID string
+		var point model.Point
+		if err := pointRows.Scan(
+			&scenarioID, &point.VehicleID, &point.RouteID, &point.TS,
+			&point.Lat, &point.Lon, &point.SpeedKMH, &point.Course, &point.Outlier,
+		); err != nil {
+			pointRows.Close()
+			return fmt.Errorf("scan scenario point: %w", err)
+		}
+		points[scenarioID] = append(points[scenarioID], point)
+	}
+	if err := pointRows.Err(); err != nil {
+		pointRows.Close()
+		return fmt.Errorf("iterate scenario points: %w", err)
+	}
+	pointRows.Close()
+
+	s.mu.Lock()
+	s.scenarios = scenarios
+	s.points = points
+	s.mu.Unlock()
 	return nil
 }
 
@@ -93,15 +169,22 @@ func (s *Store) Get(id string) (model.Scenario, bool) {
 	return scenario, ok
 }
 
-func (s *Store) SetStatus(id, status string) bool {
+func (s *Store) SetStatus(ctx context.Context, id, status string) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	scenario, ok := s.scenarios[id]
+	if ok {
+		scenario.Status = status
+		s.scenarios[id] = scenario
+	}
+	s.mu.Unlock()
 	if !ok {
 		return false
 	}
-	scenario.Status = status
-	s.scenarios[id] = scenario
+	if s.pool != nil {
+		if _, err := s.pool.Exec(ctx, `update scenarios set status = $1 where id = $2`, status, id); err != nil {
+			slog.WarnContext(ctx, "persist scenario status failed", "error", err, "scenario_id", id)
+		}
+	}
 	return true
 }
 

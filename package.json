@@ -15,6 +15,7 @@
     "preview:client": "bun run --cwd client preview",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
+    "gen:api": "bun x openapi-typescript api/openapi.yaml -o client/src/lib/api-schema.d.ts",
     "typecheck": "bun run --cwd client check",
     "test": "bun run --cwd client test",
     "check:go": "cd server && go vet ./... && go test ./... && go build ./...",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "openapi-typescript": "7.13.0",
     "typescript": "~6.0.3"
   }
 }
