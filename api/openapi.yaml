@@ -204,6 +204,25 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /scenarios/{id}/hotspots:
+    get:
+      summary: Problem stretches aggregated from the scenario events
+      description: |
+        Groups detected events by the stretch between two stops, so the client
+        can draw a heat map of the places where violations actually happen.
+      tags: [quality]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      responses:
+        "200":
+          description: Hotspots ordered by first appearance
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Hotspot"
+
   /scenarios/{id}/recheck:
     post:
       summary: Recompute events and verdicts with different rule thresholds
@@ -816,6 +835,28 @@ components:
           type: integer
         ground_truth_count:
           type: integer
+
+    Hotspot:
+      type: object
+      properties:
+        route_id:
+          type: string
+        from_seq:
+          type: integer
+        to_seq:
+          type: integer
+        from_stop:
+          type: string
+        to_stop:
+          type: string
+        count:
+          type: integer
+        critical:
+          type: integer
+        types:
+          type: array
+          items:
+            type: string
 
     RecheckResult:
       type: object

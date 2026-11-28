@@ -9,7 +9,7 @@
   import { isBusy } from '../lib/ui-busy';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
-  import type { EventItem, EventType, Point, Route, Scenario } from '../lib/types';
+  import type { EventItem, EventType, Point, Route, Scenario , Hotspot } from '../lib/types';
 
   let routes = $state<Route[]>([]);
   let buses = $state<Point[]>([]);
@@ -20,6 +20,7 @@
   let error = $state('');
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
+  let hotspots = $state<Hotspot[]>([]);
   let query = $state('');
   let searchOpen = $state(false);
   let activeSuggestion = $state(-1);
@@ -153,6 +154,7 @@
 
   async function selectScenario(id: string): Promise<void> {
     const loadedScenario = await api.scenario(id);
+    void loadHotspots(id);
     const initial = initialClock(loadedScenario);
     const state = await api.state(
       id,
@@ -336,6 +338,16 @@
     return routes.find((route) => route.id === routeID)?.name ?? '';
   }
 
+
+  // Тепловая карта: участки, где чаще всего случаются события.
+  async function loadHotspots(id: string): Promise<void> {
+    try {
+      hotspots = await api.hotspots(id);
+    } catch {
+      hotspots = [];
+    }
+  }
+
   function stopPolling(): void {
     pollToken += 1;
     if (timer) {
@@ -377,6 +389,7 @@
       const created = await api.createScenario(params);
       await api.startScenario(created.id);
       const loadedScenario = await api.scenario(created.id);
+      void loadHotspots(created.id);
       const initial = initialClock(loadedScenario);
       const state = await api.state(
         created.id,
@@ -701,6 +714,7 @@
           {selectedVehicle}
           highlightRoute={selectedRoute}
           deviationThresholdM={50}
+          {hotspots}
           onselect={(vehicleID) => pickBus(vehicleID)}
           onclear={() => (selectedVehicle = '')}
         />

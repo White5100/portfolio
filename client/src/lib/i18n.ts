@@ -262,6 +262,7 @@ export const copy = {
     ariaLabel: 'Карта маршрутов',
     attribution: '© OpenStreetMap contributors',
     trafficLight: 'Светофор',
+    hotspot: 'Проблемный участок',
     deviationSegment: 'Отклонение',
     incidentAccident: 'Авария',
     incidentCongestion: 'Пробка',
