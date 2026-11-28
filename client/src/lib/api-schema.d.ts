@@ -711,13 +711,17 @@ export interface components {
             };
         };
         Health: {
-            service?: string;
+            service: string;
             /** @enum {string} */
-            status?: "ok" | "degraded";
-            version?: string;
-            commit?: string;
+            status: "ok" | "degraded";
+            version: string;
+            commit: string;
             downstream?: {
-                [key: string]: Record<string, never>;
+                [key: string]: {
+                    status?: string;
+                    db?: string;
+                    error?: string;
+                };
             };
         };
         Status: {
@@ -787,108 +791,108 @@ export interface components {
             gps_drop_pct: number;
         };
         ScenarioCreated: {
-            id?: string;
-            name?: string;
-            status?: string;
-            bus_count?: number;
-            points?: number;
-            ground_truth_count?: number;
+            id: string;
+            name: string;
+            status: string;
+            bus_count: number;
+            points: number;
+            ground_truth_count: number;
         };
         Scenario: {
-            id?: string;
-            name?: string;
-            params?: components["schemas"]["ScenarioParams"];
+            id: string;
+            name: string;
+            params: components["schemas"]["ScenarioParams"];
             /** Format: int64 */
-            seed?: number;
-            status?: string;
-            ground_truth?: components["schemas"]["Event"][];
+            seed: number;
+            status: string;
+            ground_truth: components["schemas"]["Event"][];
             /** Format: date-time */
-            created_at?: string;
+            created_at: string;
         };
         ScenarioState: {
-            scenario_id?: string;
-            status?: string;
+            scenario_id: string;
+            status: string;
             /** Format: date-time */
-            ts?: string;
-            buses?: components["schemas"]["Point"][];
+            ts: string;
+            buses: components["schemas"]["Point"][];
         };
         Point: {
-            vehicle_id?: string;
+            vehicle_id: string;
             route_id?: string;
             /** Format: date-time */
-            ts?: string;
-            lat?: number;
-            lon?: number;
-            speed_kmh?: number;
-            course?: number;
+            ts: string;
+            lat: number;
+            lon: number;
+            speed_kmh: number;
+            course: number;
             outlier?: boolean;
         };
         Event: {
             /** @enum {string} */
-            type?: "deviation" | "gps_loss" | "outlier" | "delay" | "accident" | "congestion";
+            type: "deviation" | "gps_loss" | "outlier" | "delay" | "accident" | "congestion";
             /**
              * @description Root cause chosen by the checker: shortcut or detour for a deviation,
              *     gps_gap, gps_outlier, schedule.
              */
             cause?: string;
-            vehicle_id?: string;
+            vehicle_id: string;
             /** Format: date-time */
-            start_ts?: string;
+            start_ts: string;
             /** Format: date-time */
-            end_ts?: string;
-            duration_s?: number;
-            max_distance_m?: number;
+            end_ts: string;
+            duration_s: number;
+            max_distance_m: number;
             segment?: {
                 [key: string]: unknown;
             };
             /** @enum {string} */
-            severity?: "info" | "warning" | "critical";
-            ground_truth?: boolean;
+            severity: "info" | "warning" | "critical";
+            ground_truth: boolean;
             /**
              * @description Road incident marker (accident/congestion) that is drawn on the map
              *     but excluded from precision/recall because the checker does not detect it.
              */
             visual_only?: boolean;
-            detected?: boolean;
-            explanation?: string;
+            detected: boolean;
+            explanation: string;
             evidence?: {
                 [key: string]: unknown;
             };
         };
         Trip: {
-            id?: string;
-            scenario_id?: string;
-            route_id?: string;
-            vehicle_id?: string;
+            id: string;
+            scenario_id: string;
+            route_id: string;
+            vehicle_id: string;
             /** Format: date-time */
-            scheduled_start?: string;
+            scheduled_start: string;
             /** Format: date-time */
-            actual_start?: string;
+            actual_start: string;
             /** Format: date-time */
-            actual_end?: string;
+            actual_end: string;
             /** @enum {string} */
-            verdict?: "pass" | "fail";
-            reasons?: string[];
-            metrics?: components["schemas"]["TripMetrics"];
+            verdict: "pass" | "fail";
+            reasons: string[];
+            metrics: components["schemas"]["TripMetrics"];
             events?: components["schemas"]["Event"][];
         };
         TripMetrics: {
-            stops_passed_pct?: number;
-            avg_delay_s?: number;
-            max_deviation_m?: number;
-            events_count?: number;
-            on_time_pct?: number;
+            stops_passed_pct: number;
+            avg_delay_s: number;
+            max_deviation_m: number;
+            events_count: number;
+            on_time_pct: number;
         };
         Quality: {
-            scenario_id?: string;
-            precision?: number;
-            recall?: number;
-            f1?: number;
-            matched?: number;
-            missed?: number;
-            false_positives?: number;
-            ground_truth?: number;
-            detected?: number;
+            scenario_id: string;
+            precision: number;
+            recall: number;
+            f1: number;
+            matched: number;
+            missed: number;
+            false_positives: number;
+            ground_truth: number;
+            detected: number;
         };
         /** @description Optional checker rule thresholds for a what-if recompute. */
         ThresholdOverrides: {
@@ -917,22 +921,22 @@ export interface components {
             }[];
         };
         ImportTrackResult: {
-            id?: string;
-            name?: string;
-            status?: string;
-            route_id?: string;
-            vehicle_id?: string;
-            points?: number;
-            duration_s?: number;
-            ground_truth_count?: number;
+            id: string;
+            name: string;
+            status: string;
+            route_id: string;
+            vehicle_id: string;
+            points: number;
+            duration_s: number;
+            ground_truth_count: number;
         };
         RecheckResult: {
-            scenario_id?: string;
-            quality?: components["schemas"]["Quality"];
-            trips_pass?: number;
-            trips_fail?: number;
-            events?: number;
-            config?: {
+            scenario_id: string;
+            quality: components["schemas"]["Quality"];
+            trips_pass: number;
+            trips_fail: number;
+            events: number;
+            config: {
                 [key: string]: number;
             };
         };

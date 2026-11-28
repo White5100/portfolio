@@ -1,177 +1,55 @@
 import type { components } from './api-schema';
 
-export interface Stop {
-  id: string;
-  name: string;
-  lon: number;
-  lat: number;
-  seq: number;
-  scheduled_offset_s: number;
-}
+// API shapes come from api/openapi.yaml. Regenerate with `bun run gen:api`;
+// do not copy these fields by hand, otherwise client and server drift again.
+type Schemas = components['schemas'];
 
-/** Incident type is owned by the OpenAPI contract, not duplicated by hand. */
-export type EventType = NonNullable<components['schemas']['Event']['type']>;
+export type Stop = Schemas['Stop'];
+export type Schedule = Schemas['Schedule'];
 
-export interface Schedule {
-  trip_id: string;
-  direction: string;
-  start_time: string;
-  interval_s: number;
-}
-
-export interface Route {
-  id: string;
-  name: string;
+/** The contract types geometry as number[][]; the client relies on lon/lat pairs. */
+export type Route = Omit<Schemas['Route'], 'geometry'> & {
   geometry: [number, number][];
-  stops: Stop[];
-  schedule: Schedule[];
-}
+};
 
-export interface ScenarioParams {
-  name: string;
-  bus_count: number;
-  bus_counts?: Record<string, number>;
-  route_ids: string[];
-  events: EventType[];
-  incident_count?: number;
-  seed: number;
-  duration_s: number;
-  deviation_m?: number;
-  deviation_s?: number;
-  gps_interval_s?: number;
-  gps_loss_s?: number;
-  outlier_m?: number;
-  delay_s?: number;
-  gps_drop_pct?: number;
-}
+// Defaults are applied by the simulator, so a request may omit them even
+// though openapi-typescript marks every defaulted property as required.
+type ScenarioParamsSchema = Schemas['ScenarioParams'];
+type OptionalScenarioParams =
+  | 'name'
+  | 'incident_count'
+  | 'deviation_m'
+  | 'deviation_s'
+  | 'gps_interval_s'
+  | 'gps_loss_s'
+  | 'outlier_m'
+  | 'delay_s'
+  | 'gps_drop_pct';
+export type ScenarioParams = Omit<ScenarioParamsSchema, OptionalScenarioParams> &
+  Partial<Pick<ScenarioParamsSchema, OptionalScenarioParams>>;
 
-export interface Scenario {
-  id: string;
-  name: string;
-  params: ScenarioParams;
-  seed: number;
-  status: string;
-  ground_truth: EventItem[];
-  created_at: string;
-}
+export type Scenario = Schemas['Scenario'];
+export type ScenarioCreated = Schemas['ScenarioCreated'];
 
-export interface ScenarioCreated {
-  id: string;
-  name: string;
-  status: string;
-  bus_count: number;
-  points: number;
-  ground_truth_count: number;
-}
+export type Point = Schemas['Point'];
+export type ScenarioState = Schemas['ScenarioState'];
 
-/** One row of an uploaded GPS track. */
-export interface ImportPoint {
-  ts: string;
-  lat: number;
-  lon: number;
-}
+export type EventItem = Schemas['Event'];
+export type EventType = EventItem['type'];
 
-export interface ImportResult {
-  id: string;
-  name: string;
-  status: string;
-  route_id: string;
-  vehicle_id: string;
-  points: number;
-  duration_s: number;
-  ground_truth_count: number;
-}
+export type TripMetrics = Schemas['TripMetrics'];
+export type Trip = Schemas['Trip'];
+export type Quality = Schemas['Quality'];
+export type RecheckResult = Schemas['RecheckResult'];
 
-export interface Point {
-  vehicle_id: string;
-  route_id?: string;
-  ts: string;
-  lat: number;
-  lon: number;
-  speed_kmh: number;
-  course: number;
-  outlier?: boolean;
-}
+export type ImportPoint = Schemas['ImportTrackRequest']['points'][number];
+export type ImportResult = Schemas['ImportTrackResult'];
 
-export interface ScenarioState {
-  scenario_id: string;
-  status: string;
-  ts: string;
-  buses: Point[];
-}
+export type Health = Schemas['Health'];
 
-export interface EventItem {
-  type: EventType;
-  vehicle_id: string;
-  start_ts: string;
-  end_ts: string;
-  duration_s: number;
-  max_distance_m: number;
-  cause?: string;
-  segment?: Record<string, unknown>;
-  severity: 'info' | 'warning' | 'critical';
-  ground_truth: boolean;
-  visual_only?: boolean;
-  detected: boolean;
-  explanation: string;
-  evidence?: Record<string, unknown>;
-}
-
-export interface TripMetrics {
-  stops_passed_pct: number;
-  avg_delay_s: number;
-  max_deviation_m: number;
-  events_count: number;
-  on_time_pct: number;
-}
-
-export interface Trip {
-  id: string;
-  scenario_id: string;
-  route_id: string;
-  vehicle_id: string;
-  scheduled_start: string;
-  actual_start: string;
-  actual_end: string;
-  verdict: 'pass' | 'fail';
-  reasons: string[];
-  metrics: TripMetrics;
-  events?: EventItem[];
-}
-
-export interface Quality {
-  scenario_id: string;
-  precision: number;
-  recall: number;
-  f1: number;
-  matched: number;
-  missed: number;
-  false_positives: number;
-  ground_truth: number;
-  detected: number;
-}
-
-/** Result of a what-if recompute with different rule thresholds. */
-export interface RecheckResult {
-  scenario_id: string;
-  quality: Quality;
-  trips_pass: number;
-  trips_fail: number;
-  events: number;
-  config: Record<string, number>;
-}
-
-/** Static traffic-light marker bundled with the SPA map overlay. */
+/** Local static map overlay, not part of the public API contract. */
 export interface TrafficLight {
   id: string;
   lat: number;
   lon: number;
-}
-
-export interface Health {
-  service: string;
-  status: string;
-  version: string;
-  commit: string;
-  downstream?: Record<string, { status: string; db?: string; error?: string }>;
 }

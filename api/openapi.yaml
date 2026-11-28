@@ -404,6 +404,7 @@ components:
 
     Health:
       type: object
+      required: [service, status, version, commit]
       properties:
         service:
           type: string
@@ -418,6 +419,13 @@ components:
           type: object
           additionalProperties:
             type: object
+            properties:
+              status:
+                type: string
+              db:
+                type: string
+              error:
+                type: string
 
     Status:
       type: object
@@ -564,6 +572,7 @@ components:
 
     ScenarioCreated:
       type: object
+      required: [id, name, status, bus_count, points, ground_truth_count]
       properties:
         id:
           type: string
@@ -580,6 +589,7 @@ components:
 
     Scenario:
       type: object
+      required: [id, name, params, seed, status, ground_truth, created_at]
       properties:
         id:
           type: string
@@ -602,6 +612,7 @@ components:
 
     ScenarioState:
       type: object
+      required: [scenario_id, status, ts, buses]
       properties:
         scenario_id:
           type: string
@@ -617,6 +628,7 @@ components:
 
     Point:
       type: object
+      required: [vehicle_id, ts, lat, lon, speed_kmh, course]
       properties:
         vehicle_id:
           type: string
@@ -638,6 +650,9 @@ components:
 
     Event:
       type: object
+      required:
+        [type, vehicle_id, start_ts, end_ts, duration_s, max_distance_m,
+         severity, ground_truth, detected, explanation]
       properties:
         type:
           type: string
@@ -682,6 +697,9 @@ components:
 
     Trip:
       type: object
+      required:
+        [id, scenario_id, route_id, vehicle_id, scheduled_start, actual_start,
+         actual_end, verdict, reasons, metrics]
       properties:
         id:
           type: string
@@ -716,6 +734,7 @@ components:
 
     TripMetrics:
       type: object
+      required: [stops_passed_pct, avg_delay_s, max_deviation_m, events_count, on_time_pct]
       properties:
         stops_passed_pct:
           type: number
@@ -730,6 +749,9 @@ components:
 
     Quality:
       type: object
+      required:
+        [scenario_id, precision, recall, f1, matched, missed, false_positives,
+         ground_truth, detected]
       properties:
         scenario_id:
           type: string
@@ -799,6 +821,8 @@ components:
 
     ImportTrackResult:
       type: object
+      required:
+        [id, name, status, route_id, vehicle_id, points, duration_s, ground_truth_count]
       properties:
         id:
           type: string
@@ -819,6 +843,7 @@ components:
 
     RecheckResult:
       type: object
+      required: [scenario_id, quality, trips_pass, trips_fail, events, config]
       properties:
         scenario_id:
           type: string
