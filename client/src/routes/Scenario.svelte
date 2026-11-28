@@ -3,13 +3,19 @@
   import EmptyState from '../components/EmptyState.svelte';
   import { api, errorMessage } from '../lib/api';
   import { copy, eventLabels } from '../lib/i18n';
-  import { mockRoutes } from '../lib/mock';
-  import type { ImportPoint, Route, ScenarioCreated } from '../lib/types';
+  import type { EventType, ImportPoint, Route, ScenarioCreated } from '../lib/types';
 
-  const allEvents = ['deviation', 'gps_loss', 'outlier', 'delay', 'accident', 'congestion'];
+  const allEvents: EventType[] = [
+    'deviation',
+    'gps_loss',
+    'outlier',
+    'delay',
+    'accident',
+    'congestion',
+  ];
 
   let routes = $state<Route[]>([]);
-  let selectedEvents = $state<string[]>(['deviation', 'gps_loss', 'outlier', 'delay']);
+  let selectedEvents = $state<EventType[]>(['deviation', 'gps_loss', 'outlier', 'delay']);
   let incidentCount = $state(4);
   let counts = $state<Record<string, number>>({});
   let routeQuery = $state('');
@@ -33,8 +39,9 @@
   onMount(async () => {
     try {
       routes = await api.routes();
-    } catch {
-      routes = mockRoutes;
+    } catch (caught) {
+      routes = [];
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
     }
     const base = Math.floor(100 / Math.max(routes.length, 1));
     const extra = 100 % Math.max(routes.length, 1);
@@ -92,11 +99,11 @@
     }
   }
 
-  function toggle(list: string[], value: string): string[] {
+  function toggle(list: EventType[], value: EventType): EventType[] {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
 
-  function toggleEvent(value: string): void {
+  function toggleEvent(value: EventType): void {
     selectedEvents = toggle(selectedEvents, value);
     if (selectedEvents.length > incidentCount) {
       incidentCount = selectedEvents.length;

@@ -15,6 +15,12 @@ Write-Host "== lint =="
 Write-Host "== client typecheck =="
 & $bun run --cwd client check
 
+Write-Host "== client tests =="
+& $bun run test
+
+Write-Host "== route data =="
+& $bun run validate:routes
+
 Write-Host "== client build =="
 & $bun run --cwd client build
 
@@ -43,6 +49,12 @@ else {
 }
 
 Write-Host "== compose config =="
-docker compose config | Out-Null
+docker info *> $null
+if ($LASTEXITCODE -eq 0) {
+    docker compose config | Out-Null
+}
+else {
+    Write-Warning "docker daemon is unavailable; docker compose config skipped"
+}
 
 Write-Host "check: ok"

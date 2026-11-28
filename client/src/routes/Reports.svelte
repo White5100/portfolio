@@ -4,12 +4,10 @@
   import VerdictBadge from '../components/VerdictBadge.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy } from '../lib/i18n';
-  import { mockTrips } from '../lib/mock';
   import type { Trip } from '../lib/types';
 
   let trips = $state<Trip[]>([]);
-  let scenarioID = $state('demo');
-  let demo = $state(false);
+  let scenarioID = $state('');
   let loading = $state(true);
   let error = $state('');
   let query = $state('');
@@ -38,21 +36,17 @@
         scenarioID = scenarios[0].id;
         trips = await api.trips(scenarioID);
       } else {
-        useMock();
+        scenarioID = '';
+        trips = [];
       }
     } catch (caught) {
-      useMock();
-      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.reports.apiFallback}`;
+      scenarioID = '';
+      trips = [];
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
     } finally {
       loading = false;
     }
   });
-
-  function useMock(): void {
-    trips = mockTrips;
-    scenarioID = 'demo';
-    demo = true;
-  }
 
   function minutes(seconds: number): string {
     return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
@@ -75,7 +69,7 @@
           bind:value={query}
         />
       </label>
-      {#if !demo}
+      {#if scenarioID}
         <a
           class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
           href={api.reportURL(scenarioID, 'csv')}
@@ -104,6 +98,10 @@
     </div>
   {:else if trips.length === 0}
     <EmptyState title={copy.reports.noData} hint={copy.reports.noScenario} />
+    <a
+      class="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+      href="#/scenario">{copy.scenario.create}</a
+    >
   {:else}
     <div class="overflow-hidden rounded-xl border border-border bg-surface">
       <div class="overflow-x-auto">

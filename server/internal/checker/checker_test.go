@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/routeproof/server/internal/geo"
 	"github.com/routeproof/server/internal/model"
@@ -254,4 +255,47 @@ func pickRoutes(routes []model.Route, n int) []model.Route {
 		}
 	}
 	return picked
+}
+
+func TestGPSLossThresholds(t *testing.T) {
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	points := []model.Point{
+		{VehicleID: "bus-1", TS: base},
+		{VehicleID: "bus-1", TS: base.Add(59 * time.Second)},
+		{VehicleID: "bus-1", TS: base.Add(120 * time.Second)},
+		{VehicleID: "bus-1", TS: base.Add(421 * time.Second)},
+	}
+	events := detectGPSLoss("bus-1", points, DefaultConfig())
+	if len(events) != 2 {
+		t.Fatalf("expected 2 GPS gaps (61s and 301s), got %d: %#v", len(events), events)
+	}
+	if events[0].DurationS != 61 {
+		t.Fatalf("first gap = %d, want 61", events[0].DurationS)
+	}
+	if events[1].DurationS != 301 || events[1].Severity != "critical" {
+		t.Fatalf("second gap = %d/%s, want 301/critical", events[1].DurationS, events[1].Severity)
+	}
+}
+
+func TestCleanTrackHasNoDeviationOrOutlier(t *testing.T) {
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	route := []geo.Pt{{Lon: 73.38, Lat: 61.25}, {Lon: 73.40, Lat: 61.25}}
+	points := make([]model.Point, 0, 13)
+	for i := 0; i <= 12; i += 1 {
+		points = append(points, model.Point{
+			VehicleID: "bus-1",
+			TS:        base.Add(time.Duration(i*5) * time.Second),
+			Lon:       73.38 + 0.0016*float64(i),
+			Lat:       61.25,
+			SpeedKMH:  30,
+		})
+	}
+	events, critical := detectDeviations("bus-1", route, points, DefaultConfig())
+	if len(events) != 0 || critical {
+		t.Fatalf("clean track produced deviation: %#v critical=%v", events, critical)
+	}
+	clean, outliers := filterOutliers(points)
+	if len(outliers) != 0 || len(clean) != len(points) {
+		t.Fatalf("clean track produced outliers: %d", len(outliers))
+	}
 }
