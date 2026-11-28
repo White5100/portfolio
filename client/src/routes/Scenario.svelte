@@ -19,6 +19,7 @@
   let gpsLoss = $state(360);
   let outlierM = $state(1000);
   let delayS = $state(420);
+  let gpsDrop = $state(2);
   let creating = $state(false);
   let error = $state('');
   let created = $state<ScenarioCreated | null>(null);
@@ -134,6 +135,7 @@
         gps_loss_s: Number(gpsLoss),
         outlier_m: Number(outlierM),
         delay_s: Number(delayS),
+        gps_drop_pct: Number(gpsDrop),
       });
     } catch (caught) {
       error = errorMessage(caught);
@@ -298,6 +300,17 @@
               max="1800"
               step="60"
               bind:value={delayS}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.gpsDrop}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="0"
+              max="20"
+              step="1"
+              bind:value={gpsDrop}
             />
           </label>
         </div>

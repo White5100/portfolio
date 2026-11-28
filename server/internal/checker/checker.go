@@ -106,15 +106,20 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	trip.ScheduledStart = clean[0].TS
 
 	// 1. Deviation.
-	deviationEvent, hasCriticalDeviation := detectDeviation(vehicleID, routePoints, clean, cfg)
-	if deviationEvent != nil {
-		events = append(events, *deviationEvent)
+	deviationEvents, hasCriticalDeviation := detectDeviations(vehicleID, routePoints, clean, cfg)
+	if len(deviationEvents) > 0 {
+		events = append(events, deviationEvents...)
 		if hasCriticalDeviation {
 			critical = true
+			maxDistance := deviationEvents[0].MaxDistanceM
+			for _, event := range deviationEvents {
+				if event.MaxDistanceM > maxDistance {
+					maxDistance = event.MaxDistanceM
+				}
+			}
 			reasons = append(reasons, fmt.Sprintf(
-				"Сход с маршрута: %.0f м, %d с",
-				deviationEvent.MaxDistanceM,
-				deviationEvent.DurationS,
+				"Сход с маршрута: %.0f м, %d эпизод(ов)",
+				maxDistance, len(deviationEvents),
 			))
 		}
 	}
@@ -207,8 +212,13 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	if passed > 0 {
 		metrics.AvgDelayS = delaySum / float64(passed)
 	}
-	if deviationEvent != nil {
-		metrics.MaxDeviationM = deviationEvent.MaxDistanceM
+	if len(deviationEvents) > 0 {
+		metrics.MaxDeviationM = deviationEvents[0].MaxDistanceM
+		for _, event := range deviationEvents {
+			if event.MaxDistanceM > metrics.MaxDeviationM {
+				metrics.MaxDeviationM = event.MaxDistanceM
+			}
+		}
 	}
 
 	if missed > 0 && float64(missed)/float64(totalStops) > 0.10 {
@@ -272,7 +282,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	return trip, events
 }
 
-func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg Config) (*model.Event, bool) {
+func detectDeviations(vehicleID string, route []geo.Pt, points []model.Point, cfg Config) ([]model.Event, bool) {
 	active := false
 	var start time.Time
 	var maxDistance float64
@@ -282,7 +292,7 @@ func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg
 	var last geo.Pt
 	cumulative := geo.CumulativeLengths(route)
 	critical := false
-	var result *model.Event
+	results := make([]model.Event, 0)
 
 	closeEvent := func(end time.Time, exitSegment int) {
 		if !active {
@@ -314,7 +324,7 @@ func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg
 				event.Severity = "critical"
 				critical = true
 			}
-			result = &event
+			results = append(results, event)
 		}
 		active = false
 	}
@@ -345,7 +355,7 @@ func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg
 	if active {
 		closeEvent(points[len(points)-1].TS, entrySegment)
 	}
-	return result, critical
+	return results, critical
 }
 
 func detectGPSLoss(vehicleID string, points []model.Point, cfg Config) []model.Event {

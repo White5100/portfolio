@@ -3,7 +3,6 @@
   import { copy } from './lib/i18n';
   import { router, tripIDFromPath } from './lib/router.svelte';
   import LiveMap from './routes/LiveMap.svelte';
-  import Network from './routes/RealNetwork.svelte';
   import Quality from './routes/Quality.svelte';
   import Reports from './routes/Reports.svelte';
   import Scenario from './routes/Scenario.svelte';
@@ -15,8 +14,6 @@
     <LiveMap />
   {:else if router.path.startsWith('/scenario')}
     <Scenario />
-  {:else if router.path.startsWith('/network')}
-    <Network />
   {:else if router.path.startsWith('/trip')}
     {#key router.path}
       <Trip tripID={tripIDFromPath(router.path)} />

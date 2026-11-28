@@ -776,6 +776,8 @@ export interface components {
             outlier_m: number;
             /** @default 420 */
             delay_s: number;
+            /** @default 2 */
+            gps_drop_pct: number;
         };
         ScenarioCreated: {
             id?: string;

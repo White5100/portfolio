@@ -42,6 +42,7 @@ type ScenarioParams struct {
 	GPSLossS     int            `json:"gps_loss_s,omitempty"`
 	OutlierM     float64        `json:"outlier_m,omitempty"`
 	DelayS       int            `json:"delay_s,omitempty"`
+	GPSDropPct   float64        `json:"gps_drop_pct,omitempty"`
 }
 
 type Scenario struct {

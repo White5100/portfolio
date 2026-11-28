@@ -11,6 +11,8 @@
     height?: string;
     selectedVehicle?: string;
     onselect?: (vehicleID: string) => void;
+    deviationThresholdM?: number;
+    highlightRoute?: string;
   };
 
   let {
@@ -21,9 +23,11 @@
     height = '520px',
     selectedVehicle = '',
     onselect = () => {},
+    deviationThresholdM = 0,
+    highlightRoute = '',
   }: Props = $props();
 
-  const ZOOM = 14;
+  const ZOOM = 13;
   const TILE = 256;
   const TILE_COUNT = 2 ** ZOOM;
   const VIEW_W = 1000;
@@ -104,7 +108,7 @@
     };
   }
 
-  const SPRITE = { x: 11527, y: 4636, w: 13, h: 10 };
+  const SPRITE = { x: 5760, y: 2314, w: 15, h: 9 };
 
   const sprite = $derived.by(() => {
     const scale = VIEW_W / view.width;
@@ -126,6 +130,38 @@
   );
 
   const trackPath = $derived(track.map((point) => project(point.lon, point.lat)));
+
+  function segmentDistanceMeters(lon: number, lat: number, a: [number, number], b: [number, number]): number {
+    const cos = Math.cos((lat * Math.PI) / 180);
+    const px = (lon - a[0]) * cos;
+    const py = lat - a[1];
+    const bx = (b[0] - a[0]) * cos;
+    const by = b[1] - a[1];
+    const length = bx * bx + by * by;
+    const t = length === 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / length));
+    const dx = px - bx * t;
+    const dy = py - by * t;
+    return Math.sqrt(dx * dx + dy * dy) * 111320;
+  }
+
+  function distanceToRoutes(lon: number, lat: number): number {
+    let best = Number.POSITIVE_INFINITY;
+    for (const route of routes) {
+      for (let i = 1; i < route.geometry.length; i += 1) {
+        const distance = segmentDistanceMeters(lon, lat, route.geometry[i - 1], route.geometry[i]);
+        if (distance < best) {
+          best = distance;
+        }
+      }
+    }
+    return best;
+  }
+
+  const trackOff = $derived(
+    deviationThresholdM > 0 && routes.length > 0
+      ? track.map((point) => distanceToRoutes(point.lon, point.lat) > deviationThresholdM)
+      : [],
+  );
   const busMarkers = $derived(
     buses.map((bus) => ({ ...bus, ...project(bus.lon, bus.lat), forward: isForward(bus) })),
   );
@@ -142,8 +178,7 @@
     }),
   );
 
-  function nearestByTime(points: Point[], ts: string): Point | null {
-    const target = new Date(ts).getTime();
+  function nearestByTime(points: Point[], ts: string): Point | null {    const target = new Date(ts).getTime();
     if (Number.isNaN(target) || points.length === 0) {
       return null;
     }
@@ -311,7 +346,7 @@
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
         <g style="filter:saturate(0.4) contrast(0.96) brightness(1.03)">
           <image
-            href="/map/surgut-14.webp"
+            href="/map/surgut-network.webp"
             x={sprite.x}
             y={sprite.y}
             width={sprite.width}
@@ -321,32 +356,37 @@
         </g>
 
         {#each routePaths as route (route.id)}
+          {@const dimmed = highlightRoute !== '' && route.id !== highlightRoute}
           <polyline
             points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
             stroke="#ffffff"
-            stroke-width="10"
+            stroke-width={dimmed ? 6 : 10}
             stroke-linecap="round"
             stroke-linejoin="round"
+            opacity={dimmed ? 0.35 : 1}
           />
           <polyline
             points={route.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
             stroke="var(--color-route)"
-            stroke-width="5"
+            stroke-width={dimmed ? 2 : 5}
             stroke-linecap="round"
             stroke-linejoin="round"
+            opacity={dimmed ? 0.25 : 1}
           />
-          {#each route.stops as stop (stop.id)}
-            <circle
-              cx={stop.x}
-              cy={stop.y}
-              r="6.5"
-              fill="#ffffff"
-              stroke="var(--color-route)"
-              stroke-width="3"
-            />
-          {/each}
+          {#if !dimmed && (routes.length <= 6 || route.id === highlightRoute)}
+            {#each route.stops as stop (stop.id)}
+              <circle
+                cx={stop.x}
+                cy={stop.y}
+                r="6.5"
+                fill="#ffffff"
+                stroke="var(--color-route)"
+                stroke-width="3"
+              />
+            {/each}
+          {/if}
         {/each}
 
         {#if trackPath.length > 1}
@@ -370,6 +410,20 @@
           />
         {/if}
 
+        {#each trackPath as point, index}
+          {#if index > 0 && (trackOff[index - 1] || trackOff[index])}
+            <line
+              x1={trackPath[index - 1].x}
+              y1={trackPath[index - 1].y}
+              x2={point.x}
+              y2={point.y}
+              stroke="var(--color-danger)"
+              stroke-width="6"
+              stroke-linecap="round"
+            />
+          {/if}
+        {/each}
+
         {#each busMarkers as bus (bus.vehicle_id)}
           <g
             role="button"
@@ -390,14 +444,14 @@
               cx={bus.x}
               cy={bus.y}
               r={bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 12 : 9}
-              fill={bus.forward ? 'var(--color-route)' : 'var(--color-danger)'}
+              fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
               opacity="0.16"
             />
             <circle
               cx={bus.x}
               cy={bus.y}
               r={bus.vehicle_id === selectedVehicle ? 7 : 5}
-              fill={bus.forward ? 'var(--color-route)' : 'var(--color-danger)'}
+              fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
               stroke="#ffffff"
               stroke-width="2"
             />
@@ -486,8 +540,13 @@
         <span class="h-2 w-2 rounded-full bg-route"></span>{copy.map.forward}
       </span>
       <span class="flex items-center gap-1.5">
-        <span class="h-2 w-2 rounded-full bg-danger"></span>{copy.map.backward}
+        <span class="h-2 w-2 rounded-full bg-direction-back"></span>{copy.map.backward}
       </span>
+      {#if deviationThresholdM > 0}
+        <span class="flex items-center gap-1.5">
+          <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviation}
+        </span>
+      {/if}
     </div>
 
     <a
