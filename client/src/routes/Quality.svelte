@@ -177,7 +177,7 @@
     <div class="rounded-xl border border-border bg-surface">
       <div class="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 class="text-sm font-semibold">{copy.quality.table}</h2>
-        <span class="text-[11px] text-muted">{scenario.name}</span>
+        <span class="text-[11px] text-muted">{scenario.name} · {scenario.id}</span>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-xs">

@@ -1,0 +1,822 @@
+openapi: 3.1.0
+info:
+  title: Контроль маршрутов API
+  version: 0.1.0
+  description: |
+    Public API for the route control simulator and compliance checker.
+    All public requests go through the gateway. Internal service calls use
+    X-Internal-Token and are not part of this contract.
+servers:
+  - url: /api
+    description: Same-origin through nginx and gateway
+tags:
+  - name: routes
+  - name: scenarios
+  - name: trips
+  - name: quality
+  - name: reports
+
+paths:
+  /health:
+    get:
+      summary: Aggregated health
+      tags: [health]
+      responses:
+        "200":
+          description: Health of gateway and downstream services
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /routes:
+    get:
+      summary: List routes
+      tags: [routes]
+      responses:
+        "200":
+          description: Routes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Route"
+
+  /routes/{id}:
+    get:
+      summary: Get a route
+      tags: [routes]
+      parameters:
+        - $ref: "#/components/parameters/RouteID"
+      responses:
+        "200":
+          description: Route
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /import:
+    post:
+      summary: Import an external GPS track as a scenario
+      description: |
+        Creates a scenario from an uploaded track instead of generating one.
+        The track is judged by the same rules. Ground truth stays empty because
+        real data comes without an answer key.
+      tags: [scenarios]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportTrackRequest"
+      responses:
+        "201":
+          description: Scenario created from the track
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportTrackResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /scenarios:
+    get:
+      summary: List scenarios
+      tags: [scenarios]
+      responses:
+        "200":
+          description: Scenarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Scenario"
+    post:
+      summary: Create and generate a scenario
+      tags: [scenarios]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScenarioParams"
+      responses:
+        "201":
+          description: Scenario created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScenarioCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/UpstreamUnavailable"
+
+  /scenarios/{id}:
+    get:
+      summary: Get a scenario with ground truth
+      tags: [scenarios]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      responses:
+        "200":
+          description: Scenario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Scenario"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /scenarios/{id}/start:
+    post:
+      summary: Start scenario playback
+      tags: [scenarios]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      responses:
+        "200":
+          description: Started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /scenarios/{id}/reset:
+    post:
+      summary: Reset scenario playback
+      tags: [scenarios]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      responses:
+        "200":
+          description: Reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /scenarios/{id}/state:
+    get:
+      summary: Latest bus positions at a moment in time
+      tags: [scenarios]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+        - name: t
+          in: query
+          required: false
+          description: RFC3339 timestamp; defaults to now
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Scenario state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScenarioState"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /scenarios/{id}/quality:
+    get:
+      summary: Detection quality versus ground truth
+      tags: [quality]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      responses:
+        "200":
+          description: Quality
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quality"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /scenarios/{id}/recheck:
+    post:
+      summary: Recompute events and verdicts with different rule thresholds
+      description: |
+        What-if: the scenario points are not regenerated, only the checker
+        rules change. Omitting a field keeps its default value.
+      tags: [quality]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ThresholdOverrides"
+      responses:
+        "200":
+          description: Recomputed result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecheckResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /trips:
+    get:
+      summary: List trips
+      tags: [trips]
+      parameters:
+        - name: scenario_id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Trips
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Trip"
+
+  /trips/{id}:
+    get:
+      summary: Get a trip
+      tags: [trips]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /trips/{id}/events:
+    get:
+      summary: Trip events
+      tags: [trips]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+
+  /trips/{id}/points:
+    get:
+      summary: Actual GPS track of a trip
+      tags: [trips]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: GPS points ordered by time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Point"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /reports/trips:
+    get:
+      summary: Trip report as JSON
+      tags: [reports]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioIDQuery"
+      responses:
+        "200":
+          description: Trips
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Trip"
+
+  /reports/trips.csv:
+    get:
+      summary: Trip report as CSV
+      tags: [reports]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioIDQuery"
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
+components:
+  parameters:
+    RouteID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        example: route-1
+    ScenarioID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        example: scn_01JABCDEF
+    ScenarioIDQuery:
+      name: scenario_id
+      in: query
+      required: true
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UpstreamUnavailable:
+      description: Downstream service is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+
+    Health:
+      type: object
+      properties:
+        service:
+          type: string
+        status:
+          type: string
+          enum: [ok, degraded]
+        version:
+          type: string
+        commit:
+          type: string
+        downstream:
+          type: object
+          additionalProperties:
+            type: object
+
+    Status:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+
+    Route:
+      type: object
+      required: [id, name, geometry, stops, schedule]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        geometry:
+          type: array
+          description: Array of [lon, lat]
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/Stop"
+        schedule:
+          type: array
+          items:
+            $ref: "#/components/schemas/Schedule"
+
+    Stop:
+      type: object
+      required: [id, name, lon, lat, seq, scheduled_offset_s]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        lon:
+          type: number
+        lat:
+          type: number
+        seq:
+          type: integer
+        scheduled_offset_s:
+          type: integer
+
+    Schedule:
+      type: object
+      properties:
+        trip_id:
+          type: string
+        direction:
+          type: string
+        start_time:
+          type: string
+        interval_s:
+          type: integer
+
+    ScenarioParams:
+      type: object
+      required: [bus_count, route_ids, events, seed, duration_s]
+      properties:
+        name:
+          type: string
+          default: demo
+        bus_count:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+        bus_counts:
+          type: object
+          description: Buses per route_id; when set, overrides bus_count.
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 500
+        route_ids:
+          type: array
+          items:
+            type: string
+        events:
+          type: array
+          items:
+            type: string
+            enum: [deviation, gps_loss, outlier, delay]
+        seed:
+          type: integer
+          format: int64
+          default: 42
+        duration_s:
+          type: integer
+          default: 3600
+        deviation_m:
+          type: number
+          minimum: 50
+          maximum: 1000
+          default: 300
+        deviation_s:
+          type: integer
+          minimum: 30
+          maximum: 600
+          default: 120
+        gps_interval_s:
+          type: integer
+          minimum: 2
+          maximum: 15
+          default: 5
+        gps_loss_s:
+          type: integer
+          minimum: 30
+          maximum: 1800
+          default: 360
+        outlier_m:
+          type: number
+          minimum: 100
+          maximum: 5000
+          default: 1000
+        delay_s:
+          type: integer
+          minimum: 60
+          maximum: 1800
+          default: 420
+        gps_drop_pct:
+          type: number
+          minimum: 0
+          maximum: 20
+          default: 2
+
+    ScenarioCreated:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        bus_count:
+          type: integer
+        points:
+          type: integer
+        ground_truth_count:
+          type: integer
+
+    Scenario:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        params:
+          $ref: "#/components/schemas/ScenarioParams"
+        seed:
+          type: integer
+          format: int64
+        status:
+          type: string
+        ground_truth:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        created_at:
+          type: string
+          format: date-time
+
+    ScenarioState:
+      type: object
+      properties:
+        scenario_id:
+          type: string
+        status:
+          type: string
+        ts:
+          type: string
+          format: date-time
+        buses:
+          type: array
+          items:
+            $ref: "#/components/schemas/Point"
+
+    Point:
+      type: object
+      properties:
+        vehicle_id:
+          type: string
+        route_id:
+          type: string
+        ts:
+          type: string
+          format: date-time
+        lat:
+          type: number
+        lon:
+          type: number
+        speed_kmh:
+          type: number
+        course:
+          type: number
+        outlier:
+          type: boolean
+
+    Event:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [deviation, gps_loss, outlier, missed_stop, delay, wrong_order]
+        cause:
+          type: string
+          description: |
+            Root cause chosen by the checker: shortcut or detour for a deviation,
+            gps_gap, gps_outlier, schedule.
+        vehicle_id:
+          type: string
+        start_ts:
+          type: string
+          format: date-time
+        end_ts:
+          type: string
+          format: date-time
+        duration_s:
+          type: integer
+        max_distance_m:
+          type: number
+        segment:
+          type: object
+          additionalProperties: true
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        ground_truth:
+          type: boolean
+        detected:
+          type: boolean
+        explanation:
+          type: string
+        evidence:
+          type: object
+          additionalProperties: true
+
+    Trip:
+      type: object
+      properties:
+        id:
+          type: string
+        scenario_id:
+          type: string
+        route_id:
+          type: string
+        vehicle_id:
+          type: string
+        scheduled_start:
+          type: string
+          format: date-time
+        actual_start:
+          type: string
+          format: date-time
+        actual_end:
+          type: string
+          format: date-time
+        verdict:
+          type: string
+          enum: [pass, fail]
+        reasons:
+          type: array
+          items:
+            type: string
+        metrics:
+          $ref: "#/components/schemas/TripMetrics"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+
+    TripMetrics:
+      type: object
+      properties:
+        stops_passed_pct:
+          type: number
+        avg_delay_s:
+          type: number
+        max_deviation_m:
+          type: number
+        events_count:
+          type: integer
+        on_time_pct:
+          type: number
+
+    Quality:
+      type: object
+      properties:
+        scenario_id:
+          type: string
+        precision:
+          type: number
+        recall:
+          type: number
+        f1:
+          type: number
+        matched:
+          type: integer
+        missed:
+          type: integer
+        false_positives:
+          type: integer
+        ground_truth:
+          type: integer
+        detected:
+          type: integer
+
+    ThresholdOverrides:
+      type: object
+      description: Optional checker rule thresholds for a what-if recompute.
+      properties:
+        deviation_threshold_m:
+          type: number
+          description: Distance from the route that counts as a deviation.
+        min_duration_s:
+          type: integer
+          description: Minimum deviation duration to report the event.
+        gps_gap_s:
+          type: integer
+          description: Silence long enough to count as a GPS loss.
+        stop_radius_m:
+          type: number
+          description: Radius that counts as passing a stop.
+        schedule_tolerance_s:
+          type: integer
+          description: Allowed lateness before a stop is considered late.
+
+    ImportTrackRequest:
+      type: object
+      required: [points]
+      properties:
+        name:
+          type: string
+        route_id:
+          type: string
+          description: Route the track belongs to; defaults to the first route.
+        vehicle_id:
+          type: string
+          description: Identifier stored with every point; defaults to external-1.
+        points:
+          type: array
+          minItems: 2
+          items:
+            type: object
+            required: [ts, lat, lon]
+            properties:
+              ts:
+                type: string
+                format: date-time
+              lat:
+                type: number
+              lon:
+                type: number
+
+    ImportTrackResult:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        route_id:
+          type: string
+        vehicle_id:
+          type: string
+        points:
+          type: integer
+        duration_s:
+          type: integer
+        ground_truth_count:
+          type: integer
+
+    RecheckResult:
+      type: object
+      properties:
+        scenario_id:
+          type: string
+        quality:
+          $ref: "#/components/schemas/Quality"
+        trips_pass:
+          type: integer
+        trips_fail:
+          type: integer
+        events:
+          type: integer
+        config:
+          type: object
+          additionalProperties:
+            type: number

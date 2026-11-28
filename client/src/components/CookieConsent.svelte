@@ -38,9 +38,17 @@
       role="dialog"
       aria-labelledby="cookie-title"
       aria-describedby="cookie-text"
-      class="rounded-xl border border-border bg-surface p-4 shadow-lg sm:p-5"
+      class="relative rounded-xl border border-border bg-surface p-4 shadow-lg sm:p-5"
     >
-      <div class="flex items-start gap-3">
+      <button
+        type="button"
+        class="absolute top-2 right-2 grid h-7 w-7 place-items-center rounded-md text-lg leading-none text-muted hover:bg-surface-2 hover:text-text"
+        aria-label={copy.common.close}
+        onclick={() => choose('necessary')}
+      >
+        ×
+      </button>
+      <div class="flex items-start gap-3 pr-6">
         <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4Z" />
@@ -50,22 +58,27 @@
         </span>
         <div class="min-w-0">
           <h2 id="cookie-title" class="text-sm font-semibold text-text">{copy.cookie.title}</h2>
-          <p id="cookie-text" class="mt-1 text-xs leading-relaxed text-muted">
-            {copy.cookie.text}
-          </p>
+          <p id="cookie-text" class="mt-1 text-xs leading-relaxed text-muted">{copy.cookie.text}</p>
+          <p class="mt-2 text-xs leading-relaxed text-muted">{copy.cookie.law}</p>
           {#if details}
             <p class="mt-2 text-xs leading-relaxed text-muted">{copy.cookie.details}</p>
+            <p class="mt-2 text-xs leading-relaxed text-muted">{copy.cookie.rights}</p>
           {/if}
-          <button
-            type="button"
-            class="mt-2 text-xs font-medium text-accent underline underline-offset-2"
-            aria-expanded={details}
-            onclick={() => {
-              details = !details;
-            }}
-          >
-            {copy.cookie.more}
-          </button>
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <button
+              type="button"
+              class="text-xs font-medium text-accent underline underline-offset-2"
+              aria-expanded={details}
+              onclick={() => {
+                details = !details;
+              }}
+            >
+              {copy.cookie.more}
+            </button>
+            <a class="text-xs font-medium text-accent underline underline-offset-2" href="#/privacy">
+              {copy.cookie.policy}
+            </a>
+          </div>
         </div>
       </div>
       <div class="mt-4 flex flex-row justify-end gap-2">

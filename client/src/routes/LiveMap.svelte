@@ -306,7 +306,7 @@
         <Metric
           label={copy.live.events}
           value={String(eventCount)}
-          hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.params.bus_count} ${copy.live.trips}` : ''}
+          hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.ground_truth.length} ${copy.live.groundTruth}` : ''}
           tone={eventCount > 0 ? 'warning' : 'default'}
         />
       </div>
