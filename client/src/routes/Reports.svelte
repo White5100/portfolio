@@ -9,6 +9,7 @@
 
   let trips = $state<Trip[]>([]);
   let scenarioID = $state('demo');
+  let demo = $state(false);
   let loading = $state(true);
   let error = $state('');
 
@@ -36,6 +37,7 @@
   function useMock(): void {
     trips = mockTrips;
     scenarioID = 'demo';
+    demo = true;
   }
 
   function minutes(seconds: number): string {
@@ -50,18 +52,20 @@
       <p class="mt-1 text-sm text-muted">{copy.reports.subtitle}</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a
-        class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
-        href={api.reportURL(scenarioID, 'csv')}
-      >
-        {copy.reports.exportCsv}
-      </a>
-      <a
-        class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
-        href={api.reportURL(scenarioID, 'json')}
-      >
-        {copy.reports.exportJson}
-      </a>
+      {#if !demo}
+        <a
+          class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
+          href={api.reportURL(scenarioID, 'csv')}
+        >
+          {copy.reports.exportCsv}
+        </a>
+        <a
+          class="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2"
+          href={api.reportURL(scenarioID, 'json')}
+        >
+          {copy.reports.exportJson}
+        </a>
+      {/if}
     </div>
   </header>
 
