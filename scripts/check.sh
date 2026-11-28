@@ -30,7 +30,7 @@ echo "== go =="
 if command -v go >/dev/null 2>&1; then
   (cd server && go vet ./... && go test ./... && go build ./...)
 elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  docker run --rm -v "$PWD/server:/src" -w /src golang:1.27.4-alpine3.24 \
+  docker run --rm -v "$PWD:/src" -w /src/server golang:1.27.4-alpine3.24 \
     sh -c "go vet ./... && go test ./... && go build ./..."
 else
   echo "go and docker daemon are unavailable; Go checks skipped"

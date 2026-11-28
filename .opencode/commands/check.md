@@ -15,7 +15,7 @@ docker compose config
 Если Go не установлен локально:
 
 ```bash
-docker run --rm -v "$PWD/server:/src" -w /src golang:1.27.4-alpine3.24 sh -c "go vet ./... && go test ./... && go build ./..."
+docker run --rm -v "$PWD:/src" -w /src/server golang:1.27.4-alpine3.24 sh -c "go vet ./... && go test ./... && go build ./..."
 ```
 
 В ответе раздели: что прошло, что упало, что не проверялось и почему.
