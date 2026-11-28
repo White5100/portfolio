@@ -19,6 +19,7 @@
     "gen:api": "bun x openapi-typescript api/openapi.yaml -o client/src/lib/api-schema.d.ts",
     "typecheck": "bun run --cwd client check",
     "test": "bun run --cwd client test",
+    "test:e2e": "playwright test",
     "check:go": "cd server && go vet ./... && go test ./... && go build ./...",
     "check": "bun run lint && bun run validate:routes && bun run typecheck && bun run test && bun run build:client && bun run check:go",
     "db:up": "docker compose up -d postgres",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@playwright/test": "^1.65.1",
     "openapi-typescript": "7.13.0",
     "typescript": "~6.0.3"
   }

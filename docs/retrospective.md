@@ -77,10 +77,12 @@
 
 - **Симптом:** e2e-скрипт проверял старые маршруты и падал на актуальных данных.
 - **Причина:** сценарий менялся без обновления проверки.
-- **Здесь:** `scripts/e2e-demo.sh` берёт 37 маршрутов из `/api/routes` и
-  проверяет реальные `route-31`, `route-40`, `route-28`; Playwright в проекте
-  пока нет, e2e — shell+curl.
-- **Проверка:** `sh scripts/e2e-demo.sh`, `bun run validate:routes`.
+- **Здесь:** `scripts/e2e-demo.sh` берёт 37 маршрутов из `/api/routes`,
+  проверяет `route-31`, `route-40`, `route-28` и тот же набор из 6 инцидентов,
+  что и кнопка «Сгенерировать демо»; `e2e/demo.spec.ts` проходит путь
+  генерация → карта → рейс → качество → экспорт в Playwright.
+- **Проверка:** `sh scripts/e2e-demo.sh`, `bun run test:e2e`,
+  `bun run validate:routes`.
 
 ## 11. Демо-данные не сбрасывались
 
@@ -138,5 +140,6 @@
   бинарный индекс точек для state; токены карты и ленивая детальная подложка.
 - **Осталось:** retention/пагинация сценариев — отдельный P1-блок;
   разбиение `MapView.svelte` на слои закрыто в post-demo hardening.
-- **Проверка:** `bun run check`, `go test ./...`, `docker compose config`, ручной
-  stale-тест и проверка отсутствия параллельных state-запросов.
+- **Проверка:** `bun run check`, `go test ./...`, `docker compose config`,
+  `sh scripts/load-check.sh`, `bun run test:e2e`, ручной stale-тест и проверка
+  отсутствия параллельных state-запросов.

@@ -19,8 +19,8 @@ BASE_URL="${BASE_URL:-http://127.0.0.1:8080}"
 CURL_FLAGS="${CURL_FLAGS:-}"
 BUS_COUNT="${BUS_COUNT:-100}"
 SEED="${SEED:-6}"
-EXPECTED_ROUTES="${EXPECTED_ROUTES:-38}"
-MIN_STOPS="${MIN_STOPS:-647}"
+EXPECTED_ROUTES="${EXPECTED_ROUTES:-37}"
+MIN_STOPS="${MIN_STOPS:-772}"
 
 checks=0
 failures=0
@@ -67,7 +67,9 @@ stop_count="$(echo "$routes" | jq '[.[].stops | length] | add // 0')"
 [ "$stop_count" -ge "$MIN_STOPS" ] && pass "остановок: $stop_count (>= $MIN_STOPS)" || fail "остановок: $stop_count, нужно >= $MIN_STOPS"
 
 # 3. Создание сценария.
-scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-31\",\"route-40\",\"route-28\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\"],\"incident_count\":4,\"seed\":$SEED,\"duration_s\":7200}")"
+# Same six-incident mix as the "Сгенерировать демо" button: four detectable
+# events plus two visual-only road markers.
+scenario="$(json -X POST "$BASE_URL/api/scenarios" -d "{\"name\":\"e2e\",\"bus_count\":$BUS_COUNT,\"route_ids\":[\"route-31\",\"route-40\",\"route-28\"],\"events\":[\"deviation\",\"gps_loss\",\"outlier\",\"delay\",\"accident\",\"congestion\"],\"incident_count\":6,\"seed\":$SEED,\"duration_s\":7200}")"
 scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
 [ -n "$scenario_id" ] && pass "сценарий создан: $scenario_id" || fail "сценарий не создан"
 
@@ -75,7 +77,9 @@ points="$(echo "$scenario" | jq -r '.points // 0')"
 [ "$points" -gt 0 ] && pass "сгенерировано точек: $points" || fail "точек нет"
 
 gt="$(echo "$scenario" | jq -r '.ground_truth_count // 0')"
-[ "$gt" = "4" ] && pass "заложено событий: 4" || fail "заложено событий: $gt, ожидалось 4"
+[ "$gt" = "6" ] && pass "заложено событий: 6 (4 детектируемых + 2 визуальных)" || fail "заложено событий: $gt, ожидалось 6"
+visual="$(json "$BASE_URL/api/scenarios/$scenario_id" | jq '[.ground_truth[] | select(.visual_only == true)] | length')"
+[ "$visual" = "2" ] && pass "визуальных маркеров: 2" || fail "визуальных маркеров: $visual, ожидалось 2"
 
 # 4. Live-состояние без параметра t (так его запрашивает клиент).
 state="$(json "$BASE_URL/api/scenarios/$scenario_id/state")"
@@ -98,8 +102,10 @@ reasons="$(echo "$trips" | jq -r '[.[] | select(.verdict == "fail") | .reasons[]
 # 6. Качество против ground truth.
 quality="$(json "$BASE_URL/api/scenarios/$scenario_id/quality")"
 matched="$(echo "$quality" | jq -r '.matched // 0')"
+detectable="$(echo "$quality" | jq -r '.ground_truth // 0')"
 precision="$(echo "$quality" | jq -r '.precision // 0')"
 recall="$(echo "$quality" | jq -r '.recall // 0')"
+[ "$detectable" = "4" ] && pass "детектируемых событий: 4 (визуальные исключены)" || fail "детектируемых событий: $detectable, ожидалось 4"
 [ "$matched" = "4" ] && pass "найдено событий: 4 из 4" || fail "найдено событий: $matched из 4"
 [ "$precision" = "1" ] && pass "precision: 1" || fail "precision: $precision"
 [ "$recall" = "1" ] && pass "recall: 1" || fail "recall: $recall"
