@@ -1,20 +1,21 @@
-// Переключение темы: волнистый фронт идёт со всех четырёх краёв к центру.
+// Переключение темы без снимков страницы.
 //
-// Волна идёт по снимку интерфейса (View Transitions), поэтому контур специально
-// простой — 18 вершин и 10 кадров: браузер успевает пересчитывать его каждый
-// кадр. Масштаба и блюра нет, после перехода страница остаётся резкой.
+// View Transitions снимают копию экрана (~150–200 мс на этой карте) — именно
+// этот снимок и давал рывок. Здесь снимка нет вообще:
 //
-// Снимок страницы на карте с 38 маршрутами стоит ~200 мс, поэтому первый кадр
-// перехода может подтормозить. Если это мешает — следующий шаг в облегчении
-// карты (canvas вместо SVG), а не в упрощении контура.
+// 1. тема меняется сразу, синхронно;
+// 2. поверх накладывается полупрозрачная вуаль цвета прежней темы;
+// 3. у вуали анимируется clip-path: волнистый фронт идёт со всех краёв к центру
+//    и гаснет.
+//
+// Вуаль — один простой слой, поэтому пересчёт контура дешёвый, а страница под
+// ней не перерисовывается. На время эффекта живая карта не опрашивается.
 
 import { markBusy } from './ui-busy';
 
 export type Theme = 'light' | 'dark';
 
-type ViewTransitionDoc = Document & {
-  startViewTransition?: (callback: () => void) => { ready: Promise<void> };
-};
+const DURATION_MS = 460;
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -60,24 +61,44 @@ function waveFrames(): Keyframe[] {
 
 export function toggleTheme(): void {
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
-  const doc = document as ViewTransitionDoc;
+  const root = document.documentElement;
 
-  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     applyTheme(next);
     return;
   }
 
-  // Пока идёт переход, живая карта не обновляется: её тик занимает ~250 мс и
-  // попадает ровно в середину волны.
-  markBusy(900);
+  const oldBackground = getComputedStyle(root).getPropertyValue('--color-bg').trim();
 
-  const transition = doc.startViewTransition(() => applyTheme(next));
-  void transition.ready.then(() => {
-    document.documentElement.animate(waveFrames(), {
-      duration: 450,
-      easing: 'linear',
-      fill: 'both',
-      pseudoElement: '::view-transition-old(root)',
-    });
+  // Сначала вуаль, потом тема: перекрас страницы происходит под уже наложенным
+  // слоем, а не посреди анимации.
+  const veil = document.createElement('div');
+  veil.setAttribute('aria-hidden', 'true');
+  veil.style.cssText = [
+    'position:fixed',
+    'inset:0',
+    'z-index:2147483000',
+    'pointer-events:none',
+    'opacity:0.45',
+    `background:${oldBackground || '#ffffff'}`,
+  ].join(';');
+  document.body.appendChild(veil);
+
+  markBusy(DURATION_MS + 250);
+  applyTheme(next);
+
+  const wave = veil.animate(waveFrames(), {
+    duration: DURATION_MS,
+    easing: 'linear',
+    fill: 'both',
   });
+  const fade = veil.animate([{ opacity: 0.45 }, { opacity: 0.45 }, { opacity: 0 }], {
+    duration: DURATION_MS,
+    easing: 'linear',
+    fill: 'both',
+  });
+
+  Promise.all([wave.finished, fade.finished])
+    .catch(() => undefined)
+    .finally(() => veil.remove());
 }

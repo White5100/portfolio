@@ -107,20 +107,4 @@ html[data-theme="dark"] .map-basemap {
   opacity: 0.55;
 }
 
-/* Смена темы: старый слой сверху, новый под ним — резкий. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-  z-index: 2;
-  will-change: clip-path;
-}
-
-::view-transition-new(root) {
-  z-index: 1;
-  filter: none;
-  opacity: 1;
-}
+/* Смена темы: вуаль анимируется в theme.ts, снимков страницы нет. */
