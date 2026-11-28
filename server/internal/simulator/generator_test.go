@@ -1,0 +1,141 @@
+package simulator
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/routeproof/server/internal/geo"
+	"github.com/routeproof/server/internal/model"
+)
+
+func demoRoutes(t *testing.T) []model.Route {
+	t.Helper()
+	routes, err := readRoutesDir("../../../demo/routes")
+	if err != nil {
+		t.Fatalf("read demo routes: %v", err)
+	}
+	return routes
+}
+
+func TestGeneratedBusesAreVisibleImmediately(t *testing.T) {
+	routes := demoRoutes(t)
+	params := model.ScenarioParams{
+		Name:      "live",
+		BusCount:  100,
+		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
+		Seed:      42,
+		DurationS: 3600,
+	}
+	points, groundTruth, err := Generate(routes, params)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if len(groundTruth) != 4 {
+		t.Fatalf("expected 4 ground truth events, got %d", len(groundTruth))
+	}
+
+	store := NewStore(nil)
+	scenario := model.Scenario{ID: "scn_test", Params: params, Seed: params.Seed, Status: "running"}
+	if err := store.Create(context.Background(), scenario, points); err != nil {
+		t.Fatalf("store scenario: %v", err)
+	}
+
+	now := time.Now().UTC()
+	state, ok := store.State(scenario.ID, now)
+	if !ok {
+		t.Fatal("state not found")
+	}
+	if len(state.Buses) != params.BusCount {
+		t.Fatalf("live map must show all %d buses right after generation, got %d", params.BusCount, len(state.Buses))
+	}
+
+	// Buses must keep moving for the whole demo window instead of parking at
+	// the terminal after the first short trip.
+	later, _ := store.State(scenario.ID, now.Add(2*time.Minute))
+	if len(later.Buses) != params.BusCount {
+		t.Fatalf("expected %d buses two minutes later, got %d", params.BusCount, len(later.Buses))
+	}
+	moved := 0
+	before := make(map[string]model.Point, len(state.Buses))
+	for _, bus := range state.Buses {
+		before[bus.VehicleID] = bus
+	}
+	for _, bus := range later.Buses {
+		old, exists := before[bus.VehicleID]
+		if !exists {
+			continue
+		}
+		if old.Lat != bus.Lat || old.Lon != bus.Lon {
+			moved++
+		}
+	}
+	if moved < params.BusCount*8/10 {
+		t.Fatalf("expected at least 80%% of buses to move in two minutes, got %d/%d", moved, params.BusCount)
+	}
+
+	// Twenty minutes in the bus must still be driving: it shuttles between the
+	// terminals instead of parking at the last stop. Measure the real distance
+	// covered in one minute, not raw coordinate equality — GPS noise alone
+	// changes the last digits of a parked bus.
+	lateA, _ := store.State(scenario.ID, now.Add(20*time.Minute))
+	lateB, _ := store.State(scenario.ID, now.Add(21*time.Minute))
+	positions := make(map[string]model.Point, len(lateA.Buses))
+	for _, bus := range lateA.Buses {
+		positions[bus.VehicleID] = bus
+	}
+	driving := 0
+	for _, bus := range lateB.Buses {
+		old, exists := positions[bus.VehicleID]
+		if !exists {
+			continue
+		}
+		from := geo.Pt{Lon: old.Lon, Lat: old.Lat}
+		to := geo.Pt{Lon: bus.Lon, Lat: bus.Lat}
+		if geo.HaversineMeters(from, to) > 100 {
+			driving++
+		}
+	}
+	if driving < params.BusCount*8/10 {
+		t.Fatalf("expected at least 80%% of buses to still drive after 20 minutes, got %d/%d", driving, params.BusCount)
+	}
+}
+
+func TestEachBusStartsAtFirstStop(t *testing.T) {
+	routes := demoRoutes(t)
+	points, _, err := Generate(routes, model.ScenarioParams{
+		BusCount:  3,
+		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		Events:    []string{"deviation", "gps_loss", "outlier"},
+		Seed:      42,
+		DurationS: 600,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	routeByID := make(map[string]model.Route, len(routes))
+	for _, route := range routes {
+		routeByID[route.ID] = route
+	}
+	firstPoint := make(map[string]model.Point)
+	for _, point := range points {
+		if _, exists := firstPoint[point.VehicleID]; !exists {
+			firstPoint[point.VehicleID] = point
+		}
+	}
+	for vehicleID, point := range firstPoint {
+		route := routeByID[point.RouteID]
+		if len(route.Stops) == 0 {
+			continue
+		}
+		start := route.Stops[0]
+		distance := geo.HaversineMeters(
+			geo.Pt{Lon: point.Lon, Lat: point.Lat},
+			geo.Pt{Lon: start.Lon, Lat: start.Lat},
+		)
+		if distance > 30 {
+			t.Fatalf("%s first point is %.0f m from the first stop", vehicleID, distance)
+		}
+	}
+}

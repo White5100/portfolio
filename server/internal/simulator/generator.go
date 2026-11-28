@@ -36,7 +36,10 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	}
 
 	rng := rand.New(rand.NewSource(params.Seed))
-	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	// Playback is relative to "now": the demo must show moving buses the
+	// moment the scenario is created, not at some fixed wall-clock time.
+	// A two-minute pre-roll lets every staggered bus publish its first point.
+	base := time.Now().UTC().Add(-2 * time.Minute)
 	points := make([]model.Point, 0, params.BusCount*720)
 	events := make([]model.Event, 0, len(params.Events))
 
@@ -72,9 +75,9 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 			}
 		}
 
-		// All buses start at the first stop. This keeps the schedule
-		// comparable: planned times are derived from the route offsets.
-		startTime := base.Add(time.Duration(i) * 15 * time.Second)
+		// Buses leave the first stop in a short stream: all of them are
+		// visible on the live map immediately, but they do not overlap.
+		startTime := base.Add(time.Duration(i%30) * 2 * time.Second)
 		busPoints, busEvents := simulateBus(
 			vehicleID, route.ID, routePoints, total,
 			startTime, params.DurationS, eventType, rng,
@@ -108,24 +111,42 @@ func simulateBus(
 	delayEnd := delayStart + 420
 
 	distance := 0.0
+	direction := 1.0
 	points := make([]model.Point, 0, duration/stepS+1)
 	events := make([]model.Event, 0, 1)
+
+	// The bus shuttles between the terminals: it drives to the last stop, turns
+	// around and drives back. This keeps the live map moving for the whole demo
+	// window without teleporting the vehicle to the start of the route.
+	advance := func() {
+		distance += direction * speed * stepS
+		if distance >= total {
+			distance = total - (distance - total)
+			direction = -1
+		}
+		if distance <= 0 {
+			distance = -distance
+			direction = 1
+		}
+	}
 
 	for second := 0; second < duration; second += stepS {
 		ts := start.Add(time.Duration(second) * time.Second)
 
 		paused := eventType == "delay" && second >= delayStart && second < delayEnd
-		atEnd := distance >= total
-		if !paused && !atEnd {
-			distance += speed * stepS
-		}
-		if distance > total {
-			distance = total
-		}
 
 		point, course, err := geo.PointAtDistance(route, distance)
 		if err != nil {
+			if !paused {
+				advance()
+			}
 			continue
+		}
+		if direction < 0 {
+			course += 180
+			if course >= 360 {
+				course -= 360
+			}
 		}
 		// Realistic GPS noise, a few meters.
 		point = geo.OffsetPoint(point, rng.Float64()*360, rng.Float64()*8)
@@ -151,6 +172,9 @@ func simulateBus(
 			isOutlier = true
 		}
 		if eventType == "gps_loss" && second >= gpsStart && second < gpsEnd {
+			if !paused {
+				advance()
+			}
 			continue
 		}
 
@@ -164,6 +188,9 @@ func simulateBus(
 			Course:    course,
 			Outlier:   isOutlier,
 		})
+		if !paused {
+			advance()
+		}
 	}
 
 	switch eventType {
