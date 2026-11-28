@@ -1,40 +1,30 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { readConsent, saveConsent, type ConsentValue } from '../lib/consent';
+  import { readConsent } from '../lib/consent';
   import { copy } from '../lib/i18n';
 
   let visible = $state(false);
-  let details = $state(false);
 
   onMount(() => {
     visible = readConsent() === null;
-    const open = (): void => {
-      details = true;
-      visible = true;
-    };
-    window.addEventListener('rp:cookie-settings', open);
-    return () => window.removeEventListener('rp:cookie-settings', open);
   });
-
-  function choose(value: ConsentValue): void {
-    saveConsent(value);
-    visible = false;
-  }
 </script>
 
 {#if visible}
-  <div class="fixed bottom-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2">
+  <div class="fixed bottom-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2">
     <div
       role="dialog"
       aria-labelledby="cookie-title"
       aria-describedby="cookie-text"
-      class="relative max-h-[85dvh] overflow-y-auto rounded-xl border border-border bg-surface p-4 shadow-lg sm:p-5"
+      class="relative rounded-xl border border-border bg-surface p-4 shadow-lg"
     >
       <button
         type="button"
         class="absolute top-2 right-2 grid h-8 w-8 place-items-center rounded-md text-lg leading-none text-muted hover:bg-surface-2 hover:text-text"
         aria-label={copy.common.close}
-        onclick={() => choose('necessary')}
+        onclick={() => {
+          visible = false;
+        }}
       >
         ×
       </button>
@@ -49,47 +39,17 @@
         <div class="min-w-0">
           <h2 id="cookie-title" class="text-sm font-semibold text-text">{copy.cookie.title}</h2>
           <p id="cookie-text" class="mt-1 text-xs leading-relaxed text-muted">{copy.cookie.text}</p>
-          <p class="mt-2 text-xs leading-relaxed text-muted">{copy.cookie.law}</p>
-          {#if details}
-            <p class="mt-2 text-xs leading-relaxed text-muted">{copy.cookie.details}</p>
-            <p class="mt-2 text-xs leading-relaxed text-muted">{copy.cookie.rights}</p>
-          {/if}
-          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <button
-              type="button"
-              class="text-xs font-medium text-accent underline underline-offset-2"
-              aria-expanded={details}
-              onclick={() => {
-                details = !details;
-              }}
-            >
-              {copy.cookie.more}
-            </button>
-            <a class="text-xs font-medium text-accent underline underline-offset-2" href="#/cookies">
-              {copy.cookie.cookiePolicy}
-            </a>
-            <a class="text-xs font-medium text-accent underline underline-offset-2" href="#/privacy">
-              {copy.cookie.policy}
-            </a>
-          </div>
         </div>
       </div>
-      <div class="mt-4 flex flex-row justify-end gap-2">
-        <button
-          type="button"
-          class="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text transition hover:bg-surface-2 sm:flex-none sm:px-4 sm:text-sm"
-          onclick={() => choose('necessary')}
-        >
-          {copy.cookie.necessary}
-        </button>
-        <button
-          type="button"
-          class="flex-1 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:bg-accent/90 sm:flex-none sm:px-5"
-          onclick={() => choose('all')}
-        >
-          {copy.cookie.accept}
-        </button>
-      </div>
+      <a
+        class="mt-3 flex w-full items-center justify-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:bg-accent/90"
+        href="#/cookies"
+        onclick={() => {
+          visible = false;
+        }}
+      >
+        {copy.cookie.more}
+      </a>
     </div>
   </div>
 {/if}
