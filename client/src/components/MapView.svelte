@@ -77,6 +77,9 @@
     let maxX = Number.NEGATIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxY = Number.NEGATIVE_INFINITY;
+    let sumX = 0;
+    let sumY = 0;
+    let count = 0;
     for (const [lon, lat] of coords) {
       const x = worldX(lon);
       const y = worldY(lat);
@@ -84,8 +87,11 @@
       maxX = Math.max(maxX, x);
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y);
+      sumX += x;
+      sumY += y;
+      count += 1;
     }
-    return { minX, maxX, minY, maxY };
+    return { minX, maxX, minY, maxY, cx: sumX / count, cy: sumY / count };
   });
 
   const view = $derived.by(() => {
@@ -96,13 +102,15 @@
           maxX: worldX(fallback.maxLon),
           minY: worldY(fallback.maxLat),
           maxY: worldY(fallback.minLat),
+          cx: (worldX(fallback.minLon) + worldX(fallback.maxLon)) / 2,
+          cy: (worldY(fallback.maxLat) + worldY(fallback.minLat)) / 2,
         };
     const wantedW = Math.max(base.maxX - base.minX, 1) * 1.16;
     const wantedH = Math.max(base.maxY - base.minY, 1) * 1.16;
     const width = Math.max(wantedW, wantedH * aspect);
     const height = width / aspect;
-    const cx = (base.minX + base.maxX) / 2;
-    const cy = (base.minY + base.maxY) / 2;
+    const cx = base.cx;
+    const cy = base.cy;
     return {
       minX: cx - width / 2,
       minY: cy - height / 2,
