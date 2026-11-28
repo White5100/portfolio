@@ -547,6 +547,11 @@ components:
           minimum: 60
           maximum: 1800
           default: 420
+        gps_drop_pct:
+          type: number
+          minimum: 0
+          maximum: 20
+          default: 2
 
     ScenarioCreated:
       type: object

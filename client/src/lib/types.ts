@@ -36,6 +36,7 @@ export interface ScenarioParams {
   gps_loss_s?: number;
   outlier_m?: number;
   delay_s?: number;
+  gps_drop_pct?: number;
 }
 
 export interface Scenario {

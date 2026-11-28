@@ -109,7 +109,7 @@
     </div>
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <MapView routes={routeList} {events} {track} height="480px" />
+      <MapView routes={routeList} {events} {track} height="480px" deviationThresholdM={200} />
 
       <aside class="space-y-3">
         <div class="rounded-xl border border-border bg-surface p-4">

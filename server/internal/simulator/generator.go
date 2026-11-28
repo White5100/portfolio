@@ -2,7 +2,9 @@ package simulator
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
+	"sort"
 	"time"
 
 	"github.com/routeproof/server/internal/geo"
@@ -40,6 +42,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	params.GPSLossS = clampInt(params.GPSLossS, 30, 1800, 360)
 	params.OutlierM = clampFloat(params.OutlierM, 100, 5000, 1000)
 	params.DelayS = clampInt(params.DelayS, 60, 1800, 420)
+	params.GPSDropPct = clampFloat(params.GPSDropPct, 0, 20, 2)
 
 	// Per-route counts take priority over the flat bus_count. This is the
 	// setting the operator uses to model a realistic fleet per route.
@@ -91,6 +94,16 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 			continue
 		}
 
+		// Stops are positioned from the schedule offset (pace 8 m/s).
+		stopDistances := make([]float64, 0, len(route.Stops))
+		for _, stop := range route.Stops {
+			d := float64(stop.ScheduledOffsetS) * 8
+			if d >= 0 && d < total {
+				stopDistances = append(stopDistances, d)
+			}
+		}
+		sort.Float64s(stopDistances)
+
 		vehicleID := fmt.Sprintf("bus-%d", i+1)
 		eventType := ""
 		if i < len(params.Events) {
@@ -116,7 +129,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 		startTime := base.Add(-time.Duration(index*spacing) * time.Second)
 
 		busPoints, busEvents := simulateBus(
-			vehicleID, route.ID, routePoints, total,
+			vehicleID, route.ID, routePoints, total, stopDistances,
 			startTime, params, eventType, rng,
 		)
 		points = append(points, busPoints...)
@@ -155,6 +168,7 @@ func simulateBus(
 	vehicleID, routeID string,
 	route []geo.Pt,
 	total float64,
+	stopDistances []float64,
 	start time.Time,
 	params model.ScenarioParams,
 	eventType string,
@@ -162,8 +176,11 @@ func simulateBus(
 ) ([]model.Point, []model.Event) {
 	stepS := params.GPSIntervalS
 
-	speed := 8.0 // m/s; matches the demo schedule offsets
-	tripDuration := total / speed
+	pace := 8.0 // m/s, matches the schedule offsets
+	speed := 0.0
+	target := 0.0
+	targetDir := 1.0
+	tripDuration := total / pace
 	deviationStart := int(0.20 * tripDuration)
 	deviationEnd := deviationStart + params.DeviationS
 	gpsStart := int(0.40 * tripDuration)
@@ -174,19 +191,32 @@ func simulateBus(
 	delayEnd := delayStart + params.DelayS
 
 	distance := 0.0
+	target = 0.0
+	if len(stopDistances) > 0 {
+		distance = stopDistances[0]
+		target = distance
+	}
 	direction := 1.0
 	loop := geo.RouteLengthMeters([]geo.Pt{route[0], route[len(route)-1]}) < 50
 	points := make([]model.Point, 0, params.DurationS/stepS+1)
 	events := make([]model.Event, 0, 1)
 
-	// The bus shuttles between the terminals: it drives to the last stop, turns
-	// around and drives back. This keeps the live map moving for the whole demo
-	// window without teleporting the vehicle to the start of the route.
-	advance := func() {
-		distance += direction * speed * float64(stepS)
+	dwellUntil := -1
+	stopCooldown := 0
+	nextJam := 300 + int(rng.Float64()*300)
+	jamUntil := -1
+
+	// Keep the bus near the planned pace while letting its speed vary:
+	// acceleration, braking, dwell time at stops and occasional slowdowns.
+	// After a stop or a jam it catches up instead of drifting off schedule.
+	advance := func(delta float64) {
+		distance += direction * delta
 		if loop {
 			if distance >= total {
 				distance -= total
+			}
+			if distance < 0 {
+				distance += total
 			}
 			return
 		}
@@ -200,16 +230,96 @@ func simulateBus(
 		}
 	}
 
+	advanceTarget := func() {
+		target += targetDir * pace * float64(stepS)
+		if loop {
+			if target >= total {
+				target -= total
+			}
+			return
+		}
+		if target >= total {
+			target = total - (target - total)
+			targetDir = -1
+		}
+		if target <= 0 {
+			target = -target
+			targetDir = 1
+		}
+	}
+
+	errorMeters := func() float64 {
+		err := target - distance
+		for err > total/2 {
+			err -= total
+		}
+		for err < -total/2 {
+			err += total
+		}
+		return err
+	}
+
 	for second := 0; second < params.DurationS; second += stepS {
 		ts := start.Add(time.Duration(second) * time.Second)
 
 		paused := eventType == "delay" && second >= delayStart && second < delayEnd
+		advanceTarget()
+
+		if !paused {
+			if second >= nextJam {
+				jamUntil = second + 45 + int(rng.Float64()*60)
+				nextJam = second + 240 + int(rng.Float64()*300)
+			}
+			desired := pace + errorMeters()*0.35
+			if desired > 13.5 {
+				desired = 13.5
+			}
+			if desired < 0 {
+				desired = 0
+			}
+			if second < jamUntil && desired > 5 {
+				desired = 5
+			}
+			if second < dwellUntil {
+				desired = 0
+			}
+			accel := 2.0 * float64(stepS)
+			decel := 3.0 * float64(stepS)
+			change := desired - speed
+			if change > accel {
+				change = accel
+			}
+			if change < -decel {
+				change = -decel
+			}
+			speed += change
+			if speed < 0 {
+				speed = 0
+			}
+			if second < dwellUntil && speed < 0.3 {
+				speed = 0
+			}
+			advance(speed * float64(stepS))
+			if second >= stopCooldown && second >= dwellUntil && speed < 4 {
+				for _, stopDistance := range stopDistances {
+					d := math.Abs(distance - stopDistance)
+					if d > total/2 {
+						d = total - d
+					}
+					if d < 18 {
+						dwellUntil = second + 6 + int(rng.Float64()*6)
+						stopCooldown = second + 45
+						speed = 0
+						break
+					}
+				}
+			}
+		} else {
+			speed = 0
+		}
 
 		point, course, err := geo.PointAtDistance(route, distance)
 		if err != nil {
-			if !paused {
-				advance()
-			}
 			continue
 		}
 		if direction < 0 {
@@ -242,9 +352,10 @@ func simulateBus(
 			isOutlier = true
 		}
 		if eventType == "gps_loss" && second >= gpsStart && second < gpsEnd {
-			if !paused {
-				advance()
-			}
+			continue
+		}
+		// A small share of points is lost even outside the scripted GPS loss.
+		if params.GPSDropPct > 0 && rng.Float64()*100 < params.GPSDropPct {
 			continue
 		}
 
@@ -258,9 +369,6 @@ func simulateBus(
 			Course:    course,
 			Outlier:   isOutlier,
 		})
-		if !paused {
-			advance()
-		}
 	}
 
 	switch eventType {

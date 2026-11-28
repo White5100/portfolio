@@ -392,6 +392,7 @@
         {events}
         height="560px"
         {selectedVehicle}
+        highlightRoute={routeFilter}
         onselect={(vehicleID) => {
           selectedVehicle = vehicleID;
         }}
