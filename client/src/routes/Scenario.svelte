@@ -490,14 +490,14 @@
 
       <button
         type="button"
-        class="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 text-left transition hover:bg-surface-2"
+        class="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4 text-left transition hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
         onclick={() => (fleetOpen = true)}
       >
-        <span class="min-w-0">
+        <span class="w-full min-w-0 sm:w-auto">
           <span class="block text-sm font-semibold">{copy.scenario.fleet}</span>
           <span class="mt-1 block text-xs text-muted">{copy.scenario.perRoute}</span>
         </span>
-        <span class="flex shrink-0 flex-wrap justify-end gap-1">
+        <span class="flex w-full flex-wrap gap-1 sm:w-auto sm:shrink-0 sm:justify-end">
           <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
             {copy.scenario.activeRoutes}: {activeRouteCount}
           </span>
@@ -667,9 +667,9 @@
         <div class="rounded-lg border border-success/40 bg-success/10 p-4">
           <h2 class="text-sm font-semibold text-success">{copy.scenario.created}</h2>
           <dl class="mt-3 space-y-1 text-xs text-muted">
-            <div class="flex justify-between gap-2">
-              <dt>ID</dt>
-              <dd class="text-text">{created.id}</dd>
+            <div class="flex justify-between gap-3">
+              <dt class="shrink-0">ID</dt>
+              <dd class="min-w-0 text-right break-all text-text">{created.id}</dd>
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.live.buses}</dt>
