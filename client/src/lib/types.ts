@@ -28,7 +28,8 @@ type OptionalScenarioParams =
 export type ScenarioParams = Omit<ScenarioParamsSchema, OptionalScenarioParams> &
   Partial<Pick<ScenarioParamsSchema, OptionalScenarioParams>>;
 
-export type Scenario = Schemas['Scenario'];
+/** Stored params may omit fields whose defaults the simulator applies at run time. */
+export type Scenario = Omit<Schemas['Scenario'], 'params'> & { params: ScenarioParams };
 export type ScenarioCreated = Schemas['ScenarioCreated'];
 
 export type Point = Schemas['Point'];
