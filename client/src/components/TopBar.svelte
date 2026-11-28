@@ -57,16 +57,45 @@
     const transition = doc.startViewTransition(apply);
     const x = event.clientX;
     const y = event.clientY;
-    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) * 1.05;
+
+    // Звезда-вихрь: зубчатый многоугольник растёт и закручивается от точки
+    // клика, а старый кадр уходит в лёгкий блюр и уменьшение.
+    const spikes = 9;
+    const inner = 0.78;
+    const steps = 16;
+    const clipAt = (progress: number): string => {
+      const r = radius * progress;
+      const spin = -0.85 * progress;
+      const points: string[] = [];
+      for (let i = 0; i < spikes * 2; i += 1) {
+        const angle = spin + (i / (spikes * 2)) * Math.PI * 2;
+        const length = (i % 2 === 0 ? 1 : inner) * r;
+        points.push(
+          `${(x + Math.cos(angle) * length).toFixed(1)}px ${(y + Math.sin(angle) * length).toFixed(1)}px`,
+        );
+      }
+      return `polygon(${points.join(', ')})`;
+    };
+    const frames = Array.from({ length: steps + 1 }, (_, index) => ({
+      clipPath: clipAt(index / steps),
+    }));
+
     void transition.ready.then(() => {
+      document.documentElement.animate(frames, {
+        duration: 820,
+        easing: 'cubic-bezier(.22, .61, .36, 1)',
+        pseudoElement: '::view-transition-new(root)',
+      });
       document.documentElement.animate(
+        [
+          { transform: 'scale(1)', filter: 'blur(0px)' },
+          { transform: 'scale(0.982)', filter: 'blur(7px)' },
+        ],
         {
-          clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
-        },
-        {
-          duration: 650,
+          duration: 820,
           easing: 'cubic-bezier(.4, 0, .2, 1)',
-          pseudoElement: '::view-transition-new(root)',
+          pseudoElement: '::view-transition-old(root)',
         },
       );
     });
