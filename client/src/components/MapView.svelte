@@ -1002,7 +1002,7 @@
             tabindex="0"
             data-vehicle-id={bus.vehicle_id}
             aria-label={bus.offRoute ? `${bus.vehicle_id} — ${copy.map.deviation}` : bus.vehicle_id}
-            class="cursor-pointer"
+            class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             onpointerenter={(event) => {
               if (event.pointerType === 'mouse') {
                 hovered = bus.vehicle_id;
