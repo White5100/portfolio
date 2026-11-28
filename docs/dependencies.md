@@ -48,8 +48,12 @@ TypeScript 7 — нативный компилятор. `svelte-check` 4.7.8 у�
 
 ## PostgreSQL 19
 
-Major-обновление: каталог данных PostgreSQL 17 несовместим с 19. Перед
-переключением нужно одно из двух:
+Major-обновление: каталог данных PostgreSQL 17 несовместим с 19. Начиная с
+PostgreSQL 18 официальный образ хранит PGDATA в
+`/var/lib/postgresql/<major>/docker`, поэтому volume монтируется в
+`/var/lib/postgresql`, а не в `/var/lib/postgresql/data`. Используется новый
+volume `pgdata19`: старый `pgdata` с данными PostgreSQL 17 остаётся для
+отката. Перед переключением нужно одно из двух:
 
 1. Пересоздать volume и заново засеять демо (данные синтетические).
 2. Сделать `pg_dump` каждой БД, поднять PostgreSQL 19, восстановить дампы.
