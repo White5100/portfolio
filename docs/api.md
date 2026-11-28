@@ -20,6 +20,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/api/trips` | Список рейсов (`scenario_id`, фильтры) |
 | `GET` | `/api/trips/{id}` | Рейс, метрики, вердикт |
 | `GET` | `/api/trips/{id}/events` | События рейса |
+| `GET` | `/api/trips/{id}/points` | Фактический GPS-трек рейса |
 | `GET` | `/api/reports/trips` | Отчёт по рейсам (JSON) |
 | `GET` | `/api/reports/trips.csv` | Отчёт CSV |
 | `GET` | `/api/export/trips.json` | Экспорт JSON |
@@ -45,7 +46,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `POST` | `/internal/scenarios/{id}/start` | Старт playback |
 | `POST` | `/internal/scenarios/{id}/reset` | Сброс |
 | `GET` | `/internal/scenarios/{id}/state?t=` | Позиции на момент t |
-| `GET` | `/internal/scenarios/{id}/points` | Все точки (для checker) |
+| `GET` | `/internal/scenarios/{id}/points` | Все точки (для checker); `?vehicle_id=` — только один автобус |
 | `GET` | `/health` | Health |
 
 ### checker
@@ -56,6 +57,7 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `GET` | `/internal/trips?scenario_id=` | Рейсы |
 | `GET` | `/internal/trips/{id}` | Рейс |
 | `GET` | `/internal/trips/{id}/events` | События |
+| `GET` | `/internal/trips/{id}/points` | GPS-трек рейса (из simulator) |
 | `GET` | `/internal/quality/{scenario_id}` | Качество vs ground truth |
 | `GET` | `/health` | Health |
 

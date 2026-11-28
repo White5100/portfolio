@@ -16,6 +16,9 @@
     loading = true;
     try {
       const scenarios = await api.scenarios();
+      scenarios.sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
       if (scenarios.length > 0) {
         scenarioID = scenarios[0].id;
         trips = await api.trips(scenarioID);
@@ -24,7 +27,7 @@
       }
     } catch (caught) {
       useMock();
-      error = `API недоступен: ${errorMessage(caught)}. Показан демо-отчёт.`;
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.reports.apiFallback}`;
     } finally {
       loading = false;
     }
@@ -36,7 +39,7 @@
   }
 
   function minutes(seconds: number): string {
-    return `${(seconds / 60).toFixed(1)} мин`;
+    return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
   }
 </script>
 
@@ -73,7 +76,7 @@
       {copy.common.loading}
     </div>
   {:else if trips.length === 0}
-    <EmptyState title={copy.reports.noData} hint="Создайте сценарий и запустите проверку." />
+    <EmptyState title={copy.reports.noData} hint={copy.reports.noScenario} />
   {:else}
     <div class="overflow-hidden rounded-lg border border-border bg-surface">
       <div class="overflow-x-auto">
@@ -109,7 +112,7 @@
                   {minutes(trip.metrics.avg_delay_s)}
                 </td>
                 <td class="px-4 py-3 tabular-nums text-text">
-                  {Math.round(trip.metrics.max_deviation_m)} м
+                  {Math.round(trip.metrics.max_deviation_m)} {copy.common.meters}
                 </td>
               </tr>
             {/each}

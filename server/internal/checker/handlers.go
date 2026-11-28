@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/routeproof/server/internal/httpx"
@@ -35,6 +36,7 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 	mux.Handle("GET /internal/trips", internal(http.HandlerFunc(h.list)))
 	mux.Handle("GET /internal/trips/{id}", internal(http.HandlerFunc(h.get)))
 	mux.Handle("GET /internal/trips/{id}/events", internal(http.HandlerFunc(h.events)))
+	mux.Handle("GET /internal/trips/{id}/points", internal(http.HandlerFunc(h.points)))
 	mux.Handle("GET /internal/quality/{scenario_id}", internal(http.HandlerFunc(h.quality)))
 	mux.Handle("GET /internal/scenarios/{id}/quality", internal(http.HandlerFunc(h.qualityByScenario)))
 }
@@ -96,6 +98,24 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, events)
+}
+
+// points returns the actual GPS track of a single trip. The points live in the
+// simulator service; the checker only knows the vehicle and scenario ids.
+func (h *Handler) points(w http.ResponseWriter, r *http.Request) {
+	trip, ok := h.store.Get(r.PathValue("id"))
+	if !ok {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "trip not found")
+		return
+	}
+	query := url.Values{"vehicle_id": {trip.VehicleID}}
+	target := h.simulatorURL + "/internal/scenarios/" + url.PathEscape(trip.ScenarioID) + "/points?" + query.Encode()
+	var points []model.Point
+	if err := h.fetchJSON(r.Context(), target, &points); err != nil {
+		httpx.Error(w, r, http.StatusServiceUnavailable, "simulator_unavailable", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, points)
 }
 
 func (h *Handler) quality(w http.ResponseWriter, r *http.Request) {

@@ -41,6 +41,9 @@
     try {
       routes = await api.routes();
       const scenarios = await api.scenarios();
+      scenarios.sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
       if (scenarios.length > 0) {
         await selectScenario(scenarios[0].id);
       } else {
@@ -48,7 +51,7 @@
       }
     } catch (caught) {
       useMock();
-      error = `API недоступен: ${errorMessage(caught)}. Показан демо-режим.`;
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.live.apiFallback}`;
     } finally {
       loading = false;
     }
@@ -120,7 +123,7 @@
       demo = false;
     } catch (caught) {
       useMock();
-      error = `Не удалось сгенерировать: ${errorMessage(caught)}. Показан локальный демо-сценарий.`;
+      error = `${copy.live.generateFailed}: ${errorMessage(caught)}. ${copy.live.localDemo}`;
     } finally {
       generating = false;
     }
@@ -214,7 +217,7 @@
         {#if loading}
           <div class="py-6 text-center text-xs text-muted">{copy.common.loading}</div>
         {:else if events.length === 0}
-          <EmptyState title={copy.live.noEvents} hint="Запустите сценарий или добавьте событие." />
+          <EmptyState title={copy.live.noEvents} hint={copy.live.addEventHint} />
         {:else}
           <div class="scrollbar-thin max-h-[480px] space-y-2 overflow-y-auto pr-1">
             {#each events as event}
@@ -244,19 +247,19 @@
               <dd class="text-text">{selectedBus.route_id ?? '—'}</dd>
             </div>
             <div class="flex justify-between gap-2">
-              <dt>Скорость</dt>
-              <dd class="text-text">{Math.round(selectedBus.speed_kmh)} км/ч</dd>
+              <dt>{copy.common.speed}</dt>
+              <dd class="text-text">{Math.round(selectedBus.speed_kmh)} {copy.common.kmh}</dd>
             </div>
           </dl>
           <button
             class="mt-3 w-full rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/20"
             onclick={() => void openTrip(selectedBus.vehicle_id)}
           >
-            Открыть рейс
+            {copy.live.openTrip}
           </button>
         {:else}
           <p class="mt-2 text-xs text-muted">
-            Нажмите на событие или автобус, чтобы увидеть детали.
+            {copy.live.selectHint}
           </p>
         {/if}
       </div>

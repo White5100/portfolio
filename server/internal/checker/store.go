@@ -120,9 +120,16 @@ func (s *Store) Events(id string) ([]model.Event, bool) {
 	defer s.mu.RUnlock()
 	for scenarioID, trips := range s.trips {
 		for _, trip := range trips {
-			if trip.ID == id {
-				return s.events[scenarioID], true
+			if trip.ID != id {
+				continue
 			}
+			result := make([]model.Event, 0)
+			for _, event := range s.events[scenarioID] {
+				if event.VehicleID == trip.VehicleID {
+					result = append(result, event)
+				}
+			}
+			return result, true
 		}
 	}
 	return nil, false

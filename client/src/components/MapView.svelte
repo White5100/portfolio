@@ -68,13 +68,32 @@
 
   const eventMarkers = $derived(
     events.flatMap((event) => {
-      const bus = buses.find((item) => item.vehicle_id === event.vehicle_id);
+      const bus =
+        buses.find((item) => item.vehicle_id === event.vehicle_id) ??
+        nearestByTime(track, event.start_ts);
       if (!bus) {
         return [];
       }
       return [{ ...event, ...project(bus.lon, bus.lat) }];
     }),
   );
+
+  function nearestByTime(points: Point[], ts: string): Point | null {
+    const target = new Date(ts).getTime();
+    if (Number.isNaN(target) || points.length === 0) {
+      return null;
+    }
+    let best = points[0];
+    let bestDelta = Math.abs(new Date(best.ts).getTime() - target);
+    for (const point of points) {
+      const delta = Math.abs(new Date(point.ts).getTime() - target);
+      if (delta < bestDelta) {
+        best = point;
+        bestDelta = delta;
+      }
+    }
+    return best;
+  }
 
   const gridX = Array.from({ length: 11 }, (_, index) => index * 100);
   const gridY = Array.from({ length: 7 }, (_, index) => index * 100);
@@ -89,7 +108,7 @@
       {copy.common.empty}
     </div>
   {:else}
-    <svg viewBox="0 0 1000 600" class="h-full w-full" role="img" aria-label="Карта маршрутов">
+    <svg viewBox="0 0 1000 600" class="h-full w-full" role="img" aria-label={copy.map.ariaLabel}>
       <rect width="1000" height="600" fill="var(--color-surface-2)" />
       <g stroke="var(--color-border)" stroke-width="1" opacity="0.45">
         {#each gridX as x}

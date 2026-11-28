@@ -183,13 +183,8 @@
         </div>
       {:else}
         <div class="rounded-lg border border-border bg-surface p-4 text-xs text-muted">
-          <p>
-            Сценарий создаёт точки и ground truth на сервере. После создания
-            откройте Live-карту: автобусы поедут по маршрутам.
-          </p>
-          <p class="mt-2">
-            Для демо используйте 100 автобусов, 3 маршрута и 4 события.
-          </p>
+          <p>{copy.scenario.hint1}</p>
+          <p class="mt-2">{copy.scenario.hint2}</p>
         </div>
       {/if}
     </aside>

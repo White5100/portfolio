@@ -7,12 +7,13 @@
   import { api, errorMessage } from '../lib/api';
   import { copy } from '../lib/i18n';
   import { mockRouteByID, mockTripByID } from '../lib/mock';
-  import type { Route, Trip } from '../lib/types';
+  import type { Point, Route, Trip } from '../lib/types';
 
   let { tripID }: { tripID: string } = $props();
 
   let trip = $state<Trip | null>(null);
   let route = $state<Route | null>(null);
+  let track = $state<Point[]>([]);
   let loading = $state(true);
   let error = $state('');
 
@@ -25,6 +26,7 @@
     error = '';
     trip = null;
     route = null;
+    track = [];
     if (!id) {
       loading = false;
       return;
@@ -34,12 +36,13 @@
       trip = loaded;
       const routes = await api.routes();
       route = routes.find((item) => item.id === loaded.route_id) ?? null;
+      void loadTrack(id);
     } catch (caught) {
       const fallback = mockTripByID(id);
       if (fallback) {
         trip = fallback;
         route = mockRouteByID(fallback.route_id) ?? null;
-        error = `API недоступен: ${errorMessage(caught)}. Показан демо-рейс.`;
+        error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.trip.apiFallback}`;
       } else {
         error = errorMessage(caught);
       }
@@ -48,8 +51,17 @@
     }
   }
 
+  async function loadTrack(id: string): Promise<void> {
+    try {
+      track = await api.tripPoints(id);
+    } catch {
+      // The trip card still works without the GPS track.
+      track = [];
+    }
+  }
+
   function minutes(seconds: number): string {
-    return `${(seconds / 60).toFixed(1)} мин`;
+    return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
   }
 
   const events = $derived(trip?.events ?? []);
@@ -83,17 +95,17 @@
       {copy.common.loading}
     </div>
   {:else if !trip}
-    <EmptyState title={copy.trip.noTrip} hint="Вернитесь на Live-карту и выберите автобус." />
+    <EmptyState title={copy.trip.noTrip} hint={copy.trip.noTripHint} />
   {:else}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Metric label={copy.trip.stopsPassed} value={`${trip.metrics.stops_passed_pct.toFixed(0)}%`} tone={trip.metrics.stops_passed_pct < 90 ? 'warning' : 'success'} />
       <Metric label={copy.trip.avgDelay} value={minutes(trip.metrics.avg_delay_s)} tone={trip.metrics.avg_delay_s > 300 ? 'danger' : 'default'} />
-      <Metric label={copy.trip.maxDeviation} value={`${Math.round(trip.metrics.max_deviation_m)} м`} tone={trip.metrics.max_deviation_m > 200 ? 'danger' : 'default'} />
+      <Metric label={copy.trip.maxDeviation} value={`${Math.round(trip.metrics.max_deviation_m)} ${copy.common.meters}`} tone={trip.metrics.max_deviation_m > 200 ? 'danger' : 'default'} />
       <Metric label={copy.trip.eventsCount} value={String(events.length)} tone={events.length > 0 ? 'warning' : 'success'} />
     </div>
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <MapView routes={routeList} {events} height="480px" />
+      <MapView routes={routeList} {events} {track} height="480px" />
 
       <aside class="space-y-3">
         <div class="rounded-lg border border-border bg-surface p-4">
