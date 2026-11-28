@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="RouteProof">
-  <rect width="64" height="64" rx="14" fill="#0b0f14"/>
-  <path d="M14 44c8-20 28-20 36 0" fill="none" stroke="#4ade80" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="18" cy="44" r="5" fill="#4ade80"/>
-  <circle cx="46" cy="44" r="5" fill="#4ade80"/>
+  <rect width="64" height="64" rx="14" fill="#0d4cd3"/>
+  <path d="M14 44c8-20 28-20 36 0" fill="none" stroke="#e8f0ff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="18" cy="44" r="5" fill="#e8f0ff"/>
+  <circle cx="46" cy="44" r="5" fill="#e8f0ff"/>
 </svg>
