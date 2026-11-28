@@ -641,7 +641,7 @@
     <div class="flex flex-col gap-3">
       <div class="order-1 grid grid-cols-3 gap-2 sm:gap-3">
         <Metric label={copy.live.routes} value={String(routes.length)} hint={demo ? copy.common.demoMode : copy.common.live} />
-        <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.points}` : ''} />
+        <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.inScenario}` : ''} />
         <Metric
           label={copy.live.events}
           value={String(eventCount)}

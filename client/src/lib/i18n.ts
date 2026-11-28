@@ -102,6 +102,7 @@ export const copy = {
     selectBus: 'Выберите автобус на карте',
     scenario: 'Сценарий',
     points: 'точек',
+    inScenario: 'в сценарии',
     groundTruth: 'заложено',
     timeline: 'Время наблюдения',
     liveNow: 'Сейчас',
