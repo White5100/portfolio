@@ -99,7 +99,7 @@
     stopPolling();
     timer = setInterval(() => {
       void refreshState(id);
-    }, 2000);
+    }, 1000);
   }
 
   function stopPolling(): void {
@@ -131,17 +131,21 @@
 
   async function reset(): Promise<void> {
     stopPolling();
-    buses = [];
     selectedVehicle = '';
-    if (scenario && !demo) {
+    if (demo) {
+      useMock();
+      return;
+    }
+    // The server keeps the scenario points on reset and only flips the status,
+    // so the map must resume polling — otherwise it stays blank until F5.
+    buses = [];
+    if (scenario) {
       try {
         await api.resetScenario(scenario.id);
       } catch (caught) {
         error = errorMessage(caught);
       }
-    }
-    if (demo) {
-      useMock();
+      startPolling(scenario.id);
     }
   }
 
