@@ -24,7 +24,7 @@
 | База | PostgreSQL 19+ (отдельная БД на сервис) |
 | Периметр | nginx с HTTP/3 (QUIC) и Brotli |
 | Контейнеры | Docker Compose |
-| CI/хуки | Git hooks, GitHub Actions (client, server, compose) |
+| CI/хуки | Git hooks, GitHub Actions (client, server, compose, stack + web edge) |
 
 ## Статус каркаса
 
