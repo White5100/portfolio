@@ -61,6 +61,14 @@
     events.filter((event) => new Date(event.start_ts).getTime() <= clockMs),
   );
   const eventCount = $derived(visibleEvents.length);
+  // Road markers (accident/congestion) are visual-only, so they must not
+  // inflate the "found of total" denominator.
+  const detectableTruthCount = $derived(
+    scenario ? scenario.ground_truth.filter((event) => !event.visual_only).length : 0,
+  );
+  const visibleDetectableCount = $derived(
+    visibleEvents.filter((event) => !event.visual_only).length,
+  );
   // Only the search box narrows the fleet. Selecting a bus must not hide the
   // others: otherwise the picker shows only buses of that one route and it
   // looks like the whole city drives a single route.
@@ -329,9 +337,20 @@
                 picked.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
               ),
               route_ids: picked.map((route) => route.id),
-              events: ['deviation', 'gps_loss', 'outlier', 'delay'] as EventType[],
-              incident_count: 4,
-              // Seed 6 is the rehearsal seed: 4 of 4 events, no false positives.
+              events: [
+                'deviation',
+                'gps_loss',
+                'outlier',
+                'delay',
+                'accident',
+                'congestion',
+              ] as EventType[],
+              // Four detectable incidents plus two visual road markers. Both
+              // marker types are drawn on the map but excluded from precision
+              // and recall, so the quality screen still reads 4/4.
+              incident_count: 6,
+              // Seed 6 is the rehearsal seed: 4 of 4 detectable events, no
+              // false positives.
               seed: 6,
               // Long OSM routes need two hours for every bus to finish a lap.
               duration_s: 7200,
@@ -489,7 +508,7 @@
         <Metric
           label={copy.live.events}
           value={String(eventCount)}
-          hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.params.incident_count ?? scenario.ground_truth.length} ${copy.live.incidents}` : ''}
+          hint={scenario ? `${visibleDetectableCount} ${copy.live.ofTrips} ${detectableTruthCount} ${copy.live.incidents}` : ''}
           tone={eventCount > 0 ? 'warning' : 'default'}
         />
       </div>
