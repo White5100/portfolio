@@ -12,6 +12,7 @@
   let selectedEvents = $state<string[]>([...allEvents]);
   let counts = $state<Record<string, number>>({});
   let routeQuery = $state('');
+  let fleetOpen = $state(false);
   let seed = $state(42);
   let duration = $state(3600);
   let deviationM = $state(300);
@@ -55,7 +56,7 @@
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
 
-  async function importCsv(event: Event): Promise<void> {
+  async function importFile(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) {
@@ -65,13 +66,13 @@
     importError = '';
     importStatus = '';
     try {
-      const points = parseCsv(await file.text());
+      const points = parseFile(file.name, await file.text());
       if (points.length < 2) {
         throw new Error(copy.scenario.importTooFew);
       }
       const route = routes.find((item) => Number(counts[item.id] ?? 0) > 0) ?? routes[0];
       const result = await api.importTrack({
-        name: file.name.replace(/\.csv$/i, ''),
+        name: file.name.replace(/\.(csv|json|geojson|gpx)$/i, ''),
         route_id: route?.id ?? '',
         points,
       });
@@ -90,6 +91,21 @@
       importing = false;
       input.value = '';
     }
+  }
+
+  function isoAt(index: number): string {
+    return new Date(Date.now() + index * 5000).toISOString();
+  }
+
+  function parseFile(name: string, text: string): ImportPoint[] {
+    const lower = name.toLowerCase();
+    if (lower.endsWith('.gpx')) {
+      return parseGpx(text);
+    }
+    if (lower.endsWith('.json') || lower.endsWith('.geojson')) {
+      return parseJson(text);
+    }
+    return parseCsv(text);
   }
 
   // CSV columns: time, lat, lon. Semicolon or comma, header row optional.
@@ -118,14 +134,84 @@
     return points;
   }
 
+  function parseJson(text: string): ImportPoint[] {
+    const data = JSON.parse(text) as unknown;
+    const list: unknown[] = [];
+    if (Array.isArray(data)) {
+      list.push(...data);
+    } else if (data && typeof data === 'object') {
+      const object = data as Record<string, unknown>;
+      if (object.type === 'FeatureCollection' && Array.isArray(object.features)) {
+        for (const feature of object.features) {
+          const geometry = (feature as Record<string, unknown>)?.geometry as
+            | Record<string, unknown>
+            | undefined;
+          if (Array.isArray(geometry?.coordinates)) list.push(...geometry.coordinates);
+        }
+      } else if (object.geometry && typeof object.geometry === 'object') {
+        const geometry = object.geometry as Record<string, unknown>;
+        if (Array.isArray(geometry.coordinates)) list.push(...geometry.coordinates);
+      } else if (Array.isArray(object.coordinates)) {
+        list.push(...object.coordinates);
+      } else if (Array.isArray(object.points)) {
+        list.push(...object.points);
+      }
+    }
+    const points: ImportPoint[] = [];
+    list.forEach((item, index) => {
+      if (Array.isArray(item)) {
+        const lon = Number(item[0]);
+        const lat = Number(item[1]);
+        if (Number.isFinite(lon) && Number.isFinite(lat)) points.push({ ts: isoAt(index), lat, lon });
+        return;
+      }
+      if (!item || typeof item !== 'object') return;
+      const record = item as Record<string, unknown>;
+      const lat = Number(record.lat ?? record.latitude);
+      const lon = Number(record.lon ?? record.lng ?? record.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const raw = record.ts ?? record.time ?? record.timestamp;
+      const ts = typeof raw === 'string' && !Number.isNaN(new Date(raw).getTime()) ? raw : isoAt(index);
+      points.push({ ts, lat, lon });
+    });
+    return points;
+  }
+
+  function parseGpx(text: string): ImportPoint[] {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      throw new Error(copy.scenario.importBadFile);
+    }
+    const points: ImportPoint[] = [];
+    doc.querySelectorAll('trkpt').forEach((node, index) => {
+      const lat = Number(node.getAttribute('lat'));
+      const lon = Number(node.getAttribute('lon'));
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const time = node.querySelector('time')?.textContent?.trim();
+      points.push({
+        ts: time && !Number.isNaN(new Date(time).getTime()) ? time : isoAt(index),
+        lat,
+        lon,
+      });
+    });
+    return points;
+  }
+
   async function create(): Promise<void> {
     creating = true;
     error = '';
     created = null;
     try {
+      const clamp = (value: number, min: number, max: number, fallback: number): number => {
+        if (!Number.isFinite(value)) return fallback;
+        return Math.min(max, Math.max(min, Math.round(value)));
+      };
       const activeRoutes = routes
         .filter((route) => Number(counts[route.id] ?? 0) > 0)
         .map((route) => route.id);
+      if (totalBuses === 0) {
+        throw new Error(copy.scenario.noBuses);
+      }
       created = await api.createScenario({
         name: 'demo',
         bus_count: totalBuses,
@@ -134,15 +220,15 @@
         ),
         route_ids: activeRoutes,
         events: selectedEvents,
-        seed: Number(seed),
-        duration_s: Number(duration),
-        deviation_m: Number(deviationM),
-        deviation_s: Number(deviationS),
-        gps_interval_s: Number(gpsInterval),
-        gps_loss_s: Number(gpsLoss),
-        outlier_m: Number(outlierM),
-        delay_s: Number(delayS),
-        gps_drop_pct: Number(gpsDrop),
+        seed: Number(seed) || 42,
+        duration_s: clamp(Number(duration), 60, 86400, 3600),
+        deviation_m: clamp(Number(deviationM), 50, 1000, 300),
+        deviation_s: clamp(Number(deviationS), 30, 600, 120),
+        gps_interval_s: clamp(Number(gpsInterval), 2, 15, 5),
+        gps_loss_s: clamp(Number(gpsLoss), 60, 1800, 360),
+        outlier_m: clamp(Number(outlierM), 100, 5000, 1000),
+        delay_s: clamp(Number(delayS), 60, 1800, 420),
+        gps_drop_pct: clamp(Number(gpsDrop), 0, 20, 2),
       });
     } catch (caught) {
       error = errorMessage(caught);
@@ -151,6 +237,12 @@
     }
   }
 </script>
+
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === 'Escape') fleetOpen = false;
+  }}
+/>
 
 <section class="space-y-4">
   <header>
@@ -178,10 +270,10 @@
         {importing ? copy.scenario.importing : copy.scenario.importButton}
         <input
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,.json,.geojson,.gpx,text/csv,application/json,application/gpx+xml"
           class="sr-only"
           disabled={importing}
-          onchange={importCsv}
+          onchange={importFile}
         />
       </label>
     </div>
@@ -197,6 +289,7 @@
     <form
       class="space-y-4"
       aria-label={copy.scenario.title}
+      novalidate
       toolname="create-route-control-scenario"
       tooldescription="Create a deterministic bus telemetry scenario with routes, per-route fleet counts and ground-truth events."
       onsubmit={(event) => {
@@ -244,7 +337,7 @@
             <input
               class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
               type="number"
-              min="30"
+              min="60"
               max="1800"
               step="60"
               bind:value={gpsLoss}
@@ -329,51 +422,95 @@
         </div>
       </div>
 
-      <details class="rounded-xl border border-border bg-surface">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
-          <div class="min-w-0">
-            <span class="text-sm font-semibold">{copy.scenario.fleet}</span>
-            <p class="mt-1 text-xs text-muted">{copy.scenario.perRoute}</p>
-          </div>
-          <span class="shrink-0 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
-            {copy.scenario.total}: {totalBuses}
-          </span>
-        </summary>
-        <div class="border-t border-border p-4">
-          <label class="block">
-            <span class="sr-only">{copy.scenario.routeSearch}</span>
-            <input
-              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
-              type="search"
-              placeholder={copy.scenario.routeSearchPlaceholder}
-              bind:value={routeQuery}
-            />
-          </label>
-          {#if filteredRoutes.length === 0}
-            <p class="mt-3 text-xs text-muted">{copy.filters.empty}</p>
-          {:else}
-            <div class="scrollbar-thin mt-3 max-h-[360px] space-y-2 overflow-y-auto pr-1">
-              {#each filteredRoutes as route (route.id)}
-                <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2">
-                  <span class="min-w-0 text-sm">
-                    <span class="block truncate font-medium">{route.name}</span>
-                    <span class="text-[11px] text-muted">{route.stops.length} {copy.scenario.stopsShort}</span>
-                  </span>
-                  <input
-                    class="w-20 rounded-lg border border-border bg-surface px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-accent"
-                    type="number"
-                    min="0"
-                    max="200"
-                    name={`buses_${route.id}`}
-                    toolparamdescription={`Number of buses on route ${route.name}`}
-                    bind:value={counts[route.id]}
-                  />
-                </label>
-              {/each}
+      <button
+        type="button"
+        class="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 text-left transition hover:bg-surface-2"
+        onclick={() => (fleetOpen = true)}
+      >
+        <span class="min-w-0">
+          <span class="block text-sm font-semibold">{copy.scenario.fleet}</span>
+          <span class="mt-1 block text-xs text-muted">{copy.scenario.perRoute}</span>
+        </span>
+        <span class="shrink-0 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+          {copy.scenario.total}: {totalBuses}
+        </span>
+      </button>
+
+      {#if fleetOpen}
+        <div
+          class="fixed inset-0 z-50 flex items-start justify-center bg-text/40 px-3 py-6 backdrop-blur-[2px]"
+          role="presentation"
+          onclick={(event) => {
+            if (event.target === event.currentTarget) fleetOpen = false;
+          }}
+        >
+          <div
+            class="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fleet-title"
+            tabindex="-1"
+          >
+            <div class="flex items-start justify-between gap-3 border-b border-border p-4">
+              <div>
+                <h2 id="fleet-title" class="text-sm font-semibold">{copy.scenario.fleet}</h2>
+                <p class="mt-1 text-xs text-muted">{copy.scenario.total}: {totalBuses}</p>
+              </div>
+              <button
+                type="button"
+                class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border text-muted hover:bg-surface-2 hover:text-text"
+                aria-label={copy.common.close}
+                onclick={() => (fleetOpen = false)}
+              >
+                ×
+              </button>
             </div>
-          {/if}
+            <div class="border-b border-border p-4">
+              <label class="block">
+                <span class="sr-only">{copy.scenario.routeSearch}</span>
+                <input
+                  class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                  type="search"
+                  placeholder={copy.scenario.routeSearchPlaceholder}
+                  bind:value={routeQuery}
+                />
+              </label>
+            </div>
+            <div class="scrollbar-thin flex-1 space-y-2 overflow-y-auto p-4">
+              {#if filteredRoutes.length === 0}
+                <p class="text-xs text-muted">{copy.filters.empty}</p>
+              {:else}
+                {#each filteredRoutes as route (route.id)}
+                  <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2">
+                    <span class="min-w-0 text-sm">
+                      <span class="block truncate font-medium">{route.name}</span>
+                      <span class="text-[11px] text-muted">{route.stops.length} {copy.scenario.stopsShort}</span>
+                    </span>
+                    <input
+                      class="w-20 rounded-lg border border-border bg-surface px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-accent"
+                      type="number"
+                      min="0"
+                      max="200"
+                      name={`buses_${route.id}`}
+                      toolparamdescription={`Number of buses on route ${route.name}`}
+                      bind:value={counts[route.id]}
+                    />
+                  </label>
+                {/each}
+              {/if}
+            </div>
+            <div class="border-t border-border p-4">
+              <button
+                type="button"
+                class="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+                onclick={() => (fleetOpen = false)}
+              >
+                {copy.common.close}
+              </button>
+            </div>
+          </div>
         </div>
-      </details>
+      {/if}
 
       <button
         type="submit"

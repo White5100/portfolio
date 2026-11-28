@@ -12,6 +12,36 @@
   let error = $state('');
   let creating = $state(false);
   let created = $state<ScenarioCreated | null>(null);
+  let copied = $state('');
+
+  const endpoints = [
+    { method: 'GET', path: '/api/health', text: 'Health и commit' },
+    { method: 'GET', path: '/api/routes', text: 'Маршруты и остановки' },
+    { method: 'GET', path: '/api/scenarios', text: 'Список сценариев' },
+    { method: 'POST', path: '/api/scenarios', text: 'Создать сценарий' },
+    { method: 'GET', path: '/api/scenarios/{id}/state', text: 'Позиции автобусов' },
+    { method: 'GET', path: '/api/trips?scenario_id={id}', text: 'Рейсы и вердикты' },
+    { method: 'GET', path: '/api/reports/trips.csv?scenario_id={id}', text: 'CSV-отчёт' },
+  ];
+
+  const curlExample = `curl https://cool-domain.online/api/health
+curl https://cool-domain.online/api/routes
+curl "https://cool-domain.online/api/scenarios"
+curl -X POST https://cool-domain.online/api/scenarios \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"demo","bus_count":100,"route_ids":["route-10"],"events":["deviation"],"seed":42,"duration_s":3600}'`;
+
+  async function copyText(text: string, key: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = key;
+      setTimeout(() => {
+        if (copied === key) copied = '';
+      }, 1500);
+    } catch {
+      copied = '';
+    }
+  }
 
   onMount(async () => {
     try {
@@ -96,6 +126,50 @@
   </div>
 
   <div class="rounded-xl border border-border bg-surface p-4">
+    <h2 class="text-sm font-semibold">{copy.api.endpoints}</h2>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full min-w-[560px] text-left text-xs">
+        <thead class="text-muted">
+          <tr class="border-b border-border">
+            <th class="px-2 py-2 font-medium">{copy.api.method}</th>
+            <th class="px-2 py-2 font-medium">{copy.api.path}</th>
+            <th class="px-2 py-2 font-medium">{copy.api.purpose}</th>
+            <th class="px-2 py-2 font-medium"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each endpoints as endpoint}
+            <tr class="border-b border-border/60 last:border-0">
+              <td class="px-2 py-2">
+                <span
+                  class={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                    endpoint.method === 'GET'
+                      ? 'bg-success/10 text-success'
+                      : 'bg-warning/10 text-warning'
+                  }`}
+                >
+                  {endpoint.method}
+                </span>
+              </td>
+              <td class="px-2 py-2 font-mono text-[11px] text-text">{endpoint.path}</td>
+              <td class="px-2 py-2 text-muted">{endpoint.text}</td>
+              <td class="px-2 py-2 text-right">
+                <button
+                  type="button"
+                  class="rounded border border-border px-2 py-1 text-[10px] text-muted hover:text-text"
+                  onclick={() => void copyText(`https://cool-domain.online${endpoint.path}`, endpoint.path)}
+                >
+                  {copied === endpoint.path ? copy.api.copied : copy.api.copy}
+                </button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="rounded-xl border border-border bg-surface p-4">
     <h2 class="text-sm font-semibold">{copy.api.simulate}</h2>
     <p class="mt-1 text-xs text-muted">{copy.api.simulateHint}</p>
     <button
@@ -116,20 +190,33 @@
   </div>
 
   <div class="rounded-xl border border-border bg-surface p-4">
-    <h2 class="text-sm font-semibold">{copy.api.examples}</h2>
-    <pre class="mt-3 overflow-x-auto rounded-lg bg-surface-2 p-3 text-[11px] leading-relaxed text-text">{`curl https://cool-domain.online/api/health
-curl https://cool-domain.online/api/routes
-curl "https://cool-domain.online/api/scenarios"
-curl -X POST https://cool-domain.online/api/scenarios \\
-  -H "Content-Type: application/json" \\
-  -d '{"name":"demo","bus_count":100,"route_ids":["route-10"],"events":["deviation"],"seed":42,"duration_s":3600}'`}</pre>
-    <a
-      class="mt-3 inline-block text-xs text-accent underline underline-offset-2"
-      href="https://gitlab.com/niktar411/routeproof/-/blob/main/api/openapi.yaml"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {copy.api.openapi}
-    </a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-sm font-semibold">{copy.api.examples}</h2>
+      <button
+        type="button"
+        class="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-text"
+        onclick={() => void copyText(curlExample, 'curl')}
+      >
+        {copied === 'curl' ? copy.api.copied : copy.api.copy}
+      </button>
+    </div>
+    <pre class="mt-3 overflow-x-auto rounded-lg bg-surface-2 p-3 text-[11px] leading-relaxed text-text">{curlExample}</pre>
+    <div class="mt-3 flex flex-wrap gap-3">
+      <a
+        class="text-xs text-accent underline underline-offset-2"
+        href="/openapi.yaml"
+        download="openapi.yaml"
+      >
+        {copy.api.downloadOpenapi}
+      </a>
+      <a
+        class="text-xs text-accent underline underline-offset-2"
+        href="https://gitlab.com/niktar411/routeproof/-/blob/main/api/openapi.yaml"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {copy.api.openapi}
+      </a>
+    </div>
   </div>
 </section>

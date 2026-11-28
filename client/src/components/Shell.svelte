@@ -66,6 +66,7 @@
           class="underline underline-offset-2 hover:text-accent"
           onclick={openCookieSettings}>{copy.cookie.settings}</button
         >
+        <a class="underline underline-offset-2 hover:text-accent" href="#/privacy">{copy.cookie.policy}</a>
       </div>
     </div>
   </footer>
