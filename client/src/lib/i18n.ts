@@ -65,6 +65,7 @@ export const copy = {
     apiOk: 'API работает',
     empty: 'Пока нет данных',
     demoMode: 'Демо-режим',
+    chooseScenario: 'Сценарий',
     live: 'Live',
     pass: 'Зачёт',
     fail: 'Незачёт',
