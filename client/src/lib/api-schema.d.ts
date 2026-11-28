@@ -825,7 +825,7 @@ export interface components {
         };
         Event: {
             /** @enum {string} */
-            type?: "deviation" | "gps_loss" | "outlier" | "missed_stop" | "delay" | "wrong_order" | "accident" | "congestion";
+            type?: "deviation" | "gps_loss" | "outlier" | "delay" | "accident" | "congestion";
             /**
              * @description Root cause chosen by the checker: shortcut or detour for a deviation,
              *     gps_gap, gps_outlier, schedule.

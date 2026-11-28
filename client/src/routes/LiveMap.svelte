@@ -8,7 +8,7 @@
   import { copy, eventLabels } from '../lib/i18n';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
-  import type { EventItem, Point, Route, Scenario } from '../lib/types';
+  import type { EventItem, EventType, Point, Route, Scenario } from '../lib/types';
 
   let routes = $state<Route[]>([]);
   let buses = $state<Point[]>([]);
@@ -29,6 +29,8 @@
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pollToken = 0;
   let stateController: AbortController | null = null;
+  const allowDemo =
+    typeof location !== 'undefined' && new URLSearchParams(location.search).get('demo') === '1';
 
   const startMs = $derived(
     scenario ? new Date(scenario.created_at).getTime() - 120_000 : Date.now(),
@@ -87,11 +89,22 @@
       if (scenarios.length > 0) {
         await selectScenario(scenarios[0].id);
       } else {
-        useMock();
+        scenario = null;
+        buses = [];
+        events = [];
+        demo = false;
       }
     } catch (caught) {
-      useMock();
-      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.live.apiFallback}`;
+      if (allowDemo) {
+        useMock();
+        error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.live.demoData}`;
+      } else {
+        scenario = null;
+        buses = [];
+        events = [];
+        demo = false;
+        error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
+      }
     } finally {
       loading = false;
     }
@@ -310,7 +323,7 @@
                 picked.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
               ),
               route_ids: picked.map((route) => route.id),
-              events: ['deviation', 'gps_loss', 'outlier', 'delay'],
+              events: ['deviation', 'gps_loss', 'outlier', 'delay'] as EventType[],
               incident_count: 4,
               // Seed 6 is the rehearsal seed: 4 of 4 events, no false positives.
               seed: 6,
@@ -338,8 +351,12 @@
       void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
     } catch (caught) {
-      useMock();
-      error = `${copy.live.generateFailed}: ${errorMessage(caught)}. ${copy.live.localDemo}`;
+      if (allowDemo) {
+        useMock();
+        error = `${copy.live.generateFailed}: ${errorMessage(caught)}. ${copy.live.demoData}`;
+      } else {
+        error = `${copy.live.generateFailed}: ${errorMessage(caught)}`;
+      }
     } finally {
       generating = false;
     }
@@ -348,12 +365,17 @@
   async function reset(): Promise<void> {
     stopPolling();
     selectedVehicle = '';
+    stale = false;
+    updatedAt = '';
+    // Reset is a visible action: jump to the beginning of the scenario instead
+    // of refilling the map with the same current positions one second later.
+    live = false;
+    speed = 1;
+    clockMs = startMs;
     if (demo) {
       useMock();
       return;
     }
-    // The server keeps the scenario points on reset and only flips the status,
-    // so the map must resume polling — otherwise it stays blank until F5.
     buses = [];
     if (scenario) {
       try {
@@ -361,6 +383,7 @@
       } catch (caught) {
         error = errorMessage(caught);
       }
+      await refreshState(scenario.id, startMs);
       startPolling(scenario.id);
     }
   }
@@ -398,13 +421,14 @@
       <button
         class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-accent/90 disabled:opacity-50"
         onclick={generateDemo}
-        disabled={generating}
+        disabled={generating || demo}
       >
         {generating ? copy.live.generating : copy.live.generate}
       </button>
       <button
-        class="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2"
+        class="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2 disabled:opacity-50"
         onclick={reset}
+        disabled={demo}
       >
         {copy.live.reset}
       </button>
@@ -414,6 +438,21 @@
   {#if error}
     <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
       {error}
+    </div>
+  {/if}
+
+  {#if demo}
+    <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
+      {copy.live.demoData}
+    </div>
+  {/if}
+
+  {#if !scenario && !demo && !loading}
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+      <span>{copy.live.noScenario}</span>
+      <a class="font-medium text-accent underline underline-offset-2" href="#/scenario"
+        >{copy.scenario.create}</a
+      >
     </div>
   {/if}
 

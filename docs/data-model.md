@@ -191,7 +191,7 @@ create table quality_runs (
 
 ## Идентификаторы
 
-- `route-10`, `route-11`, `route-45` — демо-маршруты.
+- `route-10`, `route-31`, `route-45` - демо-маршруты.
 - `bus-1` … `bus-N` — автобусы.
 - `scn_<random>` — сценарий.
 - `trip_<scenario>_<bus>` — рейс.
