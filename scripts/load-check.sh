@@ -4,11 +4,17 @@
 # Доказательство для жюри: live-карта опрашивает /state раз в секунду, значит
 # ответ должен укладываться в бюджет кадра с большим запасом.
 #
+# Это конкурентная проверка на curl: CONCURRENCY параллельных клиентов,
+# ROUNDS волн на endpoint. Она не заменяет k6, но и не меряет один клиент.
+# Для честного load-теста с VU и порогами используйте scripts/load-check.js:
+#   k6 run -e BASE_URL=https://localhost -e VUS=20 scripts/load-check.js
+#
 # Использование:
 #   sh scripts/load-check.sh                  # http://127.0.0.1:8080
 #   BASE_URL=https://localhost CURL_FLAGS=-k sh scripts/load-check.sh
 #
-# Переменные: BUSES (100), ROUNDS (50), P95_STATE_MS (300), P95_TRIPS_MS (800).
+# Переменные: BUSES (100), ROUNDS (50), CONCURRENCY (20),
+#             P95_STATE_MS (300), P95_TRIPS_MS (800).
 
 set -eu
 
@@ -19,8 +25,11 @@ BASE_URL="${BASE_URL:-http://127.0.0.1:8080}"
 CURL_FLAGS="${CURL_FLAGS:-}"
 BUSES="${BUSES:-100}"
 ROUNDS="${ROUNDS:-50}"
+CONCURRENCY="${CONCURRENCY:-20}"
 P95_STATE_MS="${P95_STATE_MS:-300}"
 P95_TRIPS_MS="${P95_TRIPS_MS:-800}"
+TOTAL_REQUESTS=$((ROUNDS * CONCURRENCY))
+export CURL_FLAGS
 
 json() {
   curl -fsS $CURL_FLAGS -m 60 -H 'Content-Type: application/json' "$@"
@@ -40,16 +49,13 @@ percentile() {
 }
 
 measure() {
-  # $1 = url, $2 = файл, $3 = число повторов
+  # $1 = url, $2 = файл, $3 = всего запросов
   : > "$2"
-  i=0
-  while [ "$i" -lt "$3" ]; do
-    curl -s $CURL_FLAGS -o /dev/null -w '%{time_total}\n' -m 30 "$1" >> "$2"
-    i=$((i + 1))
-  done
+  seq 1 "$3" | xargs -P "$CONCURRENCY" -I{} sh -c \
+    'curl -s $CURL_FLAGS -o /dev/null -w "%{time_total}\n" -m 30 "$1"' _ "$1" >> "$2"
 }
 
-echo "RouteProof load check: $BASE_URL, автобусов $BUSES, повторов $ROUNDS"
+echo "RouteProof load check: $BASE_URL, автобусов $BUSES, ${CONCURRENCY} параллельных клиентов, ${ROUNDS} волн"
 
 # Прогреваем стек, чтобы первый запрос не портил статистику.
 json "$BASE_URL/api/health" >/dev/null
@@ -65,8 +71,13 @@ tmp_state="$(mktemp)"
 tmp_trips="$(mktemp)"
 trap 'rm -f "$tmp_state" "$tmp_trips"' EXIT
 
-measure "$BASE_URL/api/scenarios/$scenario_id/state" "$tmp_state" "$ROUNDS"
-measure "$BASE_URL/api/trips?scenario_id=$scenario_id" "$tmp_trips" "$ROUNDS"
+started="$(date +%s)"
+measure "$BASE_URL/api/scenarios/$scenario_id/state" "$tmp_state" "$TOTAL_REQUESTS"
+measure "$BASE_URL/api/trips?scenario_id=$scenario_id" "$tmp_trips" "$TOTAL_REQUESTS"
+elapsed=$(( $(date +%s) - started ))
+[ "$elapsed" -gt 0 ] || elapsed=1
+rps=$(( (TOTAL_REQUESTS * 2) / elapsed ))
+echo "всего $((TOTAL_REQUESTS * 2)) запросов за ${elapsed} с (~${rps} req/s при ${CONCURRENCY} клиентах)"
 
 state_p50="$(percentile "$tmp_state" 50)"
 state_p95="$(percentile "$tmp_state" 95)"
