@@ -44,10 +44,11 @@
 - Нагрузка: 100 автобусов, 20 параллельных клиентов, p95 `/state` 15 мс,
   p95 `/trips` 19 мс; k6-пороги проходят.
 - `docker compose config`: валиден.
+- GitHub Actions: все четыре job зелёные (`client`, `server`, `compose`,
+  `stack + web edge + Playwright`) — run 46178643664.
 
 Пока не проверено:
 
-- прогон GitHub Actions на github.com (локально воспроизведены те же шаги);
 - холодный старт на чистой машине и прод-деплой с реальным DNS.
 
 Проверить сценарий защиты: `docker compose up -d --build`, открыть
