@@ -170,13 +170,25 @@
     };
   });
 
+  // Геометрия используется для отрисовки, а не для расчётов: прореживаем её до
+  // ~120 точек на маршрут. Детализация на экране сохраняется, а число узлов
+  // SVG падает в разы — от этого зависит и отклик опроса, и стоимость снимка
+  // страницы при смене темы.
+  const MAX_POINTS = 120;
+
   const routePaths = $derived(
-    routes.map((route) => ({
-      id: route.id,
-      name: route.name,
-      points: route.geometry.map(([lon, lat]) => project(lon, lat)),
-      stops: route.stops.map((stop) => ({ ...stop, ...project(stop.lon, stop.lat) })),
-    })),
+    routes.map((route) => {
+      const step = Math.max(1, Math.ceil(route.geometry.length / MAX_POINTS));
+      const points = route.geometry
+        .filter((_, index) => index % step === 0 || index === route.geometry.length - 1)
+        .map(([lon, lat]) => project(lon, lat));
+      return {
+        id: route.id,
+        name: route.name,
+        points,
+        stops: route.stops.map((stop) => ({ ...stop, ...project(stop.lon, stop.lat) })),
+      };
+    }),
   );
 
   const trackPath = $derived(track.map((point) => project(point.lon, point.lat)));

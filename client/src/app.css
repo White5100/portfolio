@@ -107,25 +107,20 @@ html[data-theme="dark"] .map-basemap {
   opacity: 0.55;
 }
 
-/* Смена темы: цвета перетекают, снимков страницы нет — интерфейс не лагает. */
-html.theme-switching,
-html.theme-switching *,
-html.theme-switching *::before,
-html.theme-switching *::after {
-  transition:
-    background-color 400ms cubic-bezier(.4, 0, .2, 1),
-    color 400ms cubic-bezier(.4, 0, .2, 1),
-    border-color 400ms cubic-bezier(.4, 0, .2, 1),
-    fill 400ms cubic-bezier(.4, 0, .2, 1),
-    stroke 400ms cubic-bezier(.4, 0, .2, 1),
-    filter 520ms cubic-bezier(.4, 0, .2, 1) !important;
+/* Смена темы: старый слой сверху, новый под ним — резкий. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html.theme-switching,
-  html.theme-switching *,
-  html.theme-switching *::before,
-  html.theme-switching *::after {
-    transition: none !important;
-  }
+::view-transition-old(root) {
+  z-index: 2;
+  will-change: clip-path;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
+  filter: none;
+  opacity: 1;
 }
