@@ -71,6 +71,12 @@
   }
 
   const detectedEvents = $derived(trips.flatMap((trip) => trip.events ?? []));
+  const detectableTruth = $derived(
+    scenario ? scenario.ground_truth.filter((event) => !event.visual_only) : [],
+  );
+  const visualTruth = $derived(
+    scenario ? scenario.ground_truth.filter((event) => event.visual_only) : [],
+  );
 
   function isDetected(event: EventItem): boolean {
     if (event.detected) {
@@ -128,6 +134,11 @@
         </div>
       {/if}
       <div class={`space-y-4 transition-opacity ${rechecking ? 'opacity-40' : 'opacity-100'}`}>
+    {#if quality.ground_truth === 0}
+      <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+        {copy.quality.noDetectable}
+      </div>
+    {/if}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Metric label={copy.quality.precision} value={quality.precision.toFixed(2)} tip={copy.quality.precisionTip} tone={quality.precision >= 0.9 ? 'success' : 'warning'} />
       <Metric label={copy.quality.recall} value={quality.recall.toFixed(2)} tip={copy.quality.recallTip} tone={quality.recall >= 0.9 ? 'success' : 'warning'} />
@@ -190,7 +201,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each scenario.ground_truth as event}
+            {#each detectableTruth as event}
               <tr class="border-b border-border/60 last:border-0">
                 <td class="px-4 py-2 text-text">{eventLabels[event.type] ?? event.type}</td>
                 <td class="px-4 py-2 text-muted">{event.vehicle_id}</td>
@@ -212,6 +223,26 @@
         </table>
       </div>
     </div>
+
+    {#if visualTruth.length > 0}
+      <div class="rounded-xl border border-border bg-surface">
+        <div class="border-b border-border px-4 py-3">
+          <h2 class="text-sm font-semibold">{copy.quality.visualIncidents}</h2>
+          <p class="mt-1 text-[11px] text-muted">{copy.quality.visualHint}</p>
+        </div>
+        <ul class="divide-y divide-border">
+          {#each visualTruth as event}
+            <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs">
+              <span class="text-text">{eventLabels[event.type] ?? event.type}</span>
+              <span class="text-muted">{event.vehicle_id}</span>
+              <span class="rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-[10px] text-warning">
+                {copy.quality.visualBadge}
+              </span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
 
     <div class="grid gap-3 sm:grid-cols-3">
       <Metric label={copy.quality.groundTruth} value={String(quality.ground_truth)} />

@@ -464,9 +464,17 @@ func nearestRoute(routes []model.Route, point model.Point) model.Route {
 }
 
 func matchQuality(scenarioID string, groundTruth, detected []model.Event) model.Quality {
+	detectable := make([]model.Event, 0, len(groundTruth))
+	for _, truth := range groundTruth {
+		if truth.VisualOnly {
+			continue
+		}
+		detectable = append(detectable, truth)
+	}
+
 	used := make([]bool, len(detected))
 	matched := 0
-	for _, truth := range groundTruth {
+	for _, truth := range detectable {
 		for index, event := range detected {
 			if used[index] || event.Type != truth.Type || event.VehicleID != truth.VehicleID {
 				continue
@@ -491,8 +499,8 @@ func matchQuality(scenarioID string, groundTruth, detected []model.Event) model.
 		precision = float64(matched) / float64(len(detected))
 	}
 	recall := 0.0
-	if len(groundTruth) > 0 {
-		recall = float64(matched) / float64(len(groundTruth))
+	if len(detectable) > 0 {
+		recall = float64(matched) / float64(len(detectable))
 	}
 	f1 := 0.0
 	if precision+recall > 0 {
@@ -505,9 +513,9 @@ func matchQuality(scenarioID string, groundTruth, detected []model.Event) model.
 		Recall:         recall,
 		F1:             f1,
 		Matched:        matched,
-		Missed:         len(groundTruth) - matched,
+		Missed:         len(detectable) - matched,
 		FalsePositives: falsePositives,
-		GroundTruth:    len(groundTruth),
+		GroundTruth:    len(detectable),
 		Detected:       len(detected),
 	}
 }

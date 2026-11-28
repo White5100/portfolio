@@ -29,20 +29,21 @@ type Schedule struct {
 
 // ScenarioParams is the user request for a simulation.
 type ScenarioParams struct {
-	Name         string         `json:"name"`
-	BusCount     int            `json:"bus_count"`
-	BusCounts    map[string]int `json:"bus_counts,omitempty"`
-	RouteIDs     []string       `json:"route_ids"`
-	Events       []string       `json:"events"`
-	Seed         int64          `json:"seed"`
-	DurationS    int            `json:"duration_s"`
-	DeviationM   float64        `json:"deviation_m,omitempty"`
-	DeviationS   int            `json:"deviation_s,omitempty"`
-	GPSIntervalS int            `json:"gps_interval_s,omitempty"`
-	GPSLossS     int            `json:"gps_loss_s,omitempty"`
-	OutlierM     float64        `json:"outlier_m,omitempty"`
-	DelayS       int            `json:"delay_s,omitempty"`
-	GPSDropPct   float64        `json:"gps_drop_pct,omitempty"`
+	Name          string         `json:"name"`
+	BusCount      int            `json:"bus_count"`
+	BusCounts     map[string]int `json:"bus_counts,omitempty"`
+	RouteIDs      []string       `json:"route_ids"`
+	Events        []string       `json:"events"`
+	IncidentCount int            `json:"incident_count,omitempty"`
+	Seed          int64          `json:"seed"`
+	DurationS     int            `json:"duration_s"`
+	DeviationM    float64        `json:"deviation_m,omitempty"`
+	DeviationS    int            `json:"deviation_s,omitempty"`
+	GPSIntervalS  int            `json:"gps_interval_s,omitempty"`
+	GPSLossS      int            `json:"gps_loss_s,omitempty"`
+	OutlierM      float64        `json:"outlier_m,omitempty"`
+	DelayS        int            `json:"delay_s,omitempty"`
+	GPSDropPct    float64        `json:"gps_drop_pct,omitempty"`
 }
 
 type Scenario struct {
@@ -78,6 +79,7 @@ type Event struct {
 	Segment      map[string]any `json:"segment,omitempty"`
 	Severity     string         `json:"severity"`
 	GroundTruth  bool           `json:"ground_truth"`
+	VisualOnly   bool           `json:"visual_only,omitempty"`
 	Detected     bool           `json:"detected"`
 	Explanation  string         `json:"explanation"`
 	Evidence     map[string]any `json:"evidence,omitempty"`

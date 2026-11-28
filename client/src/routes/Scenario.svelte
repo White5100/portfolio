@@ -6,10 +6,11 @@
   import { mockRoutes } from '../lib/mock';
   import type { ImportPoint, Route, ScenarioCreated } from '../lib/types';
 
-  const allEvents = ['deviation', 'gps_loss', 'outlier', 'delay'];
+  const allEvents = ['deviation', 'gps_loss', 'outlier', 'delay', 'accident', 'congestion'];
 
   let routes = $state<Route[]>([]);
-  let selectedEvents = $state<string[]>([...allEvents]);
+  let selectedEvents = $state<string[]>(['deviation', 'gps_loss', 'outlier', 'delay']);
+  let incidentCount = $state(4);
   let counts = $state<Record<string, number>>({});
   let routeQuery = $state('');
   let fleetOpen = $state(false);
@@ -45,6 +46,9 @@
   const totalBuses = $derived(
     routes.reduce((sum, route) => sum + Math.max(0, Number(counts[route.id] ?? 0)), 0),
   );
+  const activeRouteCount = $derived(
+    routes.filter((route) => Number(counts[route.id] ?? 0) > 0).length,
+  );
   const filteredRoutes = $derived(
     routes.filter((route) => {
       const q = routeQuery.trim().toLowerCase();
@@ -52,8 +56,51 @@
     }),
   );
 
+  function setCount(routeID: string, value: number): void {
+    counts[routeID] = Math.min(200, Math.max(0, Math.round(value)));
+  }
+
+  function adjust(routeID: string, delta: number): void {
+    setCount(routeID, Number(counts[routeID] ?? 0) + delta);
+  }
+
+  function selectAllRoutes(): void {
+    for (const route of routes) {
+      if (Number(counts[route.id] ?? 0) === 0) {
+        setCount(route.id, 1);
+      }
+    }
+  }
+
+  function oneBusPerRoute(): void {
+    for (const route of routes) {
+      setCount(route.id, 1);
+    }
+  }
+
+  function distributeHundred(): void {
+    const base = Math.floor(100 / Math.max(routes.length, 1));
+    const extra = 100 % Math.max(routes.length, 1);
+    for (const [index, route] of routes.entries()) {
+      setCount(route.id, base + (index < extra ? 1 : 0));
+    }
+  }
+
+  function clearFleet(): void {
+    for (const route of routes) {
+      setCount(route.id, 0);
+    }
+  }
+
   function toggle(list: string[], value: string): string[] {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  function toggleEvent(value: string): void {
+    selectedEvents = toggle(selectedEvents, value);
+    if (selectedEvents.length > incidentCount) {
+      incidentCount = selectedEvents.length;
+    }
   }
 
   async function importFile(event: Event): Promise<void> {
@@ -220,6 +267,7 @@
         ),
         route_ids: activeRoutes,
         events: selectedEvents,
+        incident_count: clamp(Number(incidentCount), 1, 20, 4),
         seed: Number(seed) || 42,
         duration_s: clamp(Number(duration), 60, 86400, 3600),
         deviation_m: clamp(Number(deviationM), 50, 1000, 300),
@@ -392,14 +440,24 @@
                   : 'border-border bg-surface-2 text-muted hover:text-text'
               }`}
               onclick={() => {
-                selectedEvents = toggle(selectedEvents, event);
+                toggleEvent(event);
               }}
             >
               {eventLabels[event] ?? event}
             </button>
           {/each}
         </div>
-        <div class="mt-4 grid grid-cols-2 gap-3">
+        <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <label class="block text-xs text-muted">
+            {copy.scenario.incidentCount}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="1"
+              max="20"
+              bind:value={incidentCount}
+            />
+          </label>
           <label class="block text-xs text-muted">
             {copy.scenario.seed}
             <input
@@ -420,6 +478,7 @@
             />
           </label>
         </div>
+        <p class="mt-2 text-[11px] leading-relaxed text-muted">{copy.scenario.incidentHint}</p>
       </div>
 
       <button
@@ -431,8 +490,13 @@
           <span class="block text-sm font-semibold">{copy.scenario.fleet}</span>
           <span class="mt-1 block text-xs text-muted">{copy.scenario.perRoute}</span>
         </span>
-        <span class="shrink-0 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
-          {copy.scenario.total}: {totalBuses}
+        <span class="flex shrink-0 flex-wrap justify-end gap-1">
+          <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+            {copy.scenario.activeRoutes}: {activeRouteCount}
+          </span>
+          <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+            {copy.scenario.total}: {totalBuses}
+          </span>
         </span>
       </button>
 
@@ -454,7 +518,9 @@
             <div class="flex items-start justify-between gap-3 border-b border-border p-4">
               <div>
                 <h2 id="fleet-title" class="text-sm font-semibold">{copy.scenario.fleet}</h2>
-                <p class="mt-1 text-xs text-muted">{copy.scenario.total}: {totalBuses}</p>
+                <p class="mt-1 text-xs text-muted">
+                  {copy.scenario.activeRoutes}: {activeRouteCount} · {copy.scenario.total}: {totalBuses}
+                </p>
               </div>
               <button
                 type="button"
@@ -475,27 +541,89 @@
                   bind:value={routeQuery}
                 />
               </label>
+              <div class="mt-2 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  class="rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] text-text hover:bg-surface-2"
+                  onclick={selectAllRoutes}
+                >
+                  {copy.scenario.quickAll}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] text-text hover:bg-surface-2"
+                  onclick={oneBusPerRoute}
+                >
+                  {copy.scenario.quickOne}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] text-text hover:bg-surface-2"
+                  onclick={distributeHundred}
+                >
+                  {copy.scenario.quickHundred}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-md border border-danger/30 bg-danger/5 px-2.5 py-1.5 text-[11px] text-danger hover:bg-danger/10"
+                  onclick={clearFleet}
+                >
+                  {copy.scenario.quickClear}
+                </button>
+              </div>
             </div>
             <div class="scrollbar-thin flex-1 space-y-2 overflow-y-auto p-4">
               {#if filteredRoutes.length === 0}
                 <p class="text-xs text-muted">{copy.filters.empty}</p>
               {:else}
                 {#each filteredRoutes as route (route.id)}
-                  <label class="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2">
+                  {@const count = Number(counts[route.id] ?? 0)}
+                  <div
+                    class={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
+                      count > 0 ? 'border-accent/40 bg-accent/5' : 'border-border bg-surface-2'
+                    }`}
+                  >
                     <span class="min-w-0 text-sm">
                       <span class="block truncate font-medium">{route.name}</span>
-                      <span class="text-[11px] text-muted">{route.stops.length} {copy.scenario.stopsShort}</span>
+                      <span class="text-[11px] text-muted">
+                        {route.stops.length} {copy.scenario.stopsShort} ·
+                        {count > 0 ? copy.scenario.routeActive : copy.scenario.routeInactive}
+                      </span>
                     </span>
-                    <input
-                      class="w-20 rounded-lg border border-border bg-surface px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-accent"
-                      type="number"
-                      min="0"
-                      max="200"
-                      name={`buses_${route.id}`}
-                      toolparamdescription={`Number of buses on route ${route.name}`}
-                      bind:value={counts[route.id]}
-                    />
-                  </label>
+                    <span class="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        class="grid h-9 w-9 place-items-center rounded-lg border border-border bg-surface text-base leading-none text-text hover:bg-surface-2 disabled:opacity-40"
+                        aria-label={`${copy.scenario.removeBus}: ${route.name}`}
+                        disabled={count === 0}
+                        onclick={() => adjust(route.id, -1)}
+                      >
+                        −
+                      </button>
+                      <label>
+                        <span class="sr-only">{copy.scenario.addBus}: {route.name}</span>
+                        <input
+                          class="w-14 rounded-lg border border-border bg-surface px-1.5 py-1.5 text-center text-sm tabular-nums outline-none focus:border-accent"
+                          type="number"
+                          min="0"
+                          max="200"
+                          name={`buses_${route.id}`}
+                          toolparamdescription={`Number of buses on route ${route.name}`}
+                          value={count}
+                          oninput={(event) =>
+                            setCount(route.id, Number(event.currentTarget.value))}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        class="grid h-9 w-9 place-items-center rounded-lg border border-border bg-surface text-base leading-none text-text hover:bg-surface-2"
+                        aria-label={`${copy.scenario.addBus}: ${route.name}`}
+                        onclick={() => adjust(route.id, 1)}
+                      >
+                        +
+                      </button>
+                    </span>
+                  </div>
                 {/each}
               {/if}
             </div>

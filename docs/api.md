@@ -83,6 +83,7 @@ Content-Type: application/json
   "bus_counts": {"route-10": 20, "route-11": 20, "route-45": 20},
   "route_ids": ["route-10", "route-11", "route-45"],
   "events": ["deviation", "gps_loss", "outlier", "delay"],
+  "incident_count": 4,
   "seed": 42,
   "duration_s": 3600,
   "deviation_m": 300,
@@ -93,6 +94,10 @@ Content-Type: application/json
   "delay_s": 420
 }
 ```
+
+`incident_count` задаёт число заложенных инцидентов; типы из `events` распределяются
+по кругу. Дополнительные типы `accident` и `congestion` — визуальные метки участка
+(авария/пробка), они не входят в precision/recall.
 
 Ответ:
 

@@ -104,6 +104,7 @@ export const copy = {
     playing: 'Воспроизведение',
     ofTrips: 'из',
     trips: 'рейсов',
+    incidents: 'инцидентов',
     showAll: 'Показать все автобусы',
     openTrip: 'Открыть рейс',
     selectHint: 'Нажмите на событие или автобус, чтобы увидеть детали.',
@@ -117,7 +118,7 @@ export const copy = {
     subtitle: 'Соберите мир с известными нарушениями',
     busCount: 'Количество автобусов',
     routes: 'Маршруты',
-    events: 'События',
+    events: 'Инциденты',
     seed: 'Зерно генератора',
     seedHint: 'Одно и то же зерно даёт одинаковый сценарий',
     duration: 'Длительность, сек',
@@ -127,7 +128,7 @@ export const copy = {
     openLive: 'Открыть Live-карту',
     hint1:
       'Сценарий создаёт точки и ground truth на сервере. После создания откройте Live-карту: автобусы поедут по маршрутам.',
-    hint2: 'Для демо используйте 100 автобусов, все маршруты и 4 события.',
+    hint2: 'Для демо используйте 100 автобусов, все маршруты и 4 инцидента.',
     importing: 'Импортируем…',
     importDone: 'Импортировано',
     importPoints: 'точек',
@@ -153,6 +154,19 @@ export const copy = {
     expand: 'Настроить',
     noBuses: 'Укажите хотя бы одного автобуса или включите маршрут',
     stopsShort: 'остановок',
+    incidentCount: 'Количество инцидентов',
+    incidentHint:
+      'Типы распределяются по кругу. Если инцидентов меньше, чем типов, используются первые по порядку. «Авария» и «Пробка» — визуальные метки участка, они не входят в precision/recall.',
+    incidentShort: 'инцидентов',
+    activeRoutes: 'Маршрутов в сценарии',
+    quickAll: 'Все маршруты',
+    quickOne: 'По 1 автобусу',
+    quickHundred: 'Распределить 100',
+    quickClear: 'Очистить',
+    addBus: 'Добавить автобус',
+    removeBus: 'Убрать автобус',
+    routeInactive: 'не выбран',
+    routeActive: 'в сценарии',
   },
   trip: {
     title: 'Рейс',
@@ -194,6 +208,7 @@ export const copy = {
     found: 'Найдено',
     notFound: 'Пропущено',
     noScenario: 'Сначала создайте сценарий.',
+    noDetectable: 'В сценарии только визуальные метки: проверять нечего.',
     apiFallback: 'Показан демо-результат.',
     whatIf: 'Порог схода',
     whatIfHint: 'Пересчитать события и вердикты без перегенерации сценария',
@@ -201,6 +216,9 @@ export const copy = {
     recalculating: 'Пересчитываем…',
     recheckResult: 'Рейсы',
     eventsShort: 'событий',
+    visualIncidents: 'Дорожные инциденты',
+    visualHint: 'Визуальные метки участков: авария и пробка. В precision/recall не входят.',
+    visualBadge: 'метка на карте',
   },
   reports: {
     title: 'Отчёты',
@@ -232,6 +250,11 @@ export const copy = {
     offline: 'OpenStreetMap, локальная подложка',
     ariaLabel: 'Карта маршрутов',
     attribution: '© OpenStreetMap contributors',
+    trafficLight: 'Светофор',
+    deviationSegment: 'Отклонение',
+    incidentAccident: 'Авария',
+    incidentCongestion: 'Пробка',
+    visualMarker: 'Метка участка',
     zoomIn: 'Приблизить',
     zoomOut: 'Отдалить',
     resetView: 'Сбросить вид',
@@ -324,6 +347,8 @@ export const eventLabels: Record<string, string> = {
   missed_stop: 'Пропуск остановки',
   delay: 'Опоздание',
   wrong_order: 'Нарушение порядка',
+  accident: 'Авария',
+  congestion: 'Пробка',
 };
 
 export const causeLabels: Record<string, string> = {
@@ -332,6 +357,8 @@ export const causeLabels: Record<string, string> = {
   gps_gap: 'Потеря сигнала',
   gps_outlier: 'Выброс координат',
   schedule: 'Нарушение графика',
+  accident: 'Авария',
+  congestion: 'Пробка',
 };
 
 export const severityLabels: Record<string, string> = {

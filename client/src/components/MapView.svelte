@@ -16,6 +16,8 @@
     highlightRoute?: string;
   };
 
+  type TrafficLight = { id: string; lat: number; lon: number };
+
   let {
     routes = [],
     buses = [],
@@ -37,6 +39,7 @@
   const MAX_SCALE = 24;
   const KEY_PAN_PX = 90;  let frameW = $state(1000);
   let frameH = $state(600);
+  let trafficLights = $state<TrafficLight[]>([]);
 
   const aspect = $derived(frameH > 0 ? frameW / frameH : 5 / 3);
   const VIEW_H = $derived(VIEW_W / aspect);
@@ -177,6 +180,77 @@
 
   const trackPath = $derived(track.map((point) => project(point.lon, point.lat)));
 
+  function textValue(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
+  const incidentSegments = $derived.by(() => {
+    const result: Array<{
+      key: string;
+      points: Array<{ x: number; y: number }>;
+      color: string;
+      label: string;
+      x: number;
+      y: number;
+    }> = [];
+    for (const event of events) {
+      if (event.type !== 'deviation' && event.type !== 'accident' && event.type !== 'congestion') {
+        continue;
+      }
+      const segment = event.segment;
+      const bus = buses.find((item) => item.vehicle_id === event.vehicle_id);
+      const routeId =
+        textValue(segment?.route_id) ||
+        bus?.route_id ||
+        (routes.length === 1 ? routes[0].id : '');
+      const route = routes.find((item) => item.id === routeId);
+      if (!route || route.geometry.length < 2) {
+        continue;
+      }
+      let index = Number(segment?.segment_index);
+      if (!Number.isFinite(index)) {
+        const lon = Number(segment?.lon);
+        const lat = Number(segment?.lat);
+        if (Number.isFinite(lon) && Number.isFinite(lat)) {
+          index = closestOnRoute(route, lon, lat).index;
+        } else if (bus) {
+          index = closestOnRoute(route, bus.lon, bus.lat).index;
+        } else {
+          continue;
+        }
+      }
+      index = Math.max(0, Math.min(route.geometry.length - 2, Math.round(index)));
+      const start = Math.max(0, index - 2);
+      const end = Math.min(route.geometry.length - 1, index + 3);
+      const points = route.geometry
+        .slice(start, end + 1)
+        .map(([lon, lat]) => project(lon, lat));
+      if (points.length < 2) {
+        continue;
+      }
+      const middle = points[Math.floor(points.length / 2)];
+      const label =
+        event.type === 'accident'
+          ? copy.map.incidentAccident
+          : event.type === 'congestion'
+            ? copy.map.incidentCongestion
+            : copy.map.deviation;
+      result.push({
+        key: `${event.type}-${event.vehicle_id}-${event.start_ts}`,
+        points,
+        color: eventColor(event),
+        label,
+        x: middle.x,
+        y: middle.y,
+      });
+    }
+    return result;
+  });
+
+  const lightMarkers = $derived(
+    trafficLights.map((light) => ({ ...light, ...project(light.lon, light.lat) })),
+  );
+
   function segmentDistanceMeters(lon: number, lat: number, a: [number, number], b: [number, number]): number {
     const cos = Math.cos((lat * Math.PI) / 180);
     const px = (lon - a[0]) * cos;
@@ -203,24 +277,88 @@
     return best;
   }
 
+  function closestOnRoute(route: Route, lon: number, lat: number): { lon: number; lat: number; distanceM: number; index: number } {
+    let best = { lon, lat, distanceM: Number.POSITIVE_INFINITY, index: 0 };
+    const cos = Math.cos((lat * Math.PI) / 180);
+    for (let i = 1; i < route.geometry.length; i += 1) {
+      const a = route.geometry[i - 1];
+      const b = route.geometry[i];
+      const dx = (b[0] - a[0]) * cos;
+      const dy = b[1] - a[1];
+      const px = (lon - a[0]) * cos;
+      const py = lat - a[1];
+      const length = dx * dx + dy * dy;
+      const t = length === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / length));
+      const closestLon = a[0] + (b[0] - a[0]) * t;
+      const closestLat = a[1] + (b[1] - a[1]) * t;
+      const distance = Math.hypot((closestLon - lon) * cos, closestLat - lat) * 111320;
+      if (distance < best.distanceM) {
+        best = { lon: closestLon, lat: closestLat, distanceM: distance, index: i - 1 };
+      }
+    }
+    return best;
+  }
+
+  function eventColor(event: EventItem): string {
+    if (event.type === 'accident' || event.type === 'deviation') {
+      return 'var(--color-danger)';
+    }
+    if (event.type === 'congestion') {
+      return 'var(--color-warning)';
+    }
+    return event.severity === 'critical' ? 'var(--color-danger)' : 'var(--color-warning)';
+  }
+
   const trackOff = $derived(
     deviationThresholdM > 0 && routes.length > 0
       ? track.map((point) => distanceToRoutes(point.lon, point.lat) > deviationThresholdM)
       : [],
   );
   const busMarkers = $derived(
-    buses.map((bus) => ({ ...bus, ...project(bus.lon, bus.lat), forward: isForward(bus) })),
+    buses.map((bus) => {
+      const route = routes.find((item) => item.id === bus.route_id);
+      const snap =
+        route && route.geometry.length > 1 ? closestOnRoute(route, bus.lon, bus.lat) : null;
+      const threshold = deviationThresholdM > 0 ? deviationThresholdM : 50;
+      const outlier = bus.outlier === true;
+      const offRoute = !outlier && snap !== null && snap.distanceM > threshold;
+      // On-route GPS noise is snapped to the line, so the dot and its route
+      // visually agree. A real deviation stays at its actual position and is red.
+      const snapped = snap !== null && (outlier || !offRoute);
+      const actual = project(bus.lon, bus.lat);
+      const onRoute = snap ? project(snap.lon, snap.lat) : null;
+      const display = snapped && onRoute ? onRoute : actual;
+      return {
+        ...bus,
+        x: display.x,
+        y: display.y,
+        rawX: actual.x,
+        rawY: actual.y,
+        routeX: onRoute?.x ?? null,
+        routeY: onRoute?.y ?? null,
+        distanceM: snap?.distanceM ?? 0,
+        offRoute,
+        outlier,
+        forward: isForward(bus),
+      };
+    }),
   );
 
   const eventMarkers = $derived(
     events.flatMap((event) => {
+      const segment = event.segment;
+      const segmentLon = Number(segment?.lon);
+      const segmentLat = Number(segment?.lat);
+      const hasSegmentPoint = Number.isFinite(segmentLon) && Number.isFinite(segmentLat);
       const bus =
         buses.find((item) => item.vehicle_id === event.vehicle_id) ??
         nearestByTime(track, event.start_ts);
-      if (!bus) {
+      if (!hasSegmentPoint && !bus) {
         return [];
       }
-      return [{ ...event, ...project(bus.lon, bus.lat) }];
+      const lon = hasSegmentPoint ? segmentLon : (bus as Point).lon;
+      const lat = hasSegmentPoint ? segmentLat : (bus as Point).lat;
+      return [{ ...event, ...project(lon, lat), color: eventColor(event) }];
     }),
   );
 
@@ -298,6 +436,22 @@
     const element = container;
     const wheel = (event: WheelEvent): void => onWheel(event);
     element.addEventListener('wheel', wheel, { passive: false });
+    void fetch('/data/traffic-lights.json')
+      .then((response) => (response.ok ? response.json() : []))
+      .then((data: unknown) => {
+        if (Array.isArray(data)) {
+          trafficLights = data.filter(
+            (item): item is TrafficLight =>
+              typeof item === 'object' &&
+              item !== null &&
+              typeof (item as TrafficLight).lat === 'number' &&
+              typeof (item as TrafficLight).lon === 'number',
+          );
+        }
+      })
+      .catch(() => {
+        trafficLights = [];
+      });
     return () => element.removeEventListener('wheel', wheel);
   });
 
@@ -348,7 +502,7 @@
     if (target?.closest('button, a')) {
       return;
     }
-    pressedVehicle = target?.closest('g[role="button"]')?.getAttribute('aria-label') ?? '';
+    pressedVehicle = target?.closest('g[role="button"]')?.getAttribute('data-vehicle-id') ?? '';
     if (event.pointerType !== 'mouse') {
       hovered = '';
     }
@@ -503,6 +657,66 @@
   const selectedBus = $derived(busMarkers.find((bus) => bus.vehicle_id === selectedVehicle) ?? null);
   const selectedBackward = $derived(selectedBus ? !selectedBus.forward : false);
   const hoveredBus = $derived(busMarkers.find((bus) => bus.vehicle_id === hovered) ?? null);
+  const directionColor = $derived(
+    selectedBackward ? 'var(--color-direction-back)' : 'var(--color-route)',
+  );
+
+  const arrowMarkers = $derived.by(() => {
+    if (highlightRoute === '') {
+      return [];
+    }
+    const route = routePaths.find((item) => item.id === highlightRoute);
+    if (!route || route.points.length < 2) {
+      return [];
+    }
+    const points = selectedBackward ? [...route.points].reverse() : route.points;
+    const spacing = (150 * unit) / scale;
+    const offset = (11 * unit) / scale;
+    const arrows: Array<{ x: number; y: number; angle: number }> = [];
+    let travelled = 0;
+    let next = spacing * 0.45;
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1];
+      const b = points[i];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy);
+      if (length === 0) {
+        continue;
+      }
+      while (next <= travelled + length) {
+        const t = (next - travelled) / length;
+        const nx = -dy / length;
+        const ny = dx / length;
+        arrows.push({
+          x: a.x + dx * t + nx * offset,
+          y: a.y + dy * t + ny * offset,
+          angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+        });
+        next += spacing;
+      }
+      travelled += length;
+    }
+    return arrows;
+  });
+
+  const selectedArrow = $derived.by(() => {
+    if (!selectedBus) {
+      return null;
+    }
+    const radians = (selectedBus.course * Math.PI) / 180;
+    const distance = (24 * unit) / scale;
+    return {
+      x: selectedBus.x + Math.sin(radians) * distance,
+      y: selectedBus.y - Math.cos(radians) * distance,
+      angle: selectedBus.course - 90,
+      color: selectedBus.offRoute
+        ? 'var(--color-danger)'
+        : selectedBus.outlier
+          ? 'var(--color-warning)'
+          : directionColor,
+    };
+  });
 
   function routeStroke(routeId: string): string {
     if (highlightRoute !== '' && routeId === highlightRoute && selectedBackward) {
@@ -633,6 +847,57 @@
           {/if}
         {/each}
 
+        {#each incidentSegments as segment (segment.key)}
+          <polyline
+            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
+            fill="none"
+            stroke="#ffffff"
+            stroke-width="9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.9"
+            vector-effect="non-scaling-stroke"
+          />
+          <polyline
+            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
+            fill="none"
+            stroke={segment.color}
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            vector-effect="non-scaling-stroke"
+          />
+        {/each}
+
+        {#each lightMarkers as light (light.id)}
+          {#if scale >= 8}
+            <g transform={`translate(${light.x} ${light.y}) scale(${unit / scale})`}>
+              <rect
+                x="-3.5"
+                y="-6"
+                width="7"
+                height="12"
+                rx="2"
+                fill="#111827"
+                stroke="#ffffff"
+                stroke-width="1"
+              />
+              <circle cx="0" cy="-3.6" r="1.4" fill="#ef4444" />
+              <circle cx="0" cy="0" r="1.4" fill="#f59e0b" />
+              <circle cx="0" cy="3.6" r="1.4" fill="#22c55e" />
+            </g>
+          {:else if scale >= 4}
+            <circle
+              cx={light.x}
+              cy={light.y}
+              r={(2 * unit) / scale}
+              fill="#111827"
+              stroke="#ffffff"
+              stroke-width={(0.8 * unit) / scale}
+            />
+          {/if}
+        {/each}
+
         {#if trackPath.length > 1}
           <polyline
             points={trackPath.map((point) => `${point.x},${point.y}`).join(' ')}
@@ -671,11 +936,66 @@
           {/if}
         {/each}
 
+        {#if arrowMarkers.length > 0}
+          {#each arrowMarkers as arrow}
+            <g
+              transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${unit / scale})`}
+            >
+              <path
+                d="M 8 0 L -5 -5 L -5 5 Z"
+                fill={directionColor}
+                stroke="#ffffff"
+                stroke-width="1.3"
+                stroke-linejoin="round"
+              />
+            </g>
+          {/each}
+        {/if}
+
+        {#if selectedArrow}
+          <g
+            transform={`translate(${selectedArrow.x} ${selectedArrow.y}) rotate(${selectedArrow.angle}) scale(${unit / scale})`}
+          >
+            <path
+              d="M 9 0 L -5 -5 L -5 5 Z"
+              fill={selectedArrow.color}
+              stroke="#ffffff"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+          </g>
+        {/if}
+
         {#each busMarkers as bus (bus.vehicle_id)}
+          {#if bus.offRoute && bus.routeX !== null && bus.routeY !== null}
+            <line
+              x1={bus.routeX}
+              y1={bus.routeY}
+              x2={bus.rawX}
+              y2={bus.rawY}
+              stroke="var(--color-danger)"
+              stroke-width="2.5"
+              stroke-dasharray="5 4"
+              stroke-linecap="round"
+              opacity="0.9"
+              vector-effect="non-scaling-stroke"
+            />
+          {/if}
+        {/each}
+
+        {#each busMarkers as bus (bus.vehicle_id)}
+          {@const color = bus.offRoute
+            ? 'var(--color-danger)'
+            : bus.outlier
+              ? 'var(--color-warning)'
+              : bus.forward
+                ? 'var(--color-route)'
+                : 'var(--color-direction-back)'}
           <g
             role="button"
             tabindex="0"
-            aria-label={bus.vehicle_id}
+            data-vehicle-id={bus.vehicle_id}
+            aria-label={bus.offRoute ? `${bus.vehicle_id} — ${copy.map.deviation}` : bus.vehicle_id}
             class="cursor-pointer"
             onpointerenter={(event) => {
               if (event.pointerType === 'mouse') {
@@ -696,14 +1016,14 @@
               cy={bus.y}
               r={((bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 10 : 8) * unit) /
                 scale}
-              fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
-              opacity="0.16"
+              fill={color}
+              opacity={bus.offRoute || bus.outlier ? 0.25 : 0.16}
             />
             <circle
               cx={bus.x}
               cy={bus.y}
-              r={((bus.vehicle_id === selectedVehicle ? 6 : 4.5) * unit) / scale}
-              fill={bus.forward ? 'var(--color-route)' : 'var(--color-direction-back)'}
+              r={((bus.vehicle_id === selectedVehicle ? 6 : bus.offRoute ? 5.2 : 4.5) * unit) / scale}
+              fill={color}
               stroke="#ffffff"
               stroke-width={(2 * unit) / scale}
             />
@@ -715,9 +1035,7 @@
             cx={marker.x}
             cy={marker.y}
             r={(11 * unit) / scale}
-            fill={marker.severity === 'critical'
-              ? 'var(--color-danger)'
-              : 'var(--color-warning)'}
+            fill={marker.color}
             opacity="0.12"
           />
           <circle
@@ -725,11 +1043,37 @@
             cy={marker.y}
             r={(7 * unit) / scale}
             fill="none"
-            stroke={marker.severity === 'critical'
-              ? 'var(--color-danger)'
-              : 'var(--color-warning)'}
+            stroke={marker.color}
             stroke-width={(2.5 * unit) / scale}
           />
+        {/each}
+
+        {#each incidentSegments as segment (segment.key)}
+          {#if scale >= 1.8}
+            {@const labelWidth = (segment.label.length * 6 + 16) * (unit / scale)}
+            <g transform={`translate(${segment.x} ${segment.y - (13 * unit) / scale})`}>
+              <rect
+                x={-labelWidth / 2}
+                y={(-8 * unit) / scale}
+                width={labelWidth}
+                height={(16 * unit) / scale}
+                rx={(4 * unit) / scale}
+                fill="var(--color-surface)"
+                stroke={segment.color}
+                stroke-width={(unit * 0.9) / scale}
+              />
+              <text
+                x="0"
+                y="0"
+                text-anchor="middle"
+                dominant-baseline="middle"
+                font-size={(10 * unit) / scale}
+                fill={segment.color}
+              >
+                {segment.label}
+              </text>
+            </g>
+          {/if}
         {/each}
       </g>
     </svg>
@@ -740,8 +1084,10 @@
       >
         <span
           class="h-2 w-2 shrink-0 rounded-full"
-          class:bg-route={selectedBus.forward}
-          class:bg-direction-back={!selectedBus.forward}
+          class:bg-danger={selectedBus.offRoute}
+          class:bg-warning={selectedBus.outlier}
+          class:bg-route={!selectedBus.offRoute && !selectedBus.outlier && selectedBus.forward}
+          class:bg-direction-back={!selectedBus.offRoute && !selectedBus.outlier && !selectedBus.forward}
         ></span>
         <span class="truncate font-semibold text-text">{selectedBus.vehicle_id}</span>
         {#if selectedBus.route_id}
@@ -822,9 +1168,18 @@
       <span class="flex items-center gap-1.5">
         <span class="h-2 w-2 rounded-full bg-direction-back"></span>{copy.map.backward}
       </span>
+      <span class="flex items-center gap-1.5">
+        <svg viewBox="0 0 10 14" class="h-3 w-2.5" aria-hidden="true">
+          <rect x="1" y="0.5" width="8" height="13" rx="2" fill="#111827" stroke="#94a3b8" stroke-width="0.6" />
+          <circle cx="5" cy="4" r="1.3" fill="#ef4444" />
+          <circle cx="5" cy="7" r="1.3" fill="#f59e0b" />
+          <circle cx="5" cy="10" r="1.3" fill="#22c55e" />
+        </svg>
+        {copy.map.trafficLight}
+      </span>
       {#if deviationThresholdM > 0}
         <span class="flex items-center gap-1.5">
-          <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviation}
+          <span class="h-1 w-4 rounded-full bg-danger"></span>{copy.map.deviationSegment}
         </span>
       {/if}
       <span class="hidden w-full text-[10px] leading-snug text-muted/80 sm:block">{copy.map.keyboardHint}</span>

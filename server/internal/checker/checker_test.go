@@ -127,6 +127,33 @@ func TestEventsCarrySegmentAndThreshold(t *testing.T) {
 
 // What-if must actually change detection: with a threshold above the planted
 // 304 m deviation the event disappears and recall drops below one.
+func TestVisualRoadMarkersDoNotAffectQuality(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+		Name:          "roads",
+		BusCount:      20,
+		RouteIDs:      []string{"route-1", "route-5", "route-12"},
+		Events:        []string{"deviation", "accident", "congestion"},
+		IncidentCount: 3,
+		Seed:          42,
+		DurationS:     1200,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if len(groundTruth) != 3 {
+		t.Fatalf("expected 3 incidents, got %d", len(groundTruth))
+	}
+
+	_, _, quality := Check("roads", routes, points, groundTruth, DefaultConfig())
+	if quality.GroundTruth != 1 {
+		t.Fatalf("visual road markers must not count as detectable, got %d", quality.GroundTruth)
+	}
+	if quality.Matched != 1 || quality.Recall != 1 {
+		t.Fatalf("expected the deviation to be matched, got matched=%d recall=%f", quality.Matched, quality.Recall)
+	}
+}
+
 func TestDeviationThresholdChangesDetection(t *testing.T) {
 	routes := loadDemoRoutes(t)
 	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{

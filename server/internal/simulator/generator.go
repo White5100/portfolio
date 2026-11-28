@@ -36,6 +36,12 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	if len(params.Events) == 0 {
 		params.Events = []string{"deviation", "gps_loss", "outlier", "delay"}
 	}
+	if params.IncidentCount <= 0 {
+		params.IncidentCount = len(params.Events)
+	}
+	if params.IncidentCount > 20 {
+		params.IncidentCount = 20
+	}
 	params.GPSIntervalS = clampInt(params.GPSIntervalS, 2, 15, 5)
 	params.DeviationM = clampFloat(params.DeviationM, 50, 1000, 300)
 	params.DeviationS = clampInt(params.DeviationS, 30, 600, 120)
@@ -71,6 +77,13 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 		return nil, nil, fmt.Errorf("no buses requested")
 	}
 	params.BusCount = len(plan)
+	if params.IncidentCount > len(plan) {
+		params.IncidentCount = len(plan)
+	}
+	eventPlan := make([]string, 0, params.IncidentCount)
+	for i := 0; i < params.IncidentCount; i++ {
+		eventPlan = append(eventPlan, params.Events[i%len(params.Events)])
+	}
 
 	perRoute := make(map[string]int, len(routes))
 	for _, route := range plan {
@@ -84,7 +97,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	// A two-minute pre-roll lets every staggered bus publish its first point.
 	base := time.Now().UTC().Add(-2 * time.Minute)
 	points := make([]model.Point, 0, params.BusCount*720)
-	events := make([]model.Event, 0, len(params.Events))
+	events := make([]model.Event, 0, len(eventPlan))
 
 	eventIDs := make(map[string]bool, len(eventBusIDs))
 	for _, id := range eventBusIDs {
@@ -113,10 +126,15 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 
 		vehicleID := fmt.Sprintf("bus-%d", i+1)
 		eventType := ""
-		if i < len(params.Events) {
-			eventType = params.Events[i]
+		if i < len(eventPlan) {
+			eventType = eventPlan[i]
 			if i < len(eventBusIDs) {
 				vehicleID = eventBusIDs[i]
+			} else {
+				for eventIDs[vehicleID] {
+					vehicleID += "-e"
+				}
+				eventIDs[vehicleID] = true
 			}
 		}
 		// Regular bus numbers must not collide with the dedicated event buses
@@ -136,7 +154,7 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 		startTime := base.Add(-time.Duration(index*spacing) * time.Second)
 
 		busPoints, busEvents := simulateBus(
-			vehicleID, route.ID, routePoints, total, stopDistances,
+			vehicleID, route.ID, routePoints, total, route.Stops, stopDistances,
 			startTime, params, eventType, rng,
 		)
 		points = append(points, busPoints...)
@@ -175,6 +193,7 @@ func simulateBus(
 	vehicleID, routeID string,
 	route []geo.Pt,
 	total float64,
+	stops []model.Stop,
 	stopDistances []float64,
 	start time.Time,
 	params model.ScenarioParams,
@@ -205,6 +224,12 @@ func simulateBus(
 		delayStart = int(0.05 * tripDuration)
 	}
 	delayEnd := delayStart + params.DelayS
+	incidentStart := int(0.55 * tripDuration)
+	incidentDuration := 300
+	if eventType == "congestion" {
+		incidentDuration = 600
+	}
+	incidentEnd := incidentStart + incidentDuration
 
 	distance := 0.0
 	target = 0.0
@@ -392,53 +417,83 @@ func simulateBus(
 
 	switch eventType {
 	case "deviation":
+		deviationTS := start.Add(time.Duration(deviationStart) * time.Second)
 		events = append(events, model.Event{
 			Type:         "deviation",
 			VehicleID:    vehicleID,
-			StartTS:      start.Add(time.Duration(deviationStart) * time.Second),
+			StartTS:      deviationTS,
 			EndTS:        start.Add(time.Duration(deviationEnd) * time.Second),
 			DurationS:    deviationEnd - deviationStart,
 			MaxDistanceM: params.DeviationM,
+			Segment:      eventSegment(routeID, route, stops, points, deviationTS),
 			Severity:     "critical",
 			GroundTruth:  true,
 			Explanation:  fmt.Sprintf("Заложенный сход с маршрута на %.0f м в течение %d с", params.DeviationM, params.DeviationS),
 			Evidence:     map[string]any{"source": "generator", "event": "deviation", "deviation_m": params.DeviationM, "deviation_s": params.DeviationS},
 		})
 	case "gps_loss":
+		gpsTS := start.Add(time.Duration(gpsStart) * time.Second)
 		events = append(events, model.Event{
 			Type:        "gps_loss",
 			VehicleID:   vehicleID,
-			StartTS:     start.Add(time.Duration(gpsStart) * time.Second),
+			StartTS:     gpsTS,
 			EndTS:       start.Add(time.Duration(gpsEnd) * time.Second),
 			DurationS:   gpsEnd - gpsStart,
+			Segment:     eventSegment(routeID, route, stops, points, gpsTS),
 			Severity:    "critical",
 			GroundTruth: true,
 			Explanation: fmt.Sprintf("Заложенная потеря GPS на %d с", params.GPSLossS),
 			Evidence:    map[string]any{"source": "generator", "event": "gps_loss", "gps_loss_s": params.GPSLossS},
 		})
 	case "outlier":
+		outlierTS := start.Add(time.Duration(outlierStart) * time.Second)
 		events = append(events, model.Event{
 			Type:        "outlier",
 			VehicleID:   vehicleID,
-			StartTS:     start.Add(time.Duration(outlierStart) * time.Second),
+			StartTS:     outlierTS,
 			EndTS:       start.Add(time.Duration(outlierEnd) * time.Second),
 			DurationS:   outlierEnd - outlierStart,
+			Segment:     eventSegment(routeID, route, stops, points, outlierTS),
 			Severity:    "warning",
 			GroundTruth: true,
 			Explanation: fmt.Sprintf("Заложенные выбросы координат на %.0f м", params.OutlierM),
 			Evidence:    map[string]any{"source": "generator", "event": "outlier", "outlier_m": params.OutlierM},
 		})
 	case "delay":
+		delayTS := start.Add(time.Duration(delayStart) * time.Second)
 		events = append(events, model.Event{
 			Type:        "delay",
 			VehicleID:   vehicleID,
-			StartTS:     start.Add(time.Duration(delayStart) * time.Second),
+			StartTS:     delayTS,
 			EndTS:       start.Add(time.Duration(delayEnd+1800) * time.Second),
 			DurationS:   params.DelayS + 1800,
+			Segment:     eventSegment(routeID, route, stops, points, delayTS),
 			Severity:    "critical",
 			GroundTruth: true,
 			Explanation: fmt.Sprintf("Заложенное опоздание %d с на остановке", params.DelayS),
 			Evidence:    map[string]any{"source": "generator", "event": "delay", "delay_s": params.DelayS},
+		})
+	case "accident", "congestion":
+		incidentTS := start.Add(time.Duration(incidentStart) * time.Second)
+		severity := "warning"
+		explanation := fmt.Sprintf("Пробка на участке маршрута (%d с)", incidentDuration)
+		if eventType == "accident" {
+			severity = "critical"
+			explanation = "Дорожный инцидент: авария на участке маршрута"
+		}
+		events = append(events, model.Event{
+			Type:        eventType,
+			VehicleID:   vehicleID,
+			StartTS:     incidentTS,
+			EndTS:       start.Add(time.Duration(incidentEnd) * time.Second),
+			DurationS:   incidentDuration,
+			Cause:       eventType,
+			Segment:     eventSegment(routeID, route, stops, points, incidentTS),
+			Severity:    severity,
+			GroundTruth: true,
+			VisualOnly:  true,
+			Explanation: explanation,
+			Evidence:    map[string]any{"source": "generator", "event": eventType, "visual_only": true},
 		})
 	}
 
@@ -451,4 +506,63 @@ func toGeo(pairs [][2]float64) []geo.Pt {
 		result = append(result, geo.Pt{Lon: pair[0], Lat: pair[1]})
 	}
 	return result
+}
+
+// eventSegment pins an event to the planned route so the map can highlight the
+// affected stretch instead of only the bus marker.
+func eventSegment(routeID string, routePoints []geo.Pt, stops []model.Stop, points []model.Point, at time.Time) map[string]any {
+	if len(routePoints) == 0 {
+		return nil
+	}
+	reference := routePoints[len(routePoints)/2]
+	bestDelta := time.Duration(math.MaxInt64)
+	for _, point := range points {
+		delta := point.TS.Sub(at)
+		if delta < 0 {
+			delta = -delta
+		}
+		if delta < bestDelta {
+			bestDelta = delta
+			reference = geo.Pt{Lon: point.Lon, Lat: point.Lat}
+		}
+	}
+
+	distance, index := geo.DistanceToRouteMeters(routePoints, reference)
+	fromStop := nearestStopName(stops, reference)
+	ahead := index + 6
+	if ahead >= len(routePoints) {
+		ahead = len(routePoints) - 1
+	}
+	toStop := nearestStopName(stops, routePoints[ahead])
+	if toStop == fromStop {
+		toStop = ""
+	}
+
+	segment := map[string]any{
+		"route_id":      routeID,
+		"segment_index": index,
+		"distance_m":    math.Round(distance),
+		"lon":           reference.Lon,
+		"lat":           reference.Lat,
+	}
+	if fromStop != "" {
+		segment["from_stop"] = fromStop
+	}
+	if toStop != "" {
+		segment["to_stop"] = toStop
+	}
+	return segment
+}
+
+func nearestStopName(stops []model.Stop, point geo.Pt) string {
+	bestDistance := math.Inf(1)
+	bestName := ""
+	for _, stop := range stops {
+		distance := geo.HaversineMeters(geo.Pt{Lon: stop.Lon, Lat: stop.Lat}, point)
+		if distance < bestDistance {
+			bestDistance = distance
+			bestName = stop.Name
+		}
+	}
+	return bestName
 }
