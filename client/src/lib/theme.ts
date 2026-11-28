@@ -1,10 +1,10 @@
-// Переключение темы: экран схлопывается с краёв в точку по центру, а новая
-// тема проявляется из-под него без блюра.
+// Переключение темы: волнистый фронт идёт со всех четырёх краёв к центру и
+// сходится в точку, открывая новую тему.
 //
-// View Transitions снимают «до» и «после». Старый слой кладём сверху (см.
-// app.css), ужимаем его к центру и скругляем углы — он «сворачивается» в точку.
-// Новый слой не анимируем вовсе: он появляется сразу резким, поэтому после
-// перехода на странице не остаётся ни blur, ни filter.
+// Клип старого слоя — замкнутый многоугольник вокруг центра с синусоидальной
+// кромкой. Радиус уменьшается до нуля, амплитуда волны растёт к центру, фаза
+// чуть проворачивается. Масштаба и блюра нет ни в одном кадре, поэтому после
+// перехода на странице не остаётся ни filter, ни остаточного размытия.
 
 export type Theme = 'light' | 'dark';
 
@@ -25,6 +25,38 @@ export function applyTheme(theme: Theme): void {
   }
 }
 
+function waveFrames(): Keyframe[] {
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  // Стартовый радиус должен перекрывать углы экрана.
+  const startRadius = Math.hypot(cx, cy) * 1.2;
+  const steps = 24;
+  const vertices = 72;
+  const waves = 6;
+  const frames: Keyframe[] = [];
+
+  for (let step = 0; step <= steps; step += 1) {
+    const progress = step / steps;
+    const radius = startRadius * (1 - progress) ** 1.15;
+    // К центру волна становится заметнее, а фронт слегка проворачивается.
+    const amplitude = 0.022 + 0.075 * progress;
+    const phase = -0.9 * progress;
+    const points: string[] = [];
+
+    for (let index = 0; index < vertices; index += 1) {
+      const angle = (index / vertices) * Math.PI * 2;
+      const r = radius * (1 + amplitude * Math.sin(angle * waves + phase));
+      points.push(
+        `${(cx + Math.cos(angle) * r).toFixed(1)}px ${(cy + Math.sin(angle) * r).toFixed(1)}px`,
+      );
+    }
+
+    frames.push({ clipPath: `polygon(${points.join(', ')})` });
+  }
+
+  return frames;
+}
+
 export function toggleTheme(): void {
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
   const apply = (): void => applyTheme(next);
@@ -37,22 +69,11 @@ export function toggleTheme(): void {
 
   const transition = doc.startViewTransition(apply);
   void transition.ready.then(() => {
-    // Сжатие в точку: масштаб уходит почти в ноль, углы скругляются, к концу
-    // слой растворяется. Блюра нет ни в одном кадре.
-    document.documentElement.animate(
-      [
-        { offset: 0, transform: 'scale(1)', borderRadius: '0px', opacity: 1 },
-        { offset: 0.35, transform: 'scale(0.82)', borderRadius: '8%', opacity: 0.98 },
-        { offset: 0.7, transform: 'scale(0.44)', borderRadius: '26%', opacity: 0.8 },
-        { offset: 0.9, transform: 'scale(0.14)', borderRadius: '44%', opacity: 0.4 },
-        { offset: 1, transform: 'scale(0.02)', borderRadius: '50%', opacity: 0 },
-      ],
-      {
-        duration: 820,
-        easing: 'cubic-bezier(.45, 0, .55, 1)',
-        fill: 'both',
-        pseudoElement: '::view-transition-old(root)',
-      },
-    );
+    document.documentElement.animate(waveFrames(), {
+      duration: 900,
+      easing: 'linear',
+      fill: 'both',
+      pseudoElement: '::view-transition-old(root)',
+    });
   });
 }
