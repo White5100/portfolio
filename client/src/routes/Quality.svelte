@@ -17,6 +17,9 @@
     loading = true;
     try {
       const scenarios = await api.scenarios();
+      scenarios.sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
       if (scenarios.length > 0) {
         scenario = scenarios[0];
         quality = await api.quality(scenario.id);
@@ -26,7 +29,7 @@
       }
     } catch (caught) {
       useMock();
-      error = `API недоступен: ${errorMessage(caught)}. Показан демо-результат.`;
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}. ${copy.quality.apiFallback}`;
     } finally {
       loading = false;
     }
@@ -78,7 +81,7 @@
       {copy.common.loading}
     </div>
   {:else if !quality || !scenario}
-    <EmptyState title={copy.common.empty} hint="Сначала создайте сценарий." />
+    <EmptyState title={copy.common.empty} hint={copy.quality.noScenario} />
   {:else}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Metric label={copy.quality.precision} value={quality.precision.toFixed(2)} tone={quality.precision >= 0.9 ? 'success' : 'warning'} />

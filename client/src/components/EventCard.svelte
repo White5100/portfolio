@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { eventLabels, severityLabels } from '../lib/i18n';
+  import { copy, eventLabels, severityLabels } from '../lib/i18n';
   import type { EventItem } from '../lib/types';
 
   let { event }: { event: EventItem } = $props();
@@ -35,12 +35,12 @@
   </div>
   <p class="mt-2 text-xs leading-relaxed text-muted">{event.explanation}</p>
   <div class="mt-2 flex flex-wrap gap-2 text-[11px] text-muted">
-    <span>{event.duration_s} с</span>
+    <span>{event.duration_s} {copy.common.seconds}</span>
     {#if event.max_distance_m > 0}
-      <span>{Math.round(event.max_distance_m)} м</span>
+      <span>{Math.round(event.max_distance_m)} {copy.common.meters}</span>
     {/if}
     {#if event.ground_truth}
-      <span class="text-accent">ground truth</span>
+      <span class="text-accent">{copy.common.groundTruth}</span>
     {/if}
   </div>
 </article>

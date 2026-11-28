@@ -1,5 +1,6 @@
 <script lang="ts">
   import Shell from './components/Shell.svelte';
+  import { copy } from './lib/i18n';
   import { router, tripIDFromPath } from './lib/router.svelte';
   import LiveMap from './routes/LiveMap.svelte';
   import Quality from './routes/Quality.svelte';
@@ -23,9 +24,9 @@
     <Reports />
   {:else}
     <div class="rounded-lg border border-border bg-surface p-8 text-center">
-      <p class="text-sm text-text">Страница не найдена</p>
+      <p class="text-sm text-text">{copy.common.notFound}</p>
       <a class="mt-2 inline-block text-xs text-accent hover:underline" href="#/">
-        На Live-карту
+        {copy.common.backToMap}
       </a>
     </div>
   {/if}

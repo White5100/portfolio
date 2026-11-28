@@ -18,6 +18,15 @@ export const copy = {
     fail: 'Незачёт',
     all: 'Все',
     close: 'Закрыть',
+    notFound: 'Страница не найдена',
+    backToMap: 'На Live-карту',
+    seconds: 'с',
+    meters: 'м',
+    minutes: 'мин',
+    speed: 'Скорость',
+    kmh: 'км/ч',
+    groundTruth: 'ground truth',
+    apiUnavailable: 'API недоступен',
   },
   live: {
     title: 'Live-карта',
@@ -33,6 +42,12 @@ export const copy = {
     scenario: 'Сценарий',
     points: 'точек',
     groundTruth: 'заложено',
+    openTrip: 'Открыть рейс',
+    selectHint: 'Нажмите на событие или автобус, чтобы увидеть детали.',
+    addEventHint: 'Запустите сценарий или добавьте событие.',
+    apiFallback: 'Показан демо-режим.',
+    generateFailed: 'Не удалось сгенерировать',
+    localDemo: 'Показан локальный демо-сценарий.',
   },
   scenario: {
     title: 'Сценарий',
@@ -46,6 +61,9 @@ export const copy = {
     creating: 'Создаём…',
     created: 'Сценарий создан',
     openLive: 'Открыть Live-карту',
+    hint1:
+      'Сценарий создаёт точки и ground truth на сервере. После создания откройте Live-карту: автобусы поедут по маршрутам.',
+    hint2: 'Для демо используйте 100 автобусов, 3 маршрута и 4 события.',
   },
   trip: {
     title: 'Рейс',
@@ -59,6 +77,8 @@ export const copy = {
     eventsCount: 'Событий',
     onTime: 'В допуске',
     noTrip: 'Рейс не найден',
+    noTripHint: 'Вернитесь на Live-карту и выберите автобус.',
+    apiFallback: 'Показан демо-рейс.',
   },
   quality: {
     title: 'Качество',
@@ -78,6 +98,8 @@ export const copy = {
     status: 'Статус',
     found: 'Найдено',
     notFound: 'Пропущено',
+    noScenario: 'Сначала создайте сценарий.',
+    apiFallback: 'Показан демо-результат.',
   },
   reports: {
     title: 'Отчёты',
@@ -92,6 +114,8 @@ export const copy = {
     delay: 'Опоздание',
     deviation: 'Сход',
     noData: 'Нет рейсов. Сначала создайте сценарий.',
+    noScenario: 'Создайте сценарий и запустите проверку.',
+    apiFallback: 'Показан демо-отчёт.',
   },
   map: {
     legend: 'Легенда',
@@ -101,6 +125,7 @@ export const copy = {
     stop: 'Остановка',
     bus: 'Автобус',
     offline: 'Локальная карта, без внешних тайлов',
+    ariaLabel: 'Карта маршрутов',
   },
 };
 
