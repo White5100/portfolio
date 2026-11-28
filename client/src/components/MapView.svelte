@@ -119,9 +119,23 @@
   }
 
   const SPRITE = { x: 5760, y: 2314, w: 15, h: 9 };
+  // Lower-detail z12 frame fill so a tall phone viewport never shows empty
+  // background above and below the wide city bbox.
+  const WIDE = { x: 2878, y: 1153, w: 12, h: 14, zoom: 12 };
   // Higher-detail z14 patch of central Surgut drawn over the z13 basemap.
   // It is prefetched at build time, so the demo still needs no network tiles.
   const DETAIL = { x: 11524, y: 4632, w: 17, h: 14, zoom: 14 };
+
+  const wide = $derived.by(() => {
+    const scale = VIEW_W / view.width;
+    const k = 2 ** (ZOOM - WIDE.zoom);
+    return {
+      x: (WIDE.x * TILE * k - view.minX) * scale,
+      y: (WIDE.y * TILE * k - view.minY) * scale,
+      width: WIDE.w * TILE * k * scale,
+      height: WIDE.h * TILE * k * scale,
+    };
+  });
 
   const sprite = $derived.by(() => {
     const scale = VIEW_W / view.width;
@@ -537,6 +551,16 @@
       <rect width={VIEW_W} height={VIEW_H} fill="var(--color-map-bg)" />
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
         <g style="filter:saturate(0.4) contrast(0.96) brightness(1.03)">
+          {#if frameW < 900}
+            <image
+              href="/map/surgut-wide.webp"
+              x={wide.x}
+              y={wide.y}
+              width={wide.width}
+              height={wide.height}
+              preserveAspectRatio="none"
+            />
+          {/if}
           <image
             href="/map/surgut-network.webp"
             x={sprite.x}
