@@ -6,6 +6,7 @@
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy, eventLabels } from '../lib/i18n';
+  import { isBusy } from '../lib/ui-busy';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
   import type { EventItem, Point, Route, Scenario } from '../lib/types';

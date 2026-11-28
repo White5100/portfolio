@@ -8,6 +8,8 @@
 // перехода может подтормозить. Если это мешает — следующий шаг в облегчении
 // карты (canvas вместо SVG), а не в упрощении контура.
 
+import { markBusy } from './ui-busy';
+
 export type Theme = 'light' | 'dark';
 
 type ViewTransitionDoc = Document & {
@@ -64,6 +66,10 @@ export function toggleTheme(): void {
     applyTheme(next);
     return;
   }
+
+  // Пока идёт переход, живая карта не обновляется: её тик занимает ~250 мс и
+  // попадает ровно в середину волны.
+  markBusy(900);
 
   const transition = doc.startViewTransition(() => applyTheme(next));
   void transition.ready.then(() => {
