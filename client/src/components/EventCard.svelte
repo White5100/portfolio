@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { copy, eventLabels, severityLabels } from '../lib/i18n';
+  import { causeLabels, copy, eventLabels, severityLabels } from '../lib/i18n';
   import type { EventItem } from '../lib/types';
 
   let { event }: { event: EventItem } = $props();
@@ -26,6 +26,7 @@
   const thresholdM = $derived(
     typeof event.evidence?.threshold_m === 'number' ? event.evidence.threshold_m : 0,
   );
+  const causeLabel = $derived(event.cause ? (causeLabels[event.cause] ?? event.cause) : '');
   const time = $derived(
     new Date(event.start_ts).toLocaleTimeString('ru-RU', {
       hour: '2-digit',
@@ -56,6 +57,11 @@
       <span class="text-accent">{copy.common.groundTruth}</span>
     {/if}
   </div>
+  {#if causeLabel}
+    <div class="mt-1 text-[11px] text-accent">
+      {copy.common.cause}: {causeLabel}
+    </div>
+  {/if}
   {#if segmentLabel || thresholdM > 0}
     <div class="mt-1 flex flex-wrap gap-2 text-[11px] text-muted">
       {#if segmentLabel}

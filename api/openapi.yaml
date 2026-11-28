@@ -591,6 +591,11 @@ components:
         type:
           type: string
           enum: [deviation, gps_loss, outlier, missed_stop, delay, wrong_order]
+        cause:
+          type: string
+          description: |
+            Root cause chosen by the checker: shortcut or detour for a deviation,
+            gps_gap, gps_outlier, schedule.
         vehicle_id:
           type: string
         start_ts:

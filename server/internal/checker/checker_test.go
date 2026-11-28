@@ -157,3 +157,34 @@ func TestDeviationThresholdChangesDetection(t *testing.T) {
 		t.Fatalf("expected recall below 1 after relaxing the threshold, got %.2f", loose.Recall)
 	}
 }
+
+// The card must name the root cause, not just the event type.
+func TestEventsCarryCause(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+		Name:      "cause",
+		BusCount:  100,
+		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
+		Seed:      42,
+		DurationS: 3600,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	_, events, _ := Check("cause", routes, points, groundTruth, DefaultConfig())
+	seen := map[string]string{}
+	for _, event := range events {
+		if event.Cause == "" {
+			t.Fatalf("%s event for %s has no cause", event.Type, event.VehicleID)
+		}
+		seen[event.Type] = event.Cause
+	}
+	if seen["deviation"] != "detour" && seen["deviation"] != "shortcut" {
+		t.Fatalf("unexpected deviation cause: %q", seen["deviation"])
+	}
+	if seen["gps_loss"] != "gps_gap" {
+		t.Fatalf("unexpected gps_loss cause: %q", seen["gps_loss"])
+	}
+}

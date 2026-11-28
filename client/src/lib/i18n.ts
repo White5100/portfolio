@@ -39,6 +39,7 @@ export const copy = {
     apiUnavailable: 'API недоступен',
     segment: 'Участок',
     threshold: 'Порог',
+    cause: 'Причина',
   },
   live: {
     title: 'Live-карта',
@@ -173,6 +174,14 @@ export const eventLabels: Record<string, string> = {
   missed_stop: 'Пропуск остановки',
   delay: 'Опоздание',
   wrong_order: 'Нарушение порядка',
+};
+
+export const causeLabels: Record<string, string> = {
+  shortcut: 'Срез маршрута',
+  detour: 'Объезд',
+  gps_gap: 'Потеря сигнала',
+  gps_outlier: 'Выброс координат',
+  schedule: 'Нарушение графика',
 };
 
 export const severityLabels: Record<string, string> = {

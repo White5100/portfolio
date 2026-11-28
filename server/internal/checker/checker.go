@@ -137,6 +137,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		}
 		event := model.Event{
 			Type:         "outlier",
+			Cause:        "gps_outlier",
 			VehicleID:    vehicleID,
 			StartTS:      run[0].TS,
 			EndTS:        run[len(run)-1].TS,
@@ -227,6 +228,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		if !firstDelay.IsZero() {
 			events = append(events, model.Event{
 				Type:        "delay",
+				Cause:       "schedule",
 				VehicleID:   vehicleID,
 				StartTS:     firstDelay,
 				EndTS:       lastDelay,
@@ -265,15 +267,26 @@ func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg
 	var start time.Time
 	var maxDistance float64
 	var segment int
+	var entrySegment int
+	var travelled float64
+	var last geo.Pt
+	cumulative := geo.CumulativeLengths(route)
 	critical := false
 	var result *model.Event
 
-	closeEvent := func(end time.Time) {
+	closeEvent := func(end time.Time, exitSegment int) {
 		if !active {
 			return
 		}
 		duration := int(end.Sub(start).Seconds())
 		if duration >= cfg.DeviationMinDurationS {
+			// A shortcut covers less ground than the route stretch it skips;
+			// a detour (a loop, a turn-around, a parallel street) covers more.
+			cause := "detour"
+			routeGap := math.Abs(cumulativeAt(cumulative, exitSegment) - cumulativeAt(cumulative, entrySegment))
+			if routeGap > 0 && travelled < routeGap*0.9 {
+				cause = "shortcut"
+			}
 			event := model.Event{
 				Type:         "deviation",
 				VehicleID:    vehicleID,
@@ -281,6 +294,7 @@ func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg
 				EndTS:        end,
 				DurationS:    duration,
 				MaxDistanceM: maxDistance,
+				Cause:        cause,
 				Segment:      map[string]any{"segment_index": segment},
 				Severity:     "warning",
 				Detected:     true,
@@ -296,23 +310,30 @@ func detectDeviation(vehicleID string, route []geo.Pt, points []model.Point, cfg
 	}
 
 	for _, point := range points {
-		distance, segmentIndex := geo.DistanceToRouteMeters(route, geo.Pt{Lon: point.Lon, Lat: point.Lat})
+		position := geo.Pt{Lon: point.Lon, Lat: point.Lat}
+		distance, segmentIndex := geo.DistanceToRouteMeters(route, position)
 		if distance > cfg.DeviationThresholdM {
 			if !active {
 				active = true
 				start = point.TS
 				maxDistance = distance
 				segment = segmentIndex
+				entrySegment = segmentIndex
+				travelled = 0
+				last = position
+			} else {
+				travelled += geo.HaversineMeters(last, position)
+				last = position
 			}
 			if distance > maxDistance {
 				maxDistance = distance
 			}
 		} else if active && distance < cfg.DeviationThresholdM/2 {
-			closeEvent(point.TS)
+			closeEvent(point.TS, segmentIndex)
 		}
 	}
 	if active {
-		closeEvent(points[len(points)-1].TS)
+		closeEvent(points[len(points)-1].TS, entrySegment)
 	}
 	return result, critical
 }
@@ -326,6 +347,7 @@ func detectGPSLoss(vehicleID string, points []model.Point, cfg Config) []model.E
 		}
 		event := model.Event{
 			Type:        "gps_loss",
+			Cause:       "gps_gap",
 			VehicleID:   vehicleID,
 			StartTS:     points[i-1].TS,
 			EndTS:       points[i].TS,
@@ -473,6 +495,21 @@ func matchQuality(scenarioID string, groundTruth, detected []model.Event) model.
 func overlaps(detected, truth model.Event) bool {
 	window := 2 * time.Minute
 	return !detected.EndTS.Before(truth.StartTS.Add(-window)) && !detected.StartTS.After(truth.EndTS.Add(window))
+}
+
+// cumulativeAt returns the route distance at a segment index, clamped to the
+// polyline so a bad index can never panic.
+func cumulativeAt(cumulative []float64, segment int) float64 {
+	if len(cumulative) == 0 {
+		return 0
+	}
+	if segment < 0 {
+		return cumulative[0]
+	}
+	if segment >= len(cumulative) {
+		return cumulative[len(cumulative)-1]
+	}
+	return cumulative[segment]
 }
 
 func toGeo(pairs [][2]float64) []geo.Pt {
