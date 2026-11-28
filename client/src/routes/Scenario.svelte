@@ -525,6 +525,7 @@
               class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
               type="number"
               min="60"
+              max="21600"
               step="60"
               bind:value={duration}
             />
