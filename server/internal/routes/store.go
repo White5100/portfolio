@@ -113,6 +113,12 @@ func (s *Store) SeedFromDir(ctx context.Context, dir string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("list route files: %w", err)
 	}
+	// A directory without route files used to seed nothing and still report
+	// success, so a wrong DEMO_ROUTES_DIR left stale data in the database while
+	// the operator believed the demo was reseeded.
+	if len(files) == 0 {
+		return 0, fmt.Errorf("no route files in %q: check DEMO_ROUTES_DIR (local runs default to ../demo/routes from server/)", dir)
+	}
 	seeded := 0
 	for _, file := range files {
 		content, err := os.ReadFile(file)
