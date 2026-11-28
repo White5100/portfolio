@@ -16,8 +16,8 @@ import type {
 
 const base = '/api';
 // A screen must not stay in "loading" forever when a service accepts the
-// connection and never answers.
-const REQUEST_TIMEOUT_MS = 15_000;
+// connection and never answers. Exposed so tests do not wait 15 seconds.
+export const apiConfig = { timeoutMs: 15_000 };
 
 /** API failure with the HTTP status and the machine-readable error code. */
 export class ApiError extends Error {
@@ -36,7 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => {
     controller.abort(new DOMException('Request timed out', 'TimeoutError'));
-  }, REQUEST_TIMEOUT_MS);
+  }, apiConfig.timeoutMs);
   // A caller signal (for example the polling canceller) still aborts the
   // request, while the timeout prevents an endless wait on its own.
   const external = init?.signal;
@@ -84,7 +84,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
  * `fetch` directly. */
 export async function loadTrafficLights(): Promise<TrafficLight[]> {
   const response = await fetch('/data/traffic-lights.json', {
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(apiConfig.timeoutMs),
   });
   if (!response.ok) {
     return [];
