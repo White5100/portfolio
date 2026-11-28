@@ -12,15 +12,21 @@ ENV_FILE="${ENV_FILE:-$REPO_DIR/.env}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 COMPOSE_PARALLEL_LIMIT="${COMPOSE_PARALLEL_LIMIT:-1}"
 
-if [ -z "${COMPOSE_FILE:-}" ]; then
-  if [ -f "$REPO_DIR/deploy/docker-compose.prod.yml" ]; then
+log() { printf '%s routeproof-deploy: %s\n' "$(date -Is)" "$*"; }
+
+resolve_compose() {
+  if [ -n "${COMPOSE_FILE:-}" ]; then
+    return
+  fi
+  if [ -f /etc/routeproof/docker-compose.prod.yml ]; then
+    COMPOSE_FILE=/etc/routeproof/docker-compose.prod.yml
+  elif [ -f "$REPO_DIR/deploy/docker-compose.prod.yml" ]; then
     COMPOSE_FILE="$REPO_DIR/deploy/docker-compose.prod.yml"
   else
-    COMPOSE_FILE="/etc/routeproof/docker-compose.prod.yml"
+    log "no production compose override found"
+    exit 1
   fi
-fi
-
-log() { printf '%s routeproof-deploy: %s\n' "$(date -Is)" "$*"; }
+}
 
 exec 9>/run/routeproof-deploy.lock
 if ! flock -n 9; then
@@ -53,10 +59,12 @@ REMOTE="$(git rev-parse "origin/$BRANCH")"
 
 if [ "$LOCAL" = "$REMOTE" ] && [ "${FORCE_DEPLOY:-0}" != "1" ]; then
   log "already at $LOCAL, ensuring the stack is up"
+  resolve_compose
   compose up -d --remove-orphans
 else
   log "deploying $REMOTE (current $LOCAL)"
   git reset --hard "origin/$BRANCH"
+  resolve_compose
   export VERSION
   export COMMIT
   VERSION="$(git describe --tags --always 2>/dev/null || echo 0.1.0)"
