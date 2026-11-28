@@ -98,8 +98,13 @@ systemctl enable routeproof-deploy.timer
 
 log "installed; forcing the first deploy"
 systemctl set-environment FORCE_DEPLOY=1
-systemctl start routeproof-deploy.service
+deploy_rc=0
+systemctl start routeproof-deploy.service || deploy_rc=$?
 systemctl unset-environment FORCE_DEPLOY
+if [ "$deploy_rc" -ne 0 ]; then
+  log "first deploy failed with code $deploy_rc"
+  exit "$deploy_rc"
+fi
 
 if [ "$DEPLOY_NOW" = "1" ]; then
   systemctl status routeproof-deploy.service --no-pager --lines=20 || true
