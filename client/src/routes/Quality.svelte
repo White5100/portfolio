@@ -3,7 +3,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
-  import { copy, eventLabels } from '../lib/i18n';
+  import { busLabel, copy, eventLabels } from '../lib/i18n';
   import type { EventItem, Quality, Scenario, Trip } from '../lib/types';
 
   let quality = $state<Quality | null>(null);
@@ -201,7 +201,7 @@
             {#each detectableTruth as event}
               <tr class="border-b border-border/60 last:border-0">
                 <td class="px-4 py-2 text-text">{eventLabels[event.type] ?? event.type}</td>
-                <td class="px-4 py-2 text-muted">{event.vehicle_id}</td>
+                <td class="px-4 py-2 text-muted">{busLabel(event.vehicle_id)}</td>
                 <td class="px-4 py-2 text-muted">{time(event.start_ts)}</td>
                 <td class="px-4 py-2">
                   {#if isDetected(event)}
@@ -231,7 +231,7 @@
           {#each visualTruth as event}
             <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs">
               <span class="text-text">{eventLabels[event.type] ?? event.type}</span>
-              <span class="text-muted">{event.vehicle_id}</span>
+              <span class="text-muted">{busLabel(event.vehicle_id)}</span>
               <span class="rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-[10px] text-warning">
                 {copy.quality.visualBadge}
               </span>
