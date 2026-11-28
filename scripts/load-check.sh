@@ -51,7 +51,7 @@ percentile() {
 measure() {
   # $1 = url, $2 = файл, $3 = всего запросов
   : > "$2"
-  seq 1 "$3" | xargs -P "$CONCURRENCY" -I{} sh -c \
+  awk -v n="$3" 'BEGIN { for (i = 1; i <= n; i++) print i }' | xargs -P "$CONCURRENCY" -I{} sh -c \
     'curl -s $CURL_FLAGS -o /dev/null -w "%{time_total}\n" -m 30 "$1"' _ "$1" >> "$2"
 }
 
