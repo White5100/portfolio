@@ -12,7 +12,7 @@
   }
 </script>
 
-<div class="min-h-dvh bg-bg text-text">
+<div class="flex min-h-dvh flex-col bg-bg text-text">
   <a
     href="#content"
     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:text-accent focus:shadow"
@@ -20,7 +20,7 @@
     {copy.common.skipToContent}
   </a>
   <TopBar />
-  <div class="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-3 py-4 lg:flex-row lg:px-6">
+  <div class="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-3 py-4 lg:flex-row lg:px-6">
     <SideNav />
     <main id="content" class="min-w-0 flex-1 pb-10">
       {@render children()}
@@ -28,10 +28,27 @@
   </div>
   <footer class="border-t border-border bg-surface">
     <div
-      class="mx-auto flex w-full max-w-[1600px] flex-col gap-2 px-3 py-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between lg:px-6"
+      class="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-3 py-5 text-xs text-muted sm:flex-row sm:items-start sm:justify-between lg:px-6"
     >
-      <p>{copy.footer.note}</p>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div class="space-y-1">
+        <p class="font-medium text-text">{copy.footer.team}</p>
+        <p>{copy.footer.note}</p>
+        <p>{copy.footer.lead}, {copy.footer.role}</p>
+      </div>
+      <div class="space-y-1">
+        <p class="font-medium text-text">{copy.footer.contacts}</p>
+        <p>
+          <a class="underline underline-offset-2 hover:text-accent" href="tel:+79963295009"
+            >+7 996 329-50-09</a
+          >
+        </p>
+        <p>
+          <a class="underline underline-offset-2 hover:text-accent" href="mailto:niktar411@yandex.ru"
+            >niktar411@yandex.ru</a
+          >
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
         <a
           class="underline underline-offset-2 hover:text-accent"
           href="https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md"

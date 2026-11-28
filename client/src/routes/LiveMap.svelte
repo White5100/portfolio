@@ -19,6 +19,8 @@
   let error = $state('');
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
+  let query = $state('');
+  let routeFilter = $state('');
 
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -26,6 +28,14 @@
     buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
   );
   const eventCount = $derived(events.length);
+  const filteredBuses = $derived(
+    buses.filter((bus) => {
+      const search = query.trim().toLowerCase();
+      const matchesSearch = search === '' || bus.vehicle_id.toLowerCase().includes(search);
+      const matchesRoute = routeFilter === '' || bus.route_id === routeFilter;
+      return matchesSearch && matchesRoute;
+    }),
+  );
 
   onMount(() => {
     void load();
@@ -215,7 +225,45 @@
         />
       </div>
 
-      <MapView {routes} {buses} {events} height="560px" />
+      <div class="rounded-xl border border-border bg-surface p-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="min-w-0 flex-1">
+            <span class="sr-only">{copy.filters.search}</span>
+            <input
+              class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="search"
+              placeholder={copy.filters.placeholder}
+              bind:value={query}
+            />
+          </label>
+          <label>
+            <span class="sr-only">{copy.filters.allRoutes}</span>
+            <select
+              class="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              bind:value={routeFilter}
+            >
+              <option value="">{copy.filters.allRoutes}</option>
+              {#each routes as route (route.id)}
+                <option value={route.id}>{route.name}</option>
+              {/each}
+            </select>
+          </label>
+          <span class="text-xs text-muted tabular-nums">
+            {filteredBuses.length} / {buses.length}
+          </span>
+        </div>
+      </div>
+
+      <MapView
+        {routes}
+        buses={filteredBuses}
+        {events}
+        height="560px"
+        {selectedVehicle}
+        onselect={(vehicleID) => {
+          selectedVehicle = vehicleID;
+        }}
+      />
     </div>
 
     <aside class="space-y-3">
@@ -281,7 +329,7 @@
             <span class="text-text">{scenario.id}</span>
           </div>
           <div class="mt-1 flex justify-between gap-2">
-            <span>Seed</span>
+            <span>{copy.common.seedLabel}</span>
             <span class="text-text">{scenario.seed}</span>
           </div>
           <div class="mt-1 flex flex-wrap gap-1">

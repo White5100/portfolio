@@ -181,6 +181,29 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "no matching routes")
 		return
 	}
+	if len(params.BusCounts) > 0 {
+		total := 0
+		for _, route := range selected {
+			count := params.BusCounts[route.ID]
+			if count < 0 {
+				count = 0
+			}
+			if count > 500 {
+				count = 500
+			}
+			params.BusCounts[route.ID] = count
+			total += count
+		}
+		if total == 0 {
+			httpx.Error(w, r, http.StatusBadRequest, "bad_request", "bus_counts must request at least one bus")
+			return
+		}
+		if total > 500 {
+			httpx.Error(w, r, http.StatusBadRequest, "bad_request", "bus_counts total must be <= 500")
+			return
+		}
+		params.BusCount = total
+	}
 
 	points, groundTruth, err := Generate(selected, params)
 	if err != nil {
