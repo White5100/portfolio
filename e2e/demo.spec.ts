@@ -36,7 +36,7 @@ test('demo flow: generate, map, trip, quality, export', async ({ page }) => {
   await expect(page.getByText('Незачёт').first()).toBeVisible();
 
   await page.goto('/#/quality');
-  await expect(page.getByText('Precision')).toBeVisible();
+  await expect(page.getByText('Precision', { exact: true })).toBeVisible();
   await expect(page.getByText('Совпало / 4')).toBeVisible();
   await expect(page.getByText('1.00').first()).toBeVisible();
 
