@@ -9,7 +9,7 @@
 
 <div class="min-h-dvh bg-bg text-text">
   <TopBar />
-  <div class="mx-auto flex w-full max-w-[1600px] gap-4 px-3 py-4 lg:px-6">
+  <div class="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-3 py-4 lg:flex-row lg:px-6">
     <SideNav />
     <main class="min-w-0 flex-1 pb-10">
       {@render children()}
