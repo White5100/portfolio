@@ -137,9 +137,10 @@
       return { at: now, live: true };
     }
     const end =
-      new Date(loaded.created_at).getTime() + Math.max(loaded.params.duration_s, 60) * 1000;
-    const latest = Math.min(Math.max(...starts), end);
-    return { at: latest, live: false };
+      new Date(loaded.created_at).getTime() +
+      Math.max(loaded.params.duration_s, 60) * 1000 -
+      120_000;
+    return { at: end, live: false };
   }
 
   function sortEvents(list: EventItem[]): EventItem[] {
