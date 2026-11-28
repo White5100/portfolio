@@ -39,6 +39,8 @@ server {
     location /assets/ {
         expires 1y;
         add_header Cache-Control "public, immutable" always;
+        # A local add_header stops inheritance, so repeat the security set.
+        include /etc/nginx/snippets/security-headers.conf;
         try_files $uri =404;
     }
 
@@ -49,6 +51,7 @@ server {
 
     location = /robots.txt {
         add_header Cache-Control "no-store" always;
+        include /etc/nginx/snippets/security-headers.conf;
         try_files $uri =404;
     }
 
