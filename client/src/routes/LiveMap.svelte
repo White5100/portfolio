@@ -299,8 +299,8 @@
   {/if}
 
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-    <div class="space-y-3">
-      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+    <div class="flex flex-col gap-3">
+      <div class="order-1 grid grid-cols-3 gap-2 sm:gap-3">
         <Metric label={copy.live.routes} value={String(routes.length)} hint={demo ? copy.common.demoMode : copy.common.live} />
         <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.points}` : ''} />
         <Metric
@@ -311,7 +311,7 @@
         />
       </div>
 
-      <div class="rounded-xl border border-border bg-surface p-3">
+      <div class="order-3 rounded-xl border border-border bg-surface p-3 sm:order-2">
         <div class="flex flex-wrap items-center gap-2">
           <label class="min-w-0 flex-1">
             <span class="sr-only">{copy.filters.search}</span>
@@ -340,7 +340,7 @@
         </div>
       </div>
 
-      <div class="rounded-xl border border-border bg-surface p-3">
+      <div class="order-4 rounded-xl border border-border bg-surface p-3 sm:order-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-baseline gap-2">
             <span class="font-mono text-lg tabular-nums text-text">{clockLabel}</span>
@@ -391,17 +391,20 @@
         </div>
       </div>
 
-      <MapView
-        {routes}
-        buses={filteredBuses}
-        events={visibleEvents}
-        height="560px"
-        {selectedVehicle}
-        highlightRoute={routeFilter || selectedRoute}
-        onselect={(vehicleID) => {
-          selectedVehicle = vehicleID;
-        }}
-      />
+      <div class="order-2 sm:order-4">
+        <MapView
+          {routes}
+          buses={filteredBuses}
+          events={visibleEvents}
+          height="560px"
+          {selectedVehicle}
+          highlightRoute={routeFilter || selectedRoute}
+          onselect={(vehicleID) => {
+            selectedVehicle = vehicleID;
+          }}
+          onclear={() => (selectedVehicle = '')}
+        />
+      </div>
     </div>
 
     <aside class="space-y-3">
