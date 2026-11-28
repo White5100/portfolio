@@ -187,7 +187,7 @@
         <h2 class="text-sm font-semibold">{copy.quality.table}</h2>
         <span class="text-[11px] text-muted">{scenario.name} · {scenario.id}</span>
       </div>
-      <div class="overflow-x-auto">
+      <div class="scroll-visible overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-xs">
           <thead class="text-muted">
             <tr class="border-b border-border">

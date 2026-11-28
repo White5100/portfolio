@@ -3,6 +3,7 @@
   import { api } from '../lib/api';
   import { copy } from '../lib/i18n';
   import type { Health } from '../lib/types';
+  import { readTheme, toggleTheme as runThemeTransition, warmUpTransition } from '../lib/theme';
 
   let health = $state<Health | null>(null);
   let mode = $state<'loading' | 'live' | 'demo'>('loading');
@@ -24,6 +25,19 @@
     } catch {
       mode = 'demo';
     }
+  }
+
+
+  let theme = $state<'light' | 'dark'>('light');
+
+  onMount(() => {
+    theme = readTheme();
+    warmUpTransition();
+  });
+
+  function onToggleTheme(): void {
+    runThemeTransition();
+    theme = theme === 'dark' ? 'light' : 'dark';
   }
 
   const modeLabel = $derived(
@@ -48,20 +62,32 @@
       </span>
       <span class="min-w-0">
         <span class="block truncate text-[15px] leading-tight font-semibold tracking-tight">
-          {copy.appName}
+          <span class="sm:hidden">{copy.appNameShort}</span>
+          <span class="hidden sm:inline">{copy.appName}</span>
         </span>
         <span class="hidden truncate text-[11px] text-muted sm:block">{copy.tagline}</span>
       </span>
     </a>
 
     <div class="flex shrink-0 items-center gap-2">
-      {#if health?.commit}
-        <span
-          class="hidden rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-muted md:inline"
-        >
-          {health.commit}
-        </span>
-      {/if}
+      <button
+        type="button"
+        class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface-2 text-muted transition hover:text-text"
+        aria-label={theme === 'dark' ? copy.common.themeLight : copy.common.themeDark}
+        title={theme === 'dark' ? copy.common.themeLight : copy.common.themeDark}
+        onclick={() => onToggleTheme()}
+      >
+        {#if theme === 'dark'}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" stroke-linecap="round" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" stroke-linejoin="round" />
+          </svg>
+        {/if}
+      </button>
       <span class={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] ${modeClass}`}>
         <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
         {modeLabel}

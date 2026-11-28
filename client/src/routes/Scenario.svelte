@@ -582,7 +582,7 @@
                 </button>
               </div>
             </div>
-            <div class="scrollbar-thin flex-1 space-y-2 overflow-y-auto p-4">
+            <div class="scroll-visible flex-1 space-y-2 overflow-y-auto p-4">
               {#if filteredRoutes.length === 0}
                 <p class="text-xs text-muted">{copy.filters.empty}</p>
               {:else}
