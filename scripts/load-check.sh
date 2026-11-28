@@ -49,10 +49,27 @@ percentile() {
 }
 
 measure() {
-  # $1 = url, $2 = файл, $3 = всего запросов
+  # $1 = url, $2 = файл "HTTP status time_total", $3 = всего запросов
   : > "$2"
   awk -v n="$3" 'BEGIN { for (i = 1; i <= n; i++) print i }' | xargs -P "$CONCURRENCY" -I{} sh -c \
-    'curl -s $CURL_FLAGS -o /dev/null -w "%{time_total}\n" -m 30 "$1"' _ "$1" >> "$2"
+    'curl -s $CURL_FLAGS -o /dev/null -w "%{http_code} %{time_total}\n" -m 30 "$1"' _ "$1" >> "$2"
+}
+
+# Only 2xx responses may enter the latency percentile. A 500 or a refused
+# connection must fail the run instead of looking like a fast response.
+split_status() {
+  # $1 = raw file, $2 = clean times, $3 = label
+  awk '$1 ~ /^2[0-9][0-9]$/ { print $2 }' "$1" > "$2"
+  bad="$(awk '$1 !~ /^2[0-9][0-9]$/' "$1" | wc -l | tr -d ' ')"
+  if [ "$bad" -gt 0 ]; then
+    echo "  FAIL ${3}: ${bad} non-2xx или оборванных ответов"
+    awk '$1 !~ /^2[0-9][0-9]$/ { counts[$1]++ } END { for (s in counts) printf "       %s x %d\n", s, counts[s] }' "$1"
+    failures=$((failures + 1))
+  fi
+  if [ ! -s "$2" ]; then
+    echo "  FAIL ${3}: нет успешных ответов для перцентиля"
+    failures=$((failures + 1))
+  fi
 }
 
 echo "RouteProof load check: $BASE_URL, автобусов $BUSES, ${CONCURRENCY} параллельных клиентов, ${ROUNDS} волн"
@@ -67,17 +84,34 @@ scenario_id="$(echo "$scenario" | jq -r '.id // empty')"
 points="$(echo "$scenario" | jq -r '.points // 0')"
 echo "сценарий $scenario_id, точек $points"
 
+tmp_state_raw="$(mktemp)"
+tmp_trips_raw="$(mktemp)"
 tmp_state="$(mktemp)"
 tmp_trips="$(mktemp)"
-trap 'rm -f "$tmp_state" "$tmp_trips"' EXIT
+trap 'rm -f "$tmp_state_raw" "$tmp_trips_raw" "$tmp_state" "$tmp_trips"' EXIT
+
+failures=0
+
+# The fleet size is part of the claim: a fast response with six buses is not
+# a 100-bus load test.
+buses="$(json "$BASE_URL/api/scenarios/$scenario_id/state" | jq '.buses | length')"
+if [ "$buses" = "$BUSES" ]; then
+  echo "  ok   /state отдаёт автобусов: $buses"
+else
+  echo "  FAIL /state отдаёт автобусов: $buses, ожидалось $BUSES"
+  failures=$((failures + 1))
+fi
 
 started="$(date +%s)"
-measure "$BASE_URL/api/scenarios/$scenario_id/state" "$tmp_state" "$TOTAL_REQUESTS"
-measure "$BASE_URL/api/trips?scenario_id=$scenario_id" "$tmp_trips" "$TOTAL_REQUESTS"
+measure "$BASE_URL/api/scenarios/$scenario_id/state" "$tmp_state_raw" "$TOTAL_REQUESTS"
+measure "$BASE_URL/api/trips?scenario_id=$scenario_id" "$tmp_trips_raw" "$TOTAL_REQUESTS"
 elapsed=$(( $(date +%s) - started ))
 [ "$elapsed" -gt 0 ] || elapsed=1
 rps=$(( (TOTAL_REQUESTS * 2) / elapsed ))
 echo "всего $((TOTAL_REQUESTS * 2)) запросов за ${elapsed} с (~${rps} req/s при ${CONCURRENCY} клиентах)"
+
+split_status "$tmp_state_raw" "$tmp_state" "/state"
+split_status "$tmp_trips_raw" "$tmp_trips" "/trips"
 
 state_p50="$(percentile "$tmp_state" 50)"
 state_p95="$(percentile "$tmp_state" 95)"
@@ -86,28 +120,26 @@ trips_p50="$(percentile "$tmp_trips" 50)"
 trips_p95="$(percentile "$tmp_trips" 95)"
 trips_max="$(sort -n "$tmp_trips" | tail -1 | awk '{printf "%.0f", $1 * 1000}')"
 
-failures=0
-
 echo
 echo "GET /api/scenarios/{id}/state   p50 ${state_p50} ms · p95 ${state_p95} ms · max ${state_max} ms"
-if [ "$state_p95" -le "$P95_STATE_MS" ]; then
+if [ -s "$tmp_state" ] && [ "$state_p95" -le "$P95_STATE_MS" ]; then
   echo "  ok   p95 ${state_p95} ms <= ${P95_STATE_MS} ms (бюджет кадра 1000 ms)"
 else
-  echo "  FAIL p95 ${state_p95} ms > ${P95_STATE_MS} ms"
+  echo "  FAIL p95 ${state_p95} ms > ${P95_STATE_MS} ms или нет успешных ответов"
   failures=$((failures + 1))
 fi
 
 echo "GET /api/trips?scenario_id=…    p50 ${trips_p50} ms · p95 ${trips_p95} ms · max ${trips_max} ms"
-if [ "$trips_p95" -le "$P95_TRIPS_MS" ]; then
+if [ -s "$tmp_trips" ] && [ "$trips_p95" -le "$P95_TRIPS_MS" ]; then
   echo "  ok   p95 ${trips_p95} ms <= ${P95_TRIPS_MS} ms"
 else
-  echo "  FAIL p95 ${trips_p95} ms > ${P95_TRIPS_MS} ms"
+  echo "  FAIL p95 ${trips_p95} ms > ${P95_TRIPS_MS} ms или нет успешных ответов"
   failures=$((failures + 1))
 fi
 
 echo
 if [ "$failures" -eq 0 ]; then
-  echo "PASS: 100 автобусов укладываются в бюджет"
+  echo "PASS: $BUSES автобусов укладываются в бюджет"
   exit 0
 fi
 echo "FAIL: $failures проверок не прошли"

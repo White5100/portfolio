@@ -49,14 +49,27 @@ export function setup() {
   if (!scenarioID) {
     throw new Error(`scenario was not created: HTTP ${response.status}`);
   }
-  return { scenarioID };
+  return { scenarioID, buses: BUSES };
 }
 
 export function state(data) {
   const response = http.get(`${BASE_URL}/api/scenarios/${data.scenarioID}/state`, {
     tags: { endpoint: 'state' },
   });
-  check(response, { 'state 200': (result) => result.status === 200 });
+  check(response, {
+    'state 200': (result) => result.status === 200,
+    'state returns the requested fleet': (result) => {
+      if (result.status !== 200) {
+        return false;
+      }
+      try {
+        const buses = result.json('buses');
+        return Array.isArray(buses) && buses.length === data.buses;
+      } catch {
+        return false;
+      }
+    },
+  });
   sleep(1);
 }
 
@@ -64,6 +77,19 @@ export function trips(data) {
   const response = http.get(`${BASE_URL}/api/trips?scenario_id=${data.scenarioID}`, {
     tags: { endpoint: 'trips' },
   });
-  check(response, { 'trips 200': (result) => result.status === 200 });
+  check(response, {
+    'trips 200': (result) => result.status === 200,
+    'trips match the requested fleet': (result) => {
+      if (result.status !== 200) {
+        return false;
+      }
+      try {
+        const trips = result.json();
+        return Array.isArray(trips) && trips.length === data.buses;
+      } catch {
+        return false;
+      }
+    },
+  });
   sleep(1);
 }
