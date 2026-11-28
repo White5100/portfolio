@@ -33,6 +33,8 @@ export const copy = {
     kmh: 'км/ч',
     groundTruth: 'ground truth',
     apiUnavailable: 'API недоступен',
+    segment: 'Участок',
+    threshold: 'Порог',
   },
   live: {
     title: 'Live-карта',

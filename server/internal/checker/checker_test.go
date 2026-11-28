@@ -87,3 +87,40 @@ func loadDemoRoutes(t *testing.T) []model.Route {
 	}
 	return routes
 }
+
+// Every event must explain itself: the jury asks "why this verdict", so the
+// card needs the route stretch and the rule threshold, not just a number.
+func TestEventsCarrySegmentAndThreshold(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	points, groundTruth, err := simulator.Generate(routes, model.ScenarioParams{
+		Name:      "explain",
+		BusCount:  100,
+		RouteIDs:  []string{"route-1", "route-5", "route-12"},
+		Events:    []string{"deviation", "gps_loss", "outlier", "delay"},
+		Seed:      42,
+		DurationS: 3600,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	_, events, _ := Check("explain", routes, points, groundTruth, DefaultConfig())
+	if len(events) == 0 {
+		t.Fatal("expected detected events")
+	}
+
+	for _, event := range events {
+		name, _ := event.Segment["from_stop"].(string)
+		if name == "" {
+			t.Fatalf("%s event for %s has no segment: %v", event.Type, event.VehicleID, event.Segment)
+		}
+		if event.Evidence == nil {
+			t.Fatalf("%s event for %s has no evidence", event.Type, event.VehicleID)
+		}
+		if event.Type == "deviation" {
+			if _, ok := event.Evidence["threshold_m"]; !ok {
+				t.Fatalf("deviation evidence has no threshold: %v", event.Evidence)
+			}
+		}
+	}
+}
