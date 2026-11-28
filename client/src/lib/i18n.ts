@@ -253,7 +253,7 @@ export const copy = {
     delay: 'Опоздание',
     deviation: 'Сход',
     search: 'Поиск по рейсу',
-    searchPlaceholder: 'Номер автобуса, рейс или маршрут',
+    searchPlaceholder: 'Рейс, автобус, маршрут',
     noData: 'Нет рейсов. Сначала создайте сценарий.',
     noScenario: 'Создайте сценарий и запустите проверку.',
     apiFallback: 'Показан демо-отчёт.',
@@ -292,7 +292,7 @@ export const copy = {
   filters: {
     title: 'Автобусы',
     search: 'Поиск по номеру автобуса',
-    placeholder: 'Номер автобуса, например 17',
+    placeholder: 'Автобус или маршрут',
     allRoutes: 'Все маршруты',
     found: 'Найдено',
     empty: 'Ничего не найдено',
