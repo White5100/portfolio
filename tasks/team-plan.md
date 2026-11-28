@@ -51,8 +51,8 @@
 | E2E | 25/25 на `http://127.0.0.1:8080` и на `https://localhost` (`CURL_FLAGS=-k`) |
 | `bun run check` | зелёный |
 | UI 375px / 1440px | навигация видна, горизонтальной прокрутки нет, консоль чистая |
-| Прод `https://cool-domain.online` | `commit b33890e` = `main`, 4 downstream `ok`, DNS A/AAAA → AEZA, HTTP/3, HSTS |
-| GitLab-зеркало | `main` = `b33890e`, совпадает с GitHub |
+| Прод `https://cool-domain.online` | `/api/health` = `commit` текущего `main`, 4 downstream `ok`, DNS A/AAAA → AEZA, HTTP/3, HSTS |
+| GitLab-зеркало | `main` совпадает с GitHub |
 
 ---
 
@@ -77,7 +77,7 @@
 | P0-15 | reports JSON/CSV | ✅ |
 | P0-16 | Reset/seed одной командой | ✅ холодный старт |
 | P0-17 | E2E демо-путь | ✅ 25 проверок |
-| P0-18 | Деплой и `/api/health` = commit | ✅ `b33890e`, DNS → AEZA, HTTP/3 |
+| P0-18 | Деплой и `/api/health` = commit | ✅ `/api/health` = `main`, DNS → AEZA, HTTP/3 |
 
 ---
 
@@ -85,7 +85,7 @@
 
 | Риск | Влияние | Кто | Что делать |
 |---|---|---|---|
-| ✅ RouteProof снят с Cloud.ru, DNS `cool-domain.online` → AEZA `213.165.40.225` / `2a0b:4140:8d2b::2` | QR и ссылка на стенд открывают актуальный `b33890e` | Никита | закрыто: прод отдаёт `commit` = `main` |
+| ✅ RouteProof снят с Cloud.ru, DNS `cool-domain.online` → AEZA `213.165.40.225` / `2a0b:4140:8d2b::2` | QR и ссылка на стенд открывают текущий `main` | Никита | закрыто: прод отдаёт `commit` = `main` |
 | 🟡 Короткий 502 при автодеплое: Caddy на AEZA теряет `routeproof-web` на время пересоздания контейнера | страница может не открыться в момент деплоя | Никита | не деплоить перед выходом на сцену; при 502 — reload через 1–2 мин |
 | 🟡 Локальная `docker compose up --build` падает на DNS к `registry-1.docker.io` | нельзя пересобрать стенд локально | все | повторить сборку; сети нестабильны, но pull работает |
 | 🟡 Внутренний токен fail-open при пустом `INTERNAL_TOKEN` | нарушает правило «внутренние вызовы с токеном» | Игорь | не чинить перед защитой, зафиксировать в отчёте |
