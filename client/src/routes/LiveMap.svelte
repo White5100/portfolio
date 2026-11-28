@@ -104,17 +104,42 @@
   }
 
   async function selectScenario(id: string): Promise<void> {
-    const [loadedScenario, state] = await Promise.all([api.scenario(id), api.state(id)]);
+    const loadedScenario = await api.scenario(id);
+    const initial = initialClock(loadedScenario);
+    const state = await api.state(
+      id,
+      initial.live ? undefined : new Date(initial.at).toISOString(),
+    );
     scenario = loadedScenario;
     events = sortEvents(loadedScenario.ground_truth);
     buses = state.buses;
-    live = true;
+    live = initial.live;
     speed = 1;
-    clockMs = Date.now();
+    clockMs = initial.at;
     demo = false;
     // Detected events and polling are not on the critical render path.
     void loadDetectedEvents(id, loadedScenario.ground_truth);
     startPolling(id);
+  }
+
+  // A freshly created scenario often has all incidents still ahead of "now".
+  // Open it at the last incident instead of an empty event feed; "Сейчас"
+  // remains one click away.
+  function initialClock(loaded: Scenario): { at: number; live: boolean } {
+    const now = Date.now();
+    const starts = loaded.ground_truth
+      .map((event) => new Date(event.start_ts).getTime())
+      .filter((value) => Number.isFinite(value));
+    if (starts.length === 0) {
+      return { at: now, live: true };
+    }
+    if (starts.every((value) => value <= now)) {
+      return { at: now, live: true };
+    }
+    const end =
+      new Date(loaded.created_at).getTime() + Math.max(loaded.params.duration_s, 60) * 1000;
+    const latest = Math.min(Math.max(...starts), end);
+    return { at: latest, live: false };
   }
 
   function sortEvents(list: EventItem[]): EventItem[] {
@@ -217,16 +242,18 @@
           : mockScenario.params;
       const created = await api.createScenario(params);
       await api.startScenario(created.id);
-      const [loadedScenario, state] = await Promise.all([
-        api.scenario(created.id),
-        api.state(created.id),
-      ]);
+      const loadedScenario = await api.scenario(created.id);
+      const initial = initialClock(loadedScenario);
+      const state = await api.state(
+        created.id,
+        initial.live ? undefined : new Date(initial.at).toISOString(),
+      );
       scenario = loadedScenario;
       events = sortEvents(loadedScenario.ground_truth);
       buses = state.buses;
-      live = true;
+      live = initial.live;
       speed = 1;
-      clockMs = Date.now();
+      clockMs = initial.at;
       demo = false;
       void loadDetectedEvents(created.id, loadedScenario.ground_truth);
       startPolling(created.id);
