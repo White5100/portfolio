@@ -19,3 +19,6 @@ server/tmp/
 nginx/tls/*.crt
 nginx/tls/*.key
 !nginx/tls/.gitkeep
+
+__pycache__/
+*.pyc

@@ -958,7 +958,7 @@ export interface components {
                 [key: string]: number;
             };
             route_ids: string[];
-            events: ("deviation" | "gps_loss" | "outlier" | "delay" | "accident" | "congestion")[];
+            events: ("deviation" | "gps_loss" | "outlier" | "delay" | "early" | "accident" | "congestion")[];
             /**
              * @description Number of scripted incidents. Types are cycled through `events`.
              *     `accident` and `congestion` are visual road markers and are not
@@ -1044,7 +1044,7 @@ export interface components {
         };
         Event: {
             /** @enum {string} */
-            type?: "deviation" | "gps_loss" | "outlier" | "delay" | "accident" | "congestion";
+            type?: "deviation" | "gps_loss" | "outlier" | "delay" | "early" | "accident" | "congestion";
             /**
              * @description Root cause chosen by the checker: shortcut or detour for a deviation,
              *     gps_gap, gps_outlier, schedule.

@@ -680,7 +680,7 @@ components:
           type: array
           items:
             type: string
-            enum: [deviation, gps_loss, outlier, delay, accident, congestion]
+            enum: [deviation, gps_loss, outlier, delay, early, accident, congestion]
         incident_count:
           type: integer
           minimum: 1
@@ -828,7 +828,7 @@ components:
       properties:
         type:
           type: string
-          enum: [deviation, gps_loss, outlier, delay, accident, congestion]
+          enum: [deviation, gps_loss, outlier, delay, early, accident, congestion]
         cause:
           type: string
           description: |

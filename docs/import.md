@@ -94,6 +94,20 @@ curl -X POST "$BASE/api/routes" -H 'Content-Type: application/json' \
 
 Скрипт печатает предупреждения, если остановка дальше 100 м от геометрии.
 
+### Второй источник: `case2-data.zip`
+
+В архиве лежит `data/routes.json` РНИС (Приобье и Мегион, 5 вариантов,
+23 остановки) с `shape` в порядке `[lat, lon]`. Конвертер читает zip напрямую:
+
+```bash
+python scripts/import-case.py \
+  --routes-json /path/to/case2-data.zip \
+  --out demo/case-routes/rnis
+```
+
+Готовые файлы уже лежат в `demo/case-routes/rnis/`; импортируются тем же
+`POST /api/routes`.
+
 ## 4. Контрольные пункты
 
 ```bash

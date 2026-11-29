@@ -119,7 +119,7 @@ create table trip_points (
 create table events (
   id            bigserial primary key,
   trip_id       text not null references trips(id) on delete cascade,
-  type          text not null,          -- deviation|gps_loss|outlier|missed_stop|delay|wrong_order
+  type          text not null,          -- deviation|gps_loss|outlier|missed_stop|delay|early|wrong_order
   start_ts      timestamptz,
   end_ts        timestamptz,
   duration_s    integer,

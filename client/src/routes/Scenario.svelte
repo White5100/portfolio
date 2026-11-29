@@ -17,6 +17,7 @@
     'gps_loss',
     'outlier',
     'delay',
+    'early',
     'accident',
     'congestion',
   ];

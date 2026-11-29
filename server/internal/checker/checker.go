@@ -251,6 +251,8 @@ func checkTrip(scenarioID string, route model.Route, vehicleID, tripKey string, 
 	onTime := 0
 	var delaySum float64
 	outside := make([]stopDelay, 0)
+	late := make([]stopDelay, 0)
+	early := make([]stopDelay, 0)
 	for i, stop := range stops {
 		point := geo.Pt{Lon: stop.Lon, Lat: stop.Lat}
 		stopAlong := routeAlong(projector, point, routePoints[0], routePoints[len(routePoints)-1], previousTarget, i == 0, i == len(stops)-1, cfg.StopRadiusM)
@@ -267,8 +269,14 @@ func checkTrip(scenarioID string, route model.Route, vehicleID, tripKey string, 
 		delaySum += delay
 		if cfg.inTime(delay) {
 			onTime++
+			continue
+		}
+		item := stopDelay{name: stop.Name, at: actual, delayS: delay}
+		outside = append(outside, item)
+		if delay > float64(cfg.ScheduleToleranceS) {
+			late = append(late, item)
 		} else {
-			outside = append(outside, stopDelay{name: stop.Name, at: actual, delayS: delay})
+			early = append(early, item)
 		}
 	}
 
@@ -352,29 +360,42 @@ func checkTrip(scenarioID string, route model.Route, vehicleID, tripKey string, 
 
 	reasons = append(reasons, verdictReasons(deviationCheck, controlCheck, stopsCheck, cfg.CombineMode, verdict)...)
 
-	// A schedule event is emitted when at least one stop is outside the
-	// allowed window. Its severity follows the verdict: a stop outside the
-	// window that did not fail the trip is a warning, not a critical failure.
-	if len(outside) > 0 {
+	// Schedule events are emitted per direction: lateness and early arrival are
+	// different violations and the ground truth distinguishes them. Severity
+	// follows the verdict: an outside-window stop that did not fail the trip is
+	// a warning, not a critical failure.
+	emitScheduleEvent := func(kind string, items []stopDelay) {
+		if len(items) == 0 {
+			return
+		}
 		severity := "warning"
 		if !verdict {
 			severity = "critical"
 		}
+		explanation := fmt.Sprintf(
+			"Опоздание: %d остановок вне допуска (допуск +%d мин), максимум %s",
+			len(items), cfg.ScheduleToleranceS/60, formatDelay(worstDelay(items)),
+		)
+		if kind == "early" {
+			explanation = fmt.Sprintf(
+				"Опережение: %d остановок вне допуска (допуск −%d мин), максимум %s",
+				len(items), cfg.ScheduleEarlyS/60, formatDelay(worstDelay(items)),
+			)
+		}
 		events = append(events, model.Event{
-			Type:      "delay",
-			Cause:     "schedule",
-			VehicleID: vehicleID,
-			StartTS:   outside[0].at,
-			EndTS:     outside[len(outside)-1].at,
-			DurationS: int(outside[len(outside)-1].at.Sub(outside[0].at).Seconds()),
-			Severity:  severity,
-			Detected:  true,
-			Explanation: fmt.Sprintf(
-				"Остановки вне допуска: %d (допуск −%d/+%d мин), максимум %s",
-				len(outside), cfg.ScheduleEarlyS/60, cfg.ScheduleToleranceS/60, formatDelay(worstDelay(outside)),
-			),
+			Type:        kind,
+			Cause:       "schedule",
+			VehicleID:   vehicleID,
+			StartTS:     items[0].at,
+			EndTS:       items[len(items)-1].at,
+			DurationS:   int(items[len(items)-1].at.Sub(items[0].at).Seconds()),
+			Severity:    severity,
+			Detected:    true,
+			Explanation: explanation,
 		})
 	}
+	emitScheduleEvent("delay", late)
+	emitScheduleEvent("early", early)
 
 	// Explainability: every event carries the stretch between stops where it
 	// happened and the rule threshold that triggered it.
@@ -1023,7 +1044,7 @@ func attachThresholds(evidence map[string]any, cfg Config, eventType string) map
 		evidence["min_duration_s"] = cfg.DeviationMinDurationS
 	case "gps_loss":
 		evidence["gap_threshold_s"] = cfg.GPSGapS
-	case "delay":
+	case "delay", "early":
 		evidence["tolerance_s"] = cfg.ScheduleToleranceS
 		evidence["early_s"] = cfg.ScheduleEarlyS
 		evidence["stop_radius_m"] = cfg.StopRadiusM

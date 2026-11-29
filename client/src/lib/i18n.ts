@@ -401,6 +401,7 @@ export const eventLabels: Record<string, string> = {
   outlier: 'Выброс координат',
   missed_stop: 'Пропуск остановки',
   delay: 'Опоздание',
+  early: 'Опережение',
   wrong_order: 'Нарушение порядка',
   accident: 'Авария',
   congestion: 'Пробка',

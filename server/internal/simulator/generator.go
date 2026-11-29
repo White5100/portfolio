@@ -217,9 +217,14 @@ func simulateBus(
 	rng *rand.Rand,
 ) ([]model.Point, []model.Event) {
 	pace := 8.0 // m/s, matches the schedule offsets
-	if eventType == "delay" {
+	switch eventType {
+	case "delay":
 		// A late bus runs the whole trip below the planned pace.
 		pace = 6.5
+	case "early":
+		// An eager bus runs above the planned pace and arrives ahead of the
+		// +10 minute early tolerance.
+		pace = 9.5
 	}
 	speed := 0.0
 	target := 0.0
@@ -542,6 +547,20 @@ func simulateBus(
 			GroundTruth: true,
 			Explanation: fmt.Sprintf("Заложенное опоздание %d с на остановке", params.DelayS),
 			Evidence:    map[string]any{"source": "generator", "event": "delay", "delay_s": params.DelayS},
+		})
+	case "early":
+		tripEnd := start.Add(time.Duration(int(tripDuration)) * time.Second)
+		events = append(events, model.Event{
+			Type:        "early",
+			VehicleID:   vehicleID,
+			StartTS:     start,
+			EndTS:       tripEnd,
+			DurationS:   int(tripDuration),
+			Segment:     eventSegment(routeID, route, stops, points, start),
+			Severity:    "critical",
+			GroundTruth: true,
+			Explanation: "Заложенное опережение расписания: автобус едет быстрее плана",
+			Evidence:    map[string]any{"source": "generator", "event": "early", "pace_mps": pace},
 		})
 	case "accident", "congestion":
 		incidentTS := start.Add(time.Duration(incidentStart) * time.Second)

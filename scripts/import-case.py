@@ -28,6 +28,7 @@ import math
 import re
 import struct
 import sys
+import zipfile
 from pathlib import Path
 
 try:
@@ -252,6 +253,80 @@ def read_schedule_xls(path: Path) -> dict[str, dict]:
     return result
 
 
+def read_routes_payload(path: Path) -> dict:
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            names = [name for name in archive.namelist() if name.endswith("data/routes.json")]
+            if not names:
+                raise SystemExit(f"{path}: no data/routes.json in the zip")
+            return json.loads(archive.read(names[0]))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def import_routes_payload(payload: dict, out_dir: Path, prefix: str) -> list[Path]:
+    """Convert the RNIS routes.json (Приобье/Мегион) into route files.
+
+    Its shape is [lat, lon] and its stops carry offset_min; both are converted
+    to the RouteProof model. A route with several variants gets a suffix.
+    """
+    written: list[Path] = []
+    for route in payload.get("routes", []):
+        number = route.get("route_number", "route")
+        counters: dict[str, int] = {"forward": 0, "reverse": 0}
+        for variant in route.get("variants", []):
+            direction = variant.get("direction", "forward")
+            counters[direction] = counters.get(direction, 0) + 1
+            suffix = "" if len(route.get("variants", [])) == 1 else f"-{counters[direction]}"
+            route_id = f"{prefix}-{number}-{direction}{suffix}"
+            shape = variant.get("shape") or []
+            geometry = [[float(lon), float(lat)] for lat, lon in shape]
+            stops = []
+            for index, stop in enumerate(variant.get("stops", [])):
+                stops.append(
+                    {
+                        "id": stop.get("stop_id") or f"{route_id}-{index + 1}",
+                        "name": stop.get("stop_name") or f"Остановка {index + 1}",
+                        "lon": float(stop["lon"]),
+                        "lat": float(stop["lat"]),
+                        "seq": index + 1,
+                        "scheduled_offset_s": int(round(float(stop.get("offset_min", 0)) * 60)),
+                    }
+                )
+            schedule = [
+                {
+                    "trip_id": f"{route_id}-{index + 1}",
+                    "direction": direction,
+                    "start_time": departure,
+                    "interval_s": 0,
+                }
+                for index, departure in enumerate(variant.get("departures", []))
+            ]
+            warnings = []
+            for stop in stops:
+                distance = distance_to_route((stop["lon"], stop["lat"]), [(lon, lat) for lon, lat in geometry])
+                if distance > 100:
+                    warnings.append((stop["name"], distance))
+            name = f"Маршрут {number} ({'прямое' if direction == 'forward' else 'обратное'})"
+            if suffix:
+                name += f", вариант {counters[direction]}"
+            route = {
+                "id": route_id,
+                "name": name,
+                "direction": direction,
+                "geometry": geometry,
+                "stops": stops,
+                "schedule": schedule,
+                "control_points": [],
+            }
+            path = out_dir / f"{route_id}.json"
+            path.write_text(json.dumps(route, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            written.append(path)
+            print(f"{path}: {len(geometry)} geometry points, {len(stops)} stops, {len(schedule)} departures")
+            for stop_name, distance in warnings:
+                print(f"  warn: stop {stop_name!r} is {distance:.0f} m from the geometry")
+    return written
+
+
 def fallback_offset(distance_km: float, speed_kmh: float = 22.0) -> int:
     return int(round(distance_km / speed_kmh * 3600))
 
@@ -326,12 +401,26 @@ def main() -> int:
     parser.add_argument("--stops", default="op_coordinates.csv")
     parser.add_argument("--schedule", default="Расписание.xls")
     parser.add_argument("--schedule-json", help="optional JSON with forward/reverse departures")
+    parser.add_argument("--routes-json", help="RNIS routes.json or the case2-data.zip; converts its routes instead of the WKT/CSV/XLS bundle")
+    parser.add_argument("--routes-prefix", default="rnis", help="id prefix for routes from --routes-json")
     parser.add_argument("--id", default="case-2")
     parser.add_argument("--name", default="Маршрут №2 (Ханты-Мансийск)")
     parser.add_argument("--out", default="demo/case-routes")
     args = parser.parse_args()
 
     base = Path(args.dir)
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.routes_json:
+        payload = read_routes_payload(Path(args.routes_json))
+        written = import_routes_payload(payload, out_dir, args.routes_prefix)
+        print()
+        print("Load them with:")
+        for path in written:
+            print(f"  curl -X POST \"$BASE/api/routes\" -H 'Content-Type: application/json' --data-binary @{path}")
+        return 0
+
     forward_geometry = parse_wkt(base / args.forward)
     reverse_geometry = parse_wkt(base / args.reverse)
     stops = read_stops(base / args.stops, {"forward": forward_geometry, "reverse": reverse_geometry})
@@ -342,8 +431,6 @@ def main() -> int:
     else:
         schedule = read_schedule_xls(base / args.schedule)
 
-    out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
     for direction, geometry in (("forward", forward_geometry), ("reverse", reverse_geometry)):
         route_id = f"{args.id}-{direction}"
         route_name = f"{args.name} ({'прямое' if direction == 'forward' else 'обратное'})"

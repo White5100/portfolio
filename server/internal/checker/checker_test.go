@@ -249,6 +249,38 @@ func pickRoutes(routes []model.Route, n int) []model.Route {
 	return picked
 }
 
+func TestEarlyScheduleEventIsDetected(t *testing.T) {
+	routes := loadDemoRoutes(t)
+	points, groundTruth, err := simulator.Generate(pickRoutes(routes, 1), model.ScenarioParams{
+		Name:      "early",
+		BusCount:  2,
+		RouteIDs:  demoRouteIDs(routes, 1),
+		Events:    []string{"early"},
+		Seed:      6,
+		DurationS: 7200,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if len(groundTruth) != 1 || groundTruth[0].Type != "early" {
+		t.Fatalf("unexpected ground truth: %+v", groundTruth)
+	}
+	_, events, quality := Check("early", routes, points, groundTruth, DefaultConfig())
+	if quality.Matched != 1 || quality.Recall != 1 {
+		t.Fatalf("early event not matched: %+v", quality)
+	}
+	found := false
+	for _, event := range events {
+		if event.Type == "early" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("no early event detected")
+	}
+}
+
 func TestGPSLossThresholds(t *testing.T) {
 	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	points := []model.Point{

@@ -33,3 +33,15 @@ curl -X POST "$BASE_URL/api/import/csv" -H 'Content-Type: application/json' \
 ```bash
 python scripts/import-case.py --dir /path/to/case --out demo/case-routes
 ```
+
+## РНИС: Приобье и Мегион
+
+`rnis/` содержит маршруты из `case2-data.zip` (2 маршрута, 5 вариантов,
+23 остановки). Это другой источник, чем пара WKT/Ханты-Мансийск; формат
+`shape` в архиве — `[lat, lon]`, конвертер переворачивает его в `[lon, lat]`.
+
+```bash
+python scripts/import-case.py \
+  --routes-json /path/to/case2-data.zip \
+  --out demo/case-routes/rnis
+```
