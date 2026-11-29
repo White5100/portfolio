@@ -1182,6 +1182,7 @@
               <g
                 role="button"
                 tabindex="0"
+                class="outline-none"
                 aria-label={`${copy.map.stop}: ${stop.name || stop.id}`}
                 onpointerdown={(event) => event.stopPropagation()}
                 onpointerenter={(event) => {
@@ -1222,6 +1223,7 @@
               <g
                 role="button"
                 tabindex="0"
+                class="outline-none"
                 aria-label={`${copy.map.stop}: ${stop.name || stop.id}`}
                 onpointerdown={(event) => event.stopPropagation()}
                 onpointerenter={(event) => {
@@ -1551,7 +1553,23 @@
             {@const labelWidth = (segment.label.length * 6 + 16) * ((objectGrow * unit) / scale)}
             <g
               transform={`translate(${segment.x} ${segment.y - (13 * objectGrow * unit) / scale})`}
-              pointer-events="none"
+              class="cursor-pointer outline-none"
+              role="button"
+              tabindex="0"
+              aria-label={`${busLabel(segment.vehicleID)}: ${segment.kind}`}
+              onpointerenter={(event) => {
+                if (event.pointerType === 'mouse') {
+                  hoveredSegment = segment.key;
+                }
+              }}
+              onpointerleave={() => (hoveredSegment = '')}
+              onclick={() => onselect(segment.vehicleID)}
+              onkeydown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onselect(segment.vehicleID);
+                }
+              }}
             >
               <rect
                 x={-labelWidth / 2}

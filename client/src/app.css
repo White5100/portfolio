@@ -49,6 +49,10 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.map-frame {
+  -webkit-tap-highlight-color: transparent;
+}
+
 .map-frame:fullscreen {
   width: 100vw;
   height: 100vh;

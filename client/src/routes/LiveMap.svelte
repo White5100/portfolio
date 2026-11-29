@@ -585,8 +585,10 @@
 
   async function reset(): Promise<void> {
     stopPolling();
+    stopStream();
     selectedVehicle = '';
     selectedStop = null;
+    historyOpen = false;
     stale = false;
     updatedAt = '';
     dismissedEvents = [];
