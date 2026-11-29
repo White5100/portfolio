@@ -12,6 +12,7 @@
     selectedVehicle?: string;
     onselect?: (vehicleID: string) => void;
     onclear?: () => void;
+    onstop?: (stop: { id: string; name: string; lon: number; lat: number; routeID: string }) => void;
     deviationThresholdM?: number;
     highlightRoute?: string;
     deviationToggle?: boolean;
@@ -19,6 +20,7 @@
   };
 
   type TrafficLight = { id: string; lat: number; lon: number };
+  type HoverStop = { id: string; name: string; x: number; y: number; buses: string[] };
 
   let {
     hotspots = [],
@@ -30,6 +32,7 @@
     selectedVehicle = '',
     onselect = () => {},
     onclear = () => {},
+    onstop = () => {},
     deviationThresholdM = 0,
     highlightRoute = '',
     deviationToggle = false,
@@ -504,6 +507,31 @@
   let dragging = $state(false);
   let container: HTMLDivElement;
   let hovered = $state<string>('');
+  let hoveredStop = $state<HoverStop | null>(null);
+
+  function busesAtStop(stopID: string, routeID: string): string[] {
+    const routeIDs = new Set(
+      routes.filter((route) => route.stops.some((stop) => stop.id === stopID)).map((route) => route.id),
+    );
+    routeIDs.add(routeID);
+    return [
+      ...new Set(
+        buses
+          .filter((bus) => bus.route_id !== undefined && routeIDs.has(bus.route_id))
+          .map((bus) => bus.vehicle_id),
+      ),
+    ].sort();
+  }
+
+  function showStop(stop: { id: string; name: string; x: number; y: number }, routeID: string): void {
+    hoveredStop = {
+      id: stop.id,
+      name: stop.name,
+      x: stop.x,
+      y: stop.y,
+      buses: busesAtStop(stop.id, routeID),
+    };
+  }
 
   // Markers grow with the zoom level (0% far away, +15% at the closest zoom)
   // while the road polylines keep their width.
@@ -909,6 +937,15 @@
         }
       : null,
   );
+
+  const hoveredStopPos = $derived(
+    hoveredStop
+      ? {
+          left: ((hoveredStop.x * scale + tx) / VIEW_W) * frameW,
+          top: ((hoveredStop.y * scale + ty) / VIEW_H) * frameH,
+        }
+      : null,
+  );
 </script>
 
 <div class="space-y-2">
@@ -1003,6 +1040,22 @@
                 fill="var(--color-surface)"
                 stroke={routeStroke(route.id)}
                 stroke-width={(1.4 * objectGrow * unit) / scale}
+                role="button"
+                tabindex="0"
+                aria-label={stop.name}
+                onpointerdown={(event) => event.stopPropagation()}
+                onpointerenter={() => showStop(stop, route.id)}
+                onpointerleave={() => (hoveredStop = null)}
+                onclick={(event) => {
+                  event.stopPropagation();
+                  onstop({ id: stop.id, name: stop.name, lon: stop.lon, lat: stop.lat, routeID: route.id });
+                }}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onstop({ id: stop.id, name: stop.name, lon: stop.lon, lat: stop.lat, routeID: route.id });
+                  }
+                }}
               />
             {/each}
           {:else if highlightRoute === '' && scale >= 2}
@@ -1013,6 +1066,22 @@
                 r={(1.5 * objectGrow * unit) / scale}
                 fill={routeStroke(route.id)}
                 opacity="0.4"
+                role="button"
+                tabindex="0"
+                aria-label={stop.name}
+                onpointerdown={(event) => event.stopPropagation()}
+                onpointerenter={() => showStop(stop, route.id)}
+                onpointerleave={() => (hoveredStop = null)}
+                onclick={(event) => {
+                  event.stopPropagation();
+                  onstop({ id: stop.id, name: stop.name, lon: stop.lon, lat: stop.lat, routeID: route.id });
+                }}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onstop({ id: stop.id, name: stop.name, lon: stop.lon, lat: stop.lat, routeID: route.id });
+                  }
+                }}
               />
             {/each}
           {/if}
@@ -1371,6 +1440,33 @@
             · {routes.find((r) => r.id === hoveredBus?.route_id)?.name ?? hoveredBus.route_id}
           {/if}
         </div>
+      </div>
+    {/if}
+
+    {#if hoveredStop && hoveredStopPos}
+      <div
+        class="pointer-events-none absolute z-10 w-56 -translate-x-1/2 -translate-y-[125%] rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-lg"
+        style={`left:${hoveredStopPos.left}px; top:${hoveredStopPos.top}px`}
+      >
+        <div class="font-semibold text-text">{hoveredStop.name}</div>
+        <div class="mt-1 text-[11px] text-muted">{copy.map.stopBuses}</div>
+        {#if hoveredStop.buses.length > 0}
+          <div class="mt-1 flex flex-wrap gap-1">
+            {#each hoveredStop.buses.slice(0, 4) as vehicle}
+              <span class="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-text">
+                {busLabel(vehicle)}
+              </span>
+            {/each}
+            {#if hoveredStop.buses.length > 4}
+              <span class="text-[10px] text-muted">
+                {copy.map.moreBuses.replace('{n}', String(hoveredStop.buses.length - 4))}
+              </span>
+            {/if}
+          </div>
+        {:else}
+          <div class="mt-1 text-[11px] text-muted">{copy.map.noStopBuses}</div>
+        {/if}
+        <div class="mt-1 text-[10px] text-muted">{copy.map.stopClickHint}</div>
       </div>
     {/if}
   {/if}

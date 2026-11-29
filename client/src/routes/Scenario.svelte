@@ -57,6 +57,11 @@
   let cpSaving = $state(false);
   let cpStatus = $state('');
   let cpError = $state('');
+  let customName = $state('');
+  let customGeometry = $state('');
+  let customAdding = $state(false);
+  let customStatus = $state('');
+  let customError = $state('');
 
   onMount(async () => {
     try {
@@ -127,6 +132,13 @@
   function clearFleet(): void {
     for (const route of routes) {
       setCount(route.id, 0);
+    }
+  }
+
+  function addOneBus(): void {
+    const target = routes.find((route) => Number(counts[route.id] ?? 0) > 0) ?? routes[0];
+    if (target) {
+      setCount(target.id, Number(counts[target.id] ?? 0) + 1);
     }
   }
 
@@ -247,6 +259,51 @@
       .filter((point) => point.id !== id)
       .map((point, index) => ({ ...point, seq: index + 1 }));
     await saveControlPoints(next);
+  }
+
+  async function loadCustomGeometry(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    customGeometry = await file.text();
+    if (!customName.trim()) {
+      customName = file.name.replace(/\.(json|geojson|txt|wkt)$/i, '');
+    }
+    input.value = '';
+  }
+
+  async function addCustomRoute(): Promise<void> {
+    if (!customName.trim() || !customGeometry.trim()) {
+      customError = copy.scenario.customInvalid;
+      return;
+    }
+    customAdding = true;
+    customError = '';
+    customStatus = '';
+    try {
+      const route = await api.importRoute({
+        id: `custom-${Date.now()}`,
+        name: customName.trim(),
+        direction: '',
+        geometry: customGeometry.trim(),
+        stops: [],
+        schedule: [],
+        control_points: [],
+      });
+      routes = await api.routes();
+      counts[route.id] = 1;
+      importRouteID = route.id;
+      cpRouteID = route.id;
+      customStatus = `${copy.scenario.customDone}: ${route.name} · +1 ${copy.scenario.customBus}`;
+      customName = '';
+      customGeometry = '';
+    } catch (caught) {
+      customError = errorMessage(caught);
+    } finally {
+      customAdding = false;
+    }
   }
 
   function isoAt(index: number): string {
@@ -609,6 +666,52 @@
     </div>
   </div>
 
+  <div class="rounded-xl border border-border bg-surface p-4">
+    <h2 class="text-sm font-semibold">{copy.scenario.customTitle}</h2>
+    <p class="mt-1 text-[11px] text-muted">{copy.scenario.customHint}</p>
+    <div class="mt-3 grid gap-2 sm:grid-cols-2">
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.customName}
+        <input
+          class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+          type="text"
+          bind:value={customName}
+        />
+      </label>
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.customFile}
+        <input
+          class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text file:mr-2 file:rounded-md file:border-0 file:bg-accent-soft file:px-2 file:py-1 file:text-xs file:text-accent"
+          type="file"
+          accept=".json,.geojson,.txt,.wkt"
+          onchange={loadCustomGeometry}
+        />
+      </label>
+    </div>
+    <label class="mt-2 block text-[11px] text-muted">
+      {copy.scenario.customGeometry}
+      <textarea
+        class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent"
+        rows="4"
+        placeholder="LINESTRING (73.38 61.25, 73.40 61.25) или GeoJSON"
+        bind:value={customGeometry}
+      ></textarea>
+    </label>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        class="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+        onclick={addCustomRoute}
+        disabled={customAdding}
+      >
+        {customAdding ? copy.scenario.customAdding : copy.scenario.customAdd}
+      </button>
+      <span class="text-[11px] text-muted">{copy.scenario.customBusNote}</span>
+      {#if customStatus}<span class="text-xs text-accent">{customStatus}</span>{/if}
+      {#if customError}<span class="text-xs text-danger">{customError}</span>{/if}
+    </div>
+  </div>
+
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
     <form
       class="space-y-4"
@@ -623,6 +726,7 @@
     >
       <div class="rounded-xl border border-border bg-surface p-4">
         <h2 class="text-sm font-semibold">{copy.scenario.tuning}</h2>
+        <p class="mt-1 text-[11px] text-muted">{copy.scenario.gpsHint}</p>
         <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <label class="block text-xs text-muted">
             {copy.scenario.deviationM}
@@ -784,6 +888,15 @@
             {copy.scenario.total}: {totalBuses}
           </span>
         </span>
+      </button>
+
+      <button
+        type="button"
+        class="w-full rounded-xl border border-dashed border-border bg-surface px-4 py-3 text-sm font-medium text-accent transition hover:border-accent hover:bg-accent-soft/40"
+        onclick={addOneBus}
+      >
+        + {copy.scenario.addBus}
+        <span class="ml-2 text-[11px] font-normal text-muted">{copy.scenario.addBusHint}</span>
       </button>
 
       {#if fleetOpen}

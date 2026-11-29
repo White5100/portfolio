@@ -12,6 +12,8 @@ import type {
   ScenarioCreated,
   ScenarioParams,
   ScenarioState,
+  Schedule,
+  Stop,
   Trip,
   VerdictThresholds,
 } from './types';
@@ -76,6 +78,19 @@ export const api = {
     }),
   importTrack: (payload: { name: string; route_id: string; points: ImportPoint[] }) =>
     request<ImportResult>('/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  importRoute: (payload: {
+    id: string;
+    name: string;
+    direction?: string;
+    geometry: string;
+    stops?: Stop[];
+    schedule?: Schedule[];
+    control_points?: ControlPoint[];
+  }) =>
+    request<Route>('/routes', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

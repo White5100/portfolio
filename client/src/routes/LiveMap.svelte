@@ -30,6 +30,7 @@
   let stale = $state(false);
   let updatedAt = $state('');
   let dismissedEvents = $state<string[]>([]);
+  let selectedStop = $state<{ id: string; name: string; lon: number; lat: number; routeID: string } | null>(null);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stream: EventSource | null = null;
@@ -63,6 +64,32 @@
     buses.find((bus) => bus.vehicle_id === selectedVehicle) ?? null,
   );
   const selectedRoute = $derived(selectedBus?.route_id ?? '');
+  const stopBuses = $derived(
+    selectedStop ? busesAtStop(selectedStop.id, selectedStop.routeID) : [],
+  );
+
+  function busesAtStop(stopID: string, routeID: string): Point[] {
+    const routeIDs = new Set(
+      routes.filter((route) => route.stops.some((stop) => stop.id === stopID)).map((route) => route.id),
+    );
+    routeIDs.add(routeID);
+    return buses
+      .filter((bus) => bus.route_id !== undefined && routeIDs.has(bus.route_id))
+      .sort((a, b) => a.vehicle_id.localeCompare(b.vehicle_id));
+  }
+
+  function routeLabel(routeID: string | undefined): string {
+    if (!routeID) {
+      return '';
+    }
+    return (routes.find((route) => route.id === routeID)?.name ?? routeID).replace(/^Маршрут\s*/, '');
+  }
+
+  function chooseStop(stop: { id: string; name: string; lon: number; lat: number; routeID: string }): void {
+    selectedStop = stop;
+    selectedVehicle = '';
+  }
+
   function eventKey(event: EventItem): string {
     return `${event.type}-${event.vehicle_id}-${event.start_ts}`;
   }
@@ -169,13 +196,20 @@
 
   async function selectScenario(id: string): Promise<void> {
     const loadedScenario = await api.scenario(id);
-    void loadHotspots(id);
+    // Drop the previous scenario's selection and overlays before the new
+    // state arrives; otherwise red problem stretches from the old scenario
+    // stay on the map after regeneration.
+    selectedVehicle = '';
+    selectedStop = null;
+    hotspots = [];
+    events = [];
+    buses = [];
+    scenario = loadedScenario;
     const initial = initialClock(loadedScenario);
     const state = await api.state(
       id,
       initial.live ? undefined : new Date(initial.at).toISOString(),
     );
-    scenario = loadedScenario;
     events = sortEvents(loadedScenario.ground_truth);
     buses = state.buses;
     live = initial.live;
@@ -185,6 +219,7 @@
     updatedAt = '';
     dismissedEvents = [];
     demo = false;
+    void loadHotspots(id);
     // Detected events and polling are not on the critical render path.
     void loadDetectedEvents(id, loadedScenario.ground_truth);
     startPolling(id);
@@ -220,6 +255,11 @@
   async function loadDetectedEvents(id: string, groundTruth: EventItem[]): Promise<void> {
     try {
       const trips = await api.trips(id);
+      if (scenario?.id !== id) {
+        // The operator regenerated while this request was in flight. Applying
+        // it would put the previous scenario's red events on the new map.
+        return;
+      }
       const detected = trips.flatMap((trip) => trip.events ?? []);
       if (detected.length > 0) {
         // Road markers (accident/congestion) are visual-only and never detected,
@@ -364,9 +404,14 @@
   // Тепловая карта: участки, где чаще всего случаются события.
   async function loadHotspots(id: string): Promise<void> {
     try {
-      hotspots = await api.hotspots(id);
+      const result = await api.hotspots(id);
+      if (scenario?.id === id) {
+        hotspots = result;
+      }
     } catch {
-      hotspots = [];
+      if (scenario?.id === id) {
+        hotspots = [];
+      }
     }
   }
 
@@ -424,6 +469,14 @@
   async function generateDemo(): Promise<void> {
     generating = true;
     error = '';
+    // Clear the previous scenario before the new one exists. This also removes
+    // old red stretches and the old selected bus from the map immediately.
+    stopPolling();
+    selectedVehicle = '';
+    selectedStop = null;
+    hotspots = [];
+    events = [];
+    buses = [];
     try {
       const totalBuses = 100;
       // Bus routes with real intermediate stops. Two-stop routes have nothing
@@ -452,13 +505,13 @@
       const created = await api.createScenario(params);
       await api.startScenario(created.id);
       const loadedScenario = await api.scenario(created.id);
+      scenario = loadedScenario;
       void loadHotspots(created.id);
       const initial = initialClock(loadedScenario);
       const state = await api.state(
         created.id,
         initial.live ? undefined : new Date(initial.at).toISOString(),
       );
-      scenario = loadedScenario;
       events = sortEvents(loadedScenario.ground_truth);
       buses = state.buses;
       live = initial.live;
@@ -485,6 +538,7 @@
   async function reset(): Promise<void> {
     stopPolling();
     selectedVehicle = '';
+    selectedStop = null;
     stale = false;
     updatedAt = '';
     dismissedEvents = [];
@@ -529,6 +583,7 @@
   function pickBus(value: Point | string): void {
     const vehicleID = typeof value === 'string' ? value : value.vehicle_id;
     selectedVehicle = vehicleID;
+    selectedStop = null;
     query = '';
     searchOpen = false;
     activeSuggestion = -1;
@@ -782,6 +837,7 @@
           deviationToggle
           {hotspots}
           onselect={(vehicleID: string) => pickBus(vehicleID)}
+          onstop={chooseStop}
           onclear={() => (selectedVehicle = '')}
         />
       </div>
@@ -803,9 +859,7 @@
               <div class="relative">
                 <button
                   class="block w-full text-left"
-                  onclick={() => {
-                    selectedVehicle = event.vehicle_id;
-                  }}
+                  onclick={() => pickBus(event.vehicle_id)}
                 >
                   <EventCard {event} />
                 </button>
@@ -828,8 +882,46 @@
       </div>
 
       <div class="rounded-xl border border-border bg-surface p-3">
-        <h2 class="text-sm font-semibold">{copy.live.selectBus}</h2>
-        {#if selectedBus}
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold">
+            {selectedStop ? copy.live.stopTitle : copy.live.selectBus}
+          </h2>
+          {#if selectedStop}
+            <button
+              type="button"
+              class="text-[11px] text-muted transition hover:text-text"
+              onclick={() => (selectedStop = null)}
+            >
+              {copy.common.close}
+            </button>
+          {/if}
+        </div>
+        {#if selectedStop}
+          <p class="mt-1 text-sm font-medium text-text">{selectedStop.name}</p>
+          <p class="mt-1 text-[11px] text-muted">
+            {copy.live.stopBuses}: {stopBuses.length}
+          </p>
+          {#if stopBuses.length > 0}
+            <ul class="scroll-visible mt-2 max-h-[260px] space-y-1 overflow-y-auto pr-1">
+              {#each stopBuses as bus (bus.vehicle_id)}
+                <li>
+                  <button
+                    type="button"
+                    class="flex w-full items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-left text-xs transition hover:border-accent/50 hover:text-accent"
+                    onclick={() => pickBus(bus.vehicle_id)}
+                  >
+                    <span>{busLabel(bus.vehicle_id)}</span>
+                    <span class="text-[10px] text-muted">
+                      {routeLabel(bus.route_id)} · {Math.round(bus.speed_kmh)} {copy.common.kmh}
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="mt-2 text-xs text-muted">{copy.live.stopNoBuses}</p>
+          {/if}
+        {:else if selectedBus}
           <dl class="mt-2 space-y-1 text-xs text-muted">
             <div class="flex justify-between gap-2">
               <dt>{copy.reports.vehicle}</dt>
@@ -837,9 +929,7 @@
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.reports.route}</dt>
-              <dd class="text-text">
-                {(routes.find((r) => r.id === selectedBus?.route_id)?.name ?? selectedBus.route_id ?? '—').replace(/^Маршрут\s*/, '')}
-              </dd>
+              <dd class="text-text">{routeLabel(selectedBus.route_id)}</dd>
             </div>
             <div class="flex justify-between gap-2">
               <dt>{copy.common.speed}</dt>
@@ -863,6 +953,7 @@
           <p class="mt-2 text-xs text-muted">
             {copy.live.selectHint}
           </p>
+          <p class="mt-1 text-[11px] text-muted">{copy.live.stopHint}</p>
         {/if}
       </div>
 
