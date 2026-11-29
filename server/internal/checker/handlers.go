@@ -97,6 +97,7 @@ type checkOverrides struct {
 	ControlPointsEnabled *bool    `json:"control_points_enabled"`
 	StopsEnabled         *bool    `json:"stops_enabled"`
 	CombineMode          *string  `json:"combine_mode"`
+	CriticalStopS        *int     `json:"critical_stop_s"`
 }
 
 func (o checkOverrides) validate() error {
@@ -120,6 +121,9 @@ func (o checkOverrides) validate() error {
 	}
 	if o.CombineMode != nil && *o.CombineMode != "or" && *o.CombineMode != "and" {
 		return fmt.Errorf(`combine_mode must be "or" or "and"`)
+	}
+	if o.CriticalStopS != nil && *o.CriticalStopS <= 0 {
+		return fmt.Errorf("critical_stop_s must be positive")
 	}
 	return nil
 }
@@ -158,6 +162,9 @@ func (o checkOverrides) config() Config {
 	}
 	if o.CombineMode != nil {
 		cfg.CombineMode = *o.CombineMode
+	}
+	if o.CriticalStopS != nil {
+		cfg.CriticalStopS = *o.CriticalStopS
 	}
 	return cfg
 }
