@@ -108,9 +108,9 @@
   // One z13 snapshot covers the whole demo area, including the phone portrait
   // viewport, so panning never reveals empty borders.
   const SPRITE = { x: 5756, y: 2306, w: 23, h: 23 };
-  // Higher-detail z14 patch of central Surgut drawn over the z13 basemap.
+  // Higher-detail z15 patch of central Surgut drawn over the z13 basemap.
   // It is prefetched at build time, so the demo still needs no network tiles.
-  const DETAIL = { x: 11524, y: 4632, w: 17, h: 14, zoom: 14 };
+  const DETAIL = { x: 23059, y: 9268, w: 23, h: 20, zoom: 15 };
 
   const dataBounds = $derived.by(() => {
     const coords: [number, number][] = [];
@@ -119,6 +119,9 @@
     }
     for (const point of track) {
       coords.push([point.lon, point.lat]);
+    }
+    for (const bus of buses) {
+      coords.push([bus.lon, bus.lat]);
     }
     // Автобусы не участвуют в границах намеренно: они двигаются каждую
     // секунду, а границы тянут за собой пересчёт всех полилиний маршрутов
@@ -1277,8 +1280,9 @@
             preserveAspectRatio="none"
             onload={() => loadHigh('network')}
           />
-          {#if scale >= 1.5}
+          {#if scale >= 1}
             <image
+              class="map-detail"
               href={highLayers.detail ? MAP_SRC.detail.high : MAP_SRC.detail.low}
               x={detail.x}
               y={detail.y}

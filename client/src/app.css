@@ -60,6 +60,11 @@ body {
   border-radius: 0;
 }
 
+.map-detail {
+  mask-image: radial-gradient(ellipse at center, #000 58%, transparent 94%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 58%, transparent 94%);
+}
+
 .map-basemap {
   filter: saturate(0.6) contrast(0.98) brightness(1.01);
   /* Отдельный слой: обновление автобусов не перерисовывает большие картинки. */
