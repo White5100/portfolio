@@ -504,6 +504,7 @@
   let dragging = $state(false);
   let container: HTMLDivElement;
   let hovered = $state<string>('');
+  let hoveredStop = $state<{ name: string; route: string; x: number; y: number } | null>(null);
 
   // Markers grow with the zoom level (0% far away, +15% at the closest zoom)
   // while the road polylines keep their width.
@@ -909,6 +910,15 @@
         }
       : null,
   );
+
+  const hoveredStopPos = $derived(
+    hoveredStop
+      ? {
+          left: ((hoveredStop.x * scale + tx) / VIEW_W) * frameW,
+          top: ((hoveredStop.y * scale + ty) / VIEW_H) * frameH,
+        }
+      : null,
+  );
 </script>
 
 <div class="space-y-2">
@@ -996,24 +1006,68 @@
           />
           {#if !dimmed && (highlightRoute !== '' || scale >= 3)}
             {#each route.stops as stop (stop.id)}
-              <circle
-                cx={stop.x}
-                cy={stop.y}
-                r={(3.2 * objectGrow * unit) / scale}
-                fill="var(--color-surface)"
-                stroke={routeStroke(route.id)}
-                stroke-width={(1.4 * objectGrow * unit) / scale}
-              />
+              <g
+                role="img"
+                aria-label={`${copy.map.stop}: ${stop.name || stop.id}`}
+                onpointerenter={(event) => {
+                  if (event.pointerType === 'mouse') {
+                    hoveredStop = {
+                      name: stop.name || stop.id,
+                      route: route.name,
+                      x: stop.x,
+                      y: stop.y,
+                    };
+                  }
+                }}
+                onpointerleave={() => (hoveredStop = null)}
+              >
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(7 * objectGrow * unit) / scale}
+                  fill="transparent"
+                />
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(3.2 * objectGrow * unit) / scale}
+                  fill="var(--color-surface)"
+                  stroke={routeStroke(route.id)}
+                  stroke-width={(1.4 * objectGrow * unit) / scale}
+                />
+              </g>
             {/each}
           {:else if highlightRoute === '' && scale >= 2}
             {#each route.stops as stop (stop.id)}
-              <circle
-                cx={stop.x}
-                cy={stop.y}
-                r={(1.5 * objectGrow * unit) / scale}
-                fill={routeStroke(route.id)}
-                opacity="0.4"
-              />
+              <g
+                role="img"
+                aria-label={`${copy.map.stop}: ${stop.name || stop.id}`}
+                onpointerenter={(event) => {
+                  if (event.pointerType === 'mouse') {
+                    hoveredStop = {
+                      name: stop.name || stop.id,
+                      route: route.name,
+                      x: stop.x,
+                      y: stop.y,
+                    };
+                  }
+                }}
+                onpointerleave={() => (hoveredStop = null)}
+              >
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(6 * objectGrow * unit) / scale}
+                  fill="transparent"
+                />
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(1.5 * objectGrow * unit) / scale}
+                  fill={routeStroke(route.id)}
+                  opacity="0.4"
+                />
+              </g>
             {/each}
           {/if}
         {/each}
@@ -1371,6 +1425,16 @@
             · {routes.find((r) => r.id === hoveredBus?.route_id)?.name ?? hoveredBus.route_id}
           {/if}
         </div>
+      </div>
+    {/if}
+
+    {#if hoveredStop && hoveredStopPos}
+      <div
+        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[135%] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs shadow-lg"
+        style={`left:${hoveredStopPos.left}px; top:${hoveredStopPos.top}px`}
+      >
+        <div class="font-semibold text-text">{hoveredStop.name}</div>
+        <div class="text-[11px] text-muted">{hoveredStop.route}</div>
       </div>
     {/if}
   {/if}
