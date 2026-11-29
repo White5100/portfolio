@@ -482,6 +482,11 @@
         if (!start) {
           return bus;
         }
+        // Перемотка времени — это не движение автобуса. Большой скачок
+        // фиксируем сразу, иначе точка «летит» через весь город.
+        if (Math.hypot(bus.x - start.x, bus.y - start.y) > 80) {
+          return bus;
+        }
         return {
           ...bus,
           x: start.x + (bus.x - start.x) * eased,
@@ -1384,9 +1389,7 @@
               ? 'var(--color-danger)'
               : bus.outlier
                 ? 'var(--color-warning)'
-                : bus.forward
-                  ? 'var(--color-map-route)'
-                  : 'var(--color-map-route-back)'}
+                : 'var(--color-map-route)'}
           {@const marker = (unit * objectGrow) / scale}
           <g
             role="button"
@@ -1409,11 +1412,21 @@
             }}
           >
             <circle r={16 * marker} fill="transparent" />
+            <g transform={`rotate(${bus.course})`} pointer-events="none">
+              <path
+                d={`M 0 ${-21 * marker} C ${5 * marker} ${-16 * marker}, ${9.5 * marker} ${-12 * marker}, ${9.5 * marker} ${-8 * marker} A ${9.5 * marker} ${9.5 * marker} 0 1 1 ${-9.5 * marker} ${-8 * marker} C ${-9.5 * marker} ${-12 * marker}, ${-5 * marker} ${-16 * marker}, 0 ${-21 * marker} Z`}
+                fill="var(--color-surface)"
+                stroke={color}
+                stroke-width={1.1 * marker}
+                stroke-linejoin="round"
+              />
+            </g>
             <circle
-              r={(bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 13 : 11) *
+              r={(bus.vehicle_id === selectedVehicle ? 8.2 : bus.vehicle_id === hovered ? 7.6 : 7) *
                 marker}
               fill={color}
-              opacity={bus.offRoute || bus.outlier ? 0.25 : 0.18}
+              stroke="var(--color-surface)"
+              stroke-width={1.6 * marker}
             />
             {#if bus.vehicle_id === selectedVehicle}
               <circle
@@ -1424,23 +1437,6 @@
                 opacity="0.9"
               />
             {/if}
-            <circle
-              r={(bus.vehicle_id === selectedVehicle ? 8.2 : bus.vehicle_id === hovered ? 7.6 : 7) *
-                marker}
-              fill={color}
-              stroke="var(--color-surface)"
-              stroke-width={1.6 * marker}
-            />
-            <g transform={`rotate(${bus.course})`} pointer-events="none">
-              <path
-                d={`M 0 ${-20 * marker} C ${4 * marker} ${-15 * marker}, ${5.5 * marker} ${-11 * marker}, ${5.5 * marker} ${-8 * marker} A ${5.5 * marker} ${5.5 * marker} 0 1 1 ${-5.5 * marker} ${-8 * marker} C ${-5.5 * marker} ${-11 * marker}, ${-4 * marker} ${-15 * marker}, 0 ${-20 * marker} Z`}
-                fill={color}
-                stroke="var(--color-surface)"
-                stroke-width={1.1 * marker}
-                stroke-linejoin="round"
-                opacity="0.95"
-              />
-            </g>
           </g>
         {/each}
 

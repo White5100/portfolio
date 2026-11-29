@@ -381,13 +381,16 @@
   function setSpeed(value: number): void {
     speed = value;
     if (live) {
-      clockMs = Date.now();
       live = false;
+      stopStream();
+      clockMs = Date.now();
     }
   }
 
   function seek(value: number): void {
     live = false;
+    stopStream();
+    stateController?.abort();
     clockMs = Math.max(startMs, Math.min(endMs, value));
     if (scenario) {
       void refreshState(scenario.id, clockMs);
@@ -399,6 +402,7 @@
     speed = 1;
     clockMs = Date.now();
     if (scenario) {
+      startStream(scenario.id);
       void refreshState(scenario.id, clockMs);
     }
   }
@@ -442,6 +446,11 @@
       return;
     }
     stream.addEventListener('state', (event) => {
+      // В исторической перемотке live-кадры не должны перебивать состояние
+      // выбранного времени.
+      if (!live) {
+        return;
+      }
       streamOK = true;
       try {
         const payload = JSON.parse((event as MessageEvent).data) as { buses: Point[] };
