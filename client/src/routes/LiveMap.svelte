@@ -972,7 +972,7 @@
           highlightRoute={selectedRoute}
           deviationThresholdM={100}
           deviationToggle
-          {hotspots}
+          hotspots={[]}
           focus={focusTarget}
           onselect={(vehicleID: string) => pickBus(vehicleID)}
           onstop={chooseStop}
