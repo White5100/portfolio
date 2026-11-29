@@ -60,6 +60,9 @@ type importPoint struct {
 // generated one. The checker then judges real data with exactly the same
 // rules, which is the answer to "is this only a simulator?".
 func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
+	// Восемь мегабайт — это трек на десятки тысяч точек; больше не нужно и
+	// потенциально опасно для памяти процесса.
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	var request struct {
 		Name      string        `json:"name"`
 		RouteID   string        `json:"route_id"`
@@ -72,6 +75,14 @@ func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(request.Points) < 2 {
 		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "at least two points are required")
+		return
+	}
+	if len(request.Points) > 200000 {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "too many points (max 200000)")
+		return
+	}
+	if len(request.Name) > 120 || len(request.VehicleID) > 64 {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "name or vehicle_id is too long")
 		return
 	}
 	if request.Name == "" {
@@ -157,6 +168,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	// Сценарий на 100 автобусов занимает несколько килобайт; мегабайта хватает
+	// с запасом и он не даёт залить в память произвольный объём.
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var params model.ScenarioParams
 	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
 		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid scenario payload")
@@ -173,6 +187,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	if params.Seed == 0 {
 		params.Seed = 42
+	}
+	if err := ValidateParams(params); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", err.Error())
+		return
 	}
 
 	routes, err := h.loadRoutes(r.Context())
@@ -286,6 +304,7 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 // addIncident добавляет ещё один заложенный инцидент в существующий сценарий:
 // жюри выбирает тип, симулятор пересобирает движение и запускает проверку.
 func (h *Handler) addIncident(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var request struct {
 		Type      string `json:"type"`
 		DurationS int    `json:"duration_s"`

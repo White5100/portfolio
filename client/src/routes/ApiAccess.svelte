@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import { api, errorMessage } from '../lib/api';
   import { copy } from '../lib/i18n';
   import type { Health, Route, Scenario, ScenarioCreated } from '../lib/types';
@@ -24,10 +25,12 @@
     { method: 'GET', path: '/api/reports/trips.csv?scenario_id={id}', text: 'CSV-отчёт' },
   ];
 
-  const curlExample = `curl https://cool-domain.online/api/health
-curl https://cool-domain.online/api/routes
-curl "https://cool-domain.online/api/scenarios"
-curl -X POST https://cool-domain.online/api/scenarios \\
+  // Примеры должны работать и на локальном стенде, и в проде.
+  const origin = typeof location === 'undefined' ? 'https://cool-domain.online' : location.origin;
+  const curlExample = `curl ${origin}/api/health
+curl ${origin}/api/routes
+curl "${origin}/api/scenarios"
+curl -X POST ${origin}/api/scenarios \\
   -H "Content-Type: application/json" \\
   -d '{"name":"demo","bus_count":100,"route_ids":["route-10"],"events":["deviation"],"incident_count":1,"seed":42,"duration_s":3600}'`;
 
@@ -43,7 +46,13 @@ curl -X POST https://cool-domain.online/api/scenarios \\
     }
   }
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
+    loading = true;
+    error = '';
     try {
       const [h, r, s] = await Promise.all([api.health(), api.routes(), api.scenarios()]);
       health = h;
@@ -55,7 +64,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
     } finally {
       loading = false;
     }
-  });
+  }
 
   async function simulate(): Promise<void> {
     creating = true;
@@ -86,9 +95,7 @@ curl -X POST https://cool-domain.online/api/scenarios \\
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-      {error}
-    </div>
+    <ErrorBanner message={error} tone="danger" onretry={() => void load()} />
   {/if}
 
   <div class="grid gap-3 sm:grid-cols-3">
@@ -151,13 +158,13 @@ curl -X POST https://cool-domain.online/api/scenarios \\
                   {endpoint.method}
                 </span>
               </td>
-              <td class="px-2 py-2 font-mono text-[11px] text-text">{endpoint.path}</td>
+              <td class="px-2 py-2 font-mono text-[11px] whitespace-nowrap text-text">{endpoint.path}</td>
               <td class="px-2 py-2 text-muted">{endpoint.text}</td>
               <td class="px-2 py-2 text-right">
                 <button
                   type="button"
-                  class="rounded border border-border px-2 py-1 text-[10px] text-muted hover:text-text"
-                  onclick={() => void copyText(`https://cool-domain.online${endpoint.path}`, endpoint.path)}
+                  class="rounded border border-border px-2 py-1.5 text-[10px] text-muted hover:text-text"
+                  onclick={() => void copyText(`${origin}${endpoint.path}`, endpoint.path)}
                 >
                   {copied === endpoint.path ? copy.api.copied : copy.api.copy}
                 </button>

@@ -54,11 +54,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+// Импортированный трек приходит без ground truth; старые записи могли
+// сохранить null. Приводим к массиву один раз на границе API.
+function normalizeScenario(scenario: Scenario): Scenario {
+  return {
+    ...scenario,
+    ground_truth: Array.isArray(scenario.ground_truth) ? scenario.ground_truth : [],
+  };
+}
+
 export const api = {
   health: () => request<Health>('/health'),
   routes: () => request<Route[]>('/routes'),
-  scenarios: () => request<Scenario[]>('/scenarios'),
-  scenario: (id: string) => request<Scenario>(`/scenarios/${id}`),
+  scenarios: async () => (await request<Scenario[]>('/scenarios')).map(normalizeScenario),
+  scenario: async (id: string) => normalizeScenario(await request<Scenario>(`/scenarios/${id}`)),
   createScenario: (params: ScenarioParams) =>
     request<ScenarioCreated>('/scenarios', {
       method: 'POST',

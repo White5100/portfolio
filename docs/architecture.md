@@ -53,7 +53,9 @@ checker → simulator (ground truth) → quality
 ### Live-карта
 
 ```
-клиент → gateway → simulator /state?t=...   (polling 1 с)
+клиент → gateway → simulator /stream        (SSE, кадр раз в секунду)
+клиент → gateway → simulator /state?t=...   (откат на polling 1 с)
+клиент → gateway → checker /hotspots        (тепловая карта)
 клиент → gateway → checker /trips           (список рейсов)
 ```
 

@@ -33,6 +33,11 @@ func NewStore(pool *pgxpool.Pool) *Store {
 }
 
 func (s *Store) Create(ctx context.Context, scenario model.Scenario, points []model.Point) error {
+	// Импортированный трек приходит без разметки; nil-срез сериализуется как
+	// JSON null и ломает клиент, который ждёт массив. Нормализуем один раз.
+	if scenario.GroundTruth == nil {
+		scenario.GroundTruth = []model.Event{}
+	}
 	if s.pool != nil {
 		// Persist first: a failed database write must not leave a scenario that
 		// exists only in memory and disappears on the next restart.

@@ -110,6 +110,7 @@ html::-webkit-scrollbar {
 
 /* --- Тёмная тема ---------------------------------------------------------- */
 html[data-theme="dark"] {
+  color-scheme: dark;
   --color-bg: #0a1120;
   --color-surface: #111a2b;
   --color-surface-2: #162034;
