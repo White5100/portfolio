@@ -49,6 +49,18 @@ server {
         include /etc/nginx/snippets/security-headers.conf;
     }
 
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location = /sw.js {
+        default_type text/javascript;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
     location = /robots.txt {
         add_header Cache-Control "no-store" always;
         try_files $uri =404;
