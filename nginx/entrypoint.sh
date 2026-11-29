@@ -2,6 +2,7 @@
 set -eu
 
 : "${PUBLIC_SERVER_NAME:=localhost}"
+: "${PUBLIC_HTTPS_PORT:=}"
 mkdir -p /etc/nginx/tls
 
 if [ ! -f /etc/nginx/tls/tls.crt ] || [ ! -f /etc/nginx/tls/tls.key ]; then
@@ -13,7 +14,7 @@ if [ ! -f /etc/nginx/tls/tls.crt ] || [ ! -f /etc/nginx/tls/tls.key ]; then
     -addext "subjectAltName=DNS:${PUBLIC_SERVER_NAME},DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1
 fi
 
-envsubst '${PUBLIC_SERVER_NAME}' \
+envsubst '${PUBLIC_SERVER_NAME} ${PUBLIC_HTTPS_PORT}' \
   < /etc/nginx/templates/default.conf.template \
   > /etc/nginx/conf.d/default.conf
 
