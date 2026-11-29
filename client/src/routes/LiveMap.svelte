@@ -145,6 +145,11 @@
         !dismissedEvents.includes(eventKey(event)),
     ),
   );
+  // Карта показывает все неудалённые инциденты сценария, даже если лента
+  // ещё ждёт их времени. Иначе кнопка «Сходы» выглядит пустой.
+  const mapEvents = $derived(
+    events.filter((event) => !dismissedEvents.includes(eventKey(event))),
+  );
   const historyEvents = $derived(sortEvents(events));
   const eventCount = $derived(historyEvents.length);
   const eventTimeline = $derived.by(() => {
@@ -334,12 +339,14 @@
         // it would put the previous scenario's red events on the new map.
         return;
       }
-      const detected = trips.flatMap((trip) => trip.events ?? []);
+      // В ленте и на карте показываем инциденты сценария. Детекции checker'а
+      // приклеиваем только к тем же инцидентам (тип + автобус), иначе счётчик
+      // раздувается до числа ложных срабатываний по всем 100 рейсам.
+      const known = new Set(groundTruth.map((event) => eventKey(event)));
+      const detected = trips
+        .flatMap((trip) => trip.events ?? [])
+        .filter((event) => known.has(eventKey(event)));
       if (detected.length > 0) {
-        // Road markers (accident/congestion) are visual-only and never detected,
-        // so keep them next to the checker's events. Ground truth stays in the
-        // list even when the checker reports the same event: history must not
-        // lose events that the operator already hid from the feed.
         events = mergeEvents(events, [
           ...detected,
           ...groundTruth.filter((event) => event.visual_only),
@@ -966,7 +973,7 @@
           loading={loading}
           {routes}
           buses={filteredBuses}
-          events={visibleEvents}
+          events={mapEvents}
           height="560px"
           {selectedVehicle}
           highlightRoute={selectedRoute}
