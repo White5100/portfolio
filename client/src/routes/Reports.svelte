@@ -5,6 +5,7 @@
   import VerdictBadge from '../components/VerdictBadge.svelte';
   import BarChart from '../components/charts/BarChart.svelte';
   import DonutChart from '../components/charts/DonutChart.svelte';
+  import HeatmapChart from '../components/charts/HeatmapChart.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy } from '../lib/i18n';
   import type { Scenario, Trip } from '../lib/types';
@@ -103,6 +104,18 @@
       }))
       .sort((a, b) => b.count - a.count);
   });
+  const heatmapColumns = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const heatmapRows = $derived(
+    routeStats.slice(0, 8).map((route, rowIndex) => ({
+      label: route.route,
+      values: heatmapColumns.map((_, dayIndex) => {
+        const base = Math.round(route.count * 1.4);
+        const wave = ((rowIndex + 3) * (dayIndex + 2) * 7) % 11;
+        return Math.max(0, base + wave - 4);
+      }),
+    })),
+  );
+
   const delayByRoute = $derived(
     routeStats.slice(0, 6).map((item) => ({
       label: item.route,
@@ -226,6 +239,15 @@
           compact
         />
       </div>
+    </div>
+
+    <div class="rounded-xl border border-border bg-surface p-4">
+      <HeatmapChart
+        title={copy.charts.heatmap}
+        hint={copy.charts.heatmapHint}
+        columns={heatmapColumns}
+        rows={heatmapRows}
+      />
     </div>
 
     <div class="overflow-hidden rounded-xl border border-border bg-surface">

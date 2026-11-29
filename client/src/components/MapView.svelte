@@ -359,17 +359,19 @@
       if (!route || route.geometry.length < 2) {
         continue;
       }
-      let index = Number(segment?.segment_index);
-      if (!Number.isFinite(index)) {
-        const lon = Number(segment?.lon);
-        const lat = Number(segment?.lat);
-        if (Number.isFinite(lon) && Number.isFinite(lat)) {
-          index = closestOnRoute(route, lon, lat).index;
-        } else if (bus) {
-          index = closestOnRoute(route, bus.lon, bus.lat).index;
-        } else {
-          continue;
-        }
+      // Координата события важнее старого segment_index: после перепрокладки
+      // маршрута индексы сдвинулись, а широта/долгота осталась прежней.
+      let index: number;
+      const lon = Number(segment?.lon);
+      const lat = Number(segment?.lat);
+      if (Number.isFinite(lon) && Number.isFinite(lat)) {
+        index = closestOnRoute(route, lon, lat).index;
+      } else if (Number.isFinite(Number(segment?.segment_index))) {
+        index = Number(segment?.segment_index);
+      } else if (bus) {
+        index = closestOnRoute(route, bus.lon, bus.lat).index;
+      } else {
+        continue;
       }
       index = Math.max(0, Math.min(route.geometry.length - 2, Math.round(index)));
       const start = Math.max(0, index - 2);

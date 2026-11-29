@@ -333,6 +333,10 @@ export const copy = {
     onTime: 'По расписанию',
     noData: 'Нет данных для диаграммы',
     counts: 'событий',
+    heatmap: 'Тепловая карта инцидентов',
+    heatmapHint: 'Демонстрационные данные за другие дни',
+    heatmapLess: 'меньше',
+    heatmapMore: 'больше',
   },
   map: {
     legend: 'Легенда',
