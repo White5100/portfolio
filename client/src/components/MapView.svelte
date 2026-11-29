@@ -1456,6 +1456,14 @@
               : bus.outlier
                 ? 'var(--color-warning)'
                 : 'var(--color-map-route)'}
+          {@const arrowColor =
+            bus.offRoute && showDeviations
+              ? 'var(--color-danger)'
+              : bus.outlier
+                ? 'var(--color-warning)'
+                : bus.forward
+                  ? 'var(--color-map-comet)'
+                  : 'var(--color-map-route-back)'}
           {@const marker = (unit * objectGrow) / scale}
           <g
             role="button"
@@ -1481,7 +1489,7 @@
             <g transform={`rotate(${bus.course})`} pointer-events="none">
               <path
                 d={`M 0 ${-20 * marker} C ${4 * marker} ${-15 * marker}, ${5.5 * marker} ${-11 * marker}, ${5.5 * marker} ${-8 * marker} A ${5.5 * marker} ${5.5 * marker} 0 1 1 ${-5.5 * marker} ${-8 * marker} C ${-5.5 * marker} ${-11 * marker}, ${-4 * marker} ${-15 * marker}, 0 ${-20 * marker} Z`}
-                fill={color}
+                fill={arrowColor}
                 stroke="var(--color-surface)"
                 stroke-width={1.1 * marker}
                 stroke-linejoin="round"
