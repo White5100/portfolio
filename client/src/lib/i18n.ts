@@ -47,7 +47,7 @@ export const copy = {
   },
   footer: {
     project: 'О проекте',
-    source: 'GitHub',
+    source: 'GitLab',
     note: 'Контроль маршрутов — демо-стенд хакатона',
     cookie: 'Cookie и данные',
     contacts: 'Контакты',
@@ -359,6 +359,7 @@ export const copy = {
     teamTitle: 'Команда «Драконы»',
     team: 'Никита Таргонский — тимлид и архитектура. Игорь — разработка. Эльдар — дизайн и презентация.',
     apiLink: 'Открыть API и примеры запросов',
+    gitlabLink: 'Исходный код и документы в GitLab',
     back: 'Назад',
   },
   privacy: {

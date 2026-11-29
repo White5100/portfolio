@@ -102,6 +102,12 @@
           class="underline underline-offset-2 hover:text-accent"
           href="#/about">{copy.footer.project}</a
         >
+        <a
+          class="underline underline-offset-2 hover:text-accent"
+          href="https://gitlab.com/niktar411/routeproof"
+          target="_blank"
+          rel="noopener noreferrer">{copy.footer.source}</a
+        >
         <a class="underline underline-offset-2 hover:text-accent" href="#/cookies">{copy.footer.cookie}</a>
       </div>
     </div>

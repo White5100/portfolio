@@ -29,7 +29,17 @@
     {/each}
   </div>
 
-  <a class="inline-block text-sm text-accent underline underline-offset-2" href="#/api-access">
-    {copy.about.apiLink}
-  </a>
+  <div class="flex flex-col gap-2 text-sm">
+    <a class="text-accent underline underline-offset-2" href="#/api-access">
+      {copy.about.apiLink}
+    </a>
+    <a
+      class="text-accent underline underline-offset-2"
+      href="https://gitlab.com/niktar411/routeproof"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {copy.about.gitlabLink}
+    </a>
+  </div>
 </section>

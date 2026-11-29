@@ -15,8 +15,8 @@
 
 ## Документация
 
-- [План проекта](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/plan.md)
-- [Архитектура](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/architecture.md)
-- [API](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/api.md)
-- [Правила чекера](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/checker-rules.md)
-- [Демо-сценарий](https://github.com/niktar411/HAKATON-28-11-2026/blob/main/docs/demo-script.md)
+- [План проекта](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md)
+- [Архитектура](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/architecture.md)
+- [API](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/api.md)
+- [Правила чекера](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/checker-rules.md)
+- [Демо-сценарий](https://gitlab.com/niktar411/routeproof/-/blob/main/docs/demo-script.md)

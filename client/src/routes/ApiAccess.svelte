@@ -218,7 +218,7 @@ curl -X POST ${origin}/api/scenarios \\
       </a>
       <a
         class="text-xs text-accent underline underline-offset-2"
-        href="/openapi.yaml"
+        href="https://gitlab.com/niktar411/routeproof/-/blob/main/api/openapi.yaml"
         target="_blank"
         rel="noopener noreferrer"
       >
