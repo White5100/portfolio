@@ -148,6 +148,7 @@ scripts/        dev/check/seed/reset
 - `docs/api.md` — публичный и внутренний API.
 - `docs/checker-rules.md` — правила детекции и вердикта.
 - `docs/demo-script.md` — сценарий защиты.
+- `docs/mobile.md` — установка PWA на телефон.
 - `docs/retrospective.md` — прошлые ошибки и профилактика.
 - `tasks/backlog.md` — P0/P1/P2.
 
