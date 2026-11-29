@@ -99,6 +99,15 @@ select {
   background: color-mix(in srgb, var(--color-muted) 70%, transparent);
 }
 
+/* Сама страница прокручивается без видимой полосы справа. */
+html {
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
 /* --- Тёмная тема ---------------------------------------------------------- */
 html[data-theme="dark"] {
   --color-bg: #0a1120;
@@ -124,6 +133,10 @@ html[data-theme="dark"] {
   --color-map-road-major: #4a3f22;
   --color-map-building: #1a2438;
   --color-map-signal: #e7eefb;
+  --color-map-route: #6aa8ff;
+  --color-map-route-back: #3ee0c8;
+  --color-map-comet: #2f6fe0;
+  --color-map-comet-back: #9ff5e9;
 }
 
 /* Тёмная тема: светлая растровая подложка инвертируется в читаемую тёмную. */

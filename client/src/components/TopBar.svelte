@@ -3,7 +3,7 @@
   import { api } from '../lib/api';
   import { copy } from '../lib/i18n';
   import type { Health } from '../lib/types';
-  import { readTheme, toggleTheme as runThemeTransition, warmUpTransition } from '../lib/theme';
+  import { readTheme, toggleTheme } from '../lib/theme';
 
   let health = $state<Health | null>(null);
   let mode = $state<'loading' | 'live' | 'demo'>('loading');
@@ -32,12 +32,10 @@
 
   onMount(() => {
     theme = readTheme();
-    warmUpTransition();
   });
 
   function onToggleTheme(): void {
-    runThemeTransition();
-    theme = theme === 'dark' ? 'light' : 'dark';
+    theme = toggleTheme();
   }
 
   const modeLabel = $derived(
