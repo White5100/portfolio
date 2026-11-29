@@ -296,6 +296,7 @@
       points: Array<{ x: number; y: number }>;
       color: string;
       label: string;
+      kind: string;
       vehicleID: string;
       distanceM: number;
       x: number;
@@ -340,7 +341,7 @@
         continue;
       }
       const middle = points[Math.floor(points.length / 2)];
-      const label =
+      const kind =
         event.type === 'accident'
           ? copy.map.incidentAccident
           : event.type === 'congestion'
@@ -350,7 +351,8 @@
         key: `${event.type}-${event.vehicle_id}-${event.start_ts}`,
         points,
         color: eventColor(event),
-        label,
+        label: `№${event.vehicle_id.replace(/^bus-/, '')} · ${kind}`,
+        kind,
         vehicleID: event.vehicle_id,
         distanceM: event.max_distance_m ?? 0,
         x: middle.x,
@@ -1279,7 +1281,7 @@
             class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             role="button"
             tabindex="0"
-            aria-label={`${busLabel(segment.vehicleID)}: ${segment.label}`}
+            aria-label={`${busLabel(segment.vehicleID)}: ${segment.kind}`}
             pointer-events="stroke"
             onpointerenter={(event) => {
               if (event.pointerType === 'mouse') {
@@ -1455,7 +1457,9 @@
               ? 'var(--color-danger)'
               : bus.outlier
                 ? 'var(--color-warning)'
-                : 'var(--color-map-route)'}
+                : bus.forward
+                  ? 'var(--color-map-route)'
+                  : 'var(--color-map-route-back)'}
           {@const arrowColor =
             bus.offRoute && showDeviations
               ? 'var(--color-danger)'
@@ -1544,7 +1548,6 @@
         {/each}
 
         {#each incidentSegments as segment (segment.key)}
-          {#if scale >= 1.8}
             {@const labelWidth = (segment.label.length * 6 + 16) * ((objectGrow * unit) / scale)}
             <g
               transform={`translate(${segment.x} ${segment.y - (13 * objectGrow * unit) / scale})`}
@@ -1571,7 +1574,6 @@
                 {segment.label}
               </text>
             </g>
-          {/if}
         {/each}
       </g>
     </svg>
@@ -1673,7 +1675,7 @@
           {busLabel(hoveredIncident.vehicleID)}
         </div>
         <div class="text-[11px] text-muted">
-          {hoveredIncident.label}
+          {hoveredIncident.kind}
           {#if hoveredIncident.distanceM > 0}
             · {Math.round(hoveredIncident.distanceM)} {copy.common.meters}
           {/if}
