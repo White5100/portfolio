@@ -102,6 +102,13 @@
     return ((1 - mercator / Math.PI) / 2) * TILE_COUNT * TILE;
   }
 
+  // One z13 snapshot covers the whole demo area, including the phone portrait
+  // viewport, so panning never reveals empty borders.
+  const SPRITE = { x: 5756, y: 2306, w: 23, h: 23 };
+  // Higher-detail z14 patch of central Surgut drawn over the z13 basemap.
+  // It is prefetched at build time, so the demo still needs no network tiles.
+  const DETAIL = { x: 11524, y: 4632, w: 17, h: 14, zoom: 14 };
+
   const dataBounds = $derived.by(() => {
     const coords: [number, number][] = [];
     for (const route of routes) {
@@ -121,21 +128,36 @@
     let maxX = Number.NEGATIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxY = Number.NEGATIVE_INFINITY;
-    let sumX = 0;
-    let sumY = 0;
     let count = 0;
+    const spriteMinX = SPRITE.x * TILE;
+    const spriteMaxX = (SPRITE.x + SPRITE.w) * TILE;
+    const spriteMinY = SPRITE.y * TILE;
+    const spriteMaxY = (SPRITE.y + SPRITE.h) * TILE;
     for (const [lon, lat] of coords) {
       const x = worldX(lon);
       const y = worldY(lat);
+      // Загруженные в базу маршруты из другого города не должны раздвигать
+      // карту Сургута до состояния «весь регион и видны края подложки».
+      if (x < spriteMinX || x > spriteMaxX || y < spriteMinY || y > spriteMaxY) {
+        continue;
+      }
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y);
-      sumX += x;
-      sumY += y;
       count += 1;
     }
-    return { minX, maxX, minY, maxY, cx: sumX / count, cy: sumY / count };
+    if (count === 0) {
+      return null;
+    }
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      cx: (minX + maxX) / 2,
+      cy: (minY + maxY) / 2,
+    };
   });
 
   const view = $derived.by(() => {
@@ -149,12 +171,30 @@
           cx: (worldX(fallback.minLon) + worldX(fallback.maxLon)) / 2,
           cy: (worldY(fallback.maxLat) + worldY(fallback.minLat)) / 2,
         };
-    const wantedW = Math.max(base.maxX - base.minX, 1) * 1.24;
-    const wantedH = Math.max(base.maxY - base.minY, 1) * 1.24;
-    const width = Math.max(wantedW, wantedH * aspect);
-    const height = width / aspect;
-    const cx = base.cx;
-    const cy = base.cy;
+    const wantedW = Math.max(base.maxX - base.minX, 1) * 1.18;
+    const wantedH = Math.max(base.maxY - base.minY, 1) * 1.18;
+    let width = Math.max(wantedW, wantedH * aspect);
+    let height = width / aspect;
+    const spriteW = SPRITE.w * TILE;
+    const spriteH = SPRITE.h * TILE;
+    if (width > spriteW) {
+      width = spriteW;
+      height = width / aspect;
+    }
+    if (height > spriteH) {
+      height = spriteH;
+      width = height * aspect;
+    }
+    const spriteMinX = SPRITE.x * TILE;
+    const spriteMinY = SPRITE.y * TILE;
+    const cx = Math.max(
+      spriteMinX + width / 2,
+      Math.min(spriteMinX + spriteW - width / 2, base.cx),
+    );
+    const cy = Math.max(
+      spriteMinY + height / 2,
+      Math.min(spriteMinY + spriteH - height / 2, base.cy),
+    );
     return {
       minX: cx - width / 2,
       minY: cy - height / 2,
@@ -170,12 +210,6 @@
     };
   }
 
-  // One z13 snapshot covers the whole demo area, including the phone portrait
-  // viewport, so panning never reveals empty borders.
-  const SPRITE = { x: 5756, y: 2306, w: 23, h: 23 };
-  // Higher-detail z14 patch of central Surgut drawn over the z13 basemap.
-  // It is prefetched at build time, so the demo still needs no network tiles.
-  const DETAIL = { x: 11524, y: 4632, w: 17, h: 14, zoom: 14 };
 
   const sprite = $derived.by(() => {
     const scale = VIEW_W / view.width;
