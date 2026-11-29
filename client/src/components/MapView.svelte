@@ -1251,7 +1251,8 @@
             tabindex="0"
             data-vehicle-id={bus.vehicle_id}
             aria-label={bus.offRoute ? `${bus.vehicle_id} — ${copy.map.deviation}` : bus.vehicle_id}
-            class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            class="bus-marker cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            style={`transform: translate(${bus.x}px, ${bus.y}px)`}
             onpointerenter={(event) => {
               if (event.pointerType === 'mouse') {
                 hovered = bus.vehicle_id;
@@ -1265,10 +1266,8 @@
               }
             }}
           >
-            <circle cx={bus.x} cy={bus.y} r={16 * marker} fill="transparent" />
+            <circle r={16 * marker} fill="transparent" />
             <circle
-              cx={bus.x}
-              cy={bus.y}
               r={(bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 13 : 11) *
                 marker}
               fill={color}
@@ -1276,8 +1275,6 @@
             />
             {#if bus.vehicle_id === selectedVehicle}
               <circle
-                cx={bus.x}
-                cy={bus.y}
                 r={10.6 * marker}
                 fill="none"
                 stroke="var(--color-surface)"
@@ -1286,18 +1283,13 @@
               />
             {/if}
             <circle
-              cx={bus.x}
-              cy={bus.y}
               r={(bus.vehicle_id === selectedVehicle ? 8.2 : bus.vehicle_id === hovered ? 7.6 : 7) *
                 marker}
               fill={color}
               stroke="var(--color-surface)"
               stroke-width={1.6 * marker}
             />
-            <g
-              transform={`translate(${bus.x} ${bus.y}) scale(${0.34 * marker})`}
-              pointer-events="none"
-            >
+            <g transform={`scale(${0.34 * marker})`} pointer-events="none">
               <rect x="2.5" y="3" width="19" height="15" rx="3.4" fill="var(--color-surface)" />
               <rect x="5.2" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
               <rect x="13" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
