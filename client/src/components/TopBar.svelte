@@ -4,6 +4,7 @@
   import { copy } from '../lib/i18n';
   import type { Health } from '../lib/types';
   import { readTheme, toggleTheme, warmUpTransition } from '../lib/theme';
+  import InstallButton from './InstallButton.svelte';
 
   let health = $state<Health | null>(null);
   let mode = $state<'loading' | 'live' | 'demo'>('loading');
@@ -69,6 +70,7 @@
     </a>
 
     <div class="flex shrink-0 items-center gap-2">
+      <InstallButton />
       <button
         type="button"
         class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface-2 text-muted transition hover:text-text"
