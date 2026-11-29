@@ -25,7 +25,7 @@
 
   type TrafficLight = { id: string; lat: number; lon: number };
   type HoverStop = { id: string; name: string; x: number; y: number; buses: string[] };
-  type MapFocus = { lon: number; lat: number; zoom?: number; key: number };
+  type MapFocus = { lon: number; lat: number; zoom?: number; key: number; kind?: string };
 
   let {
     hotspots = [],
@@ -420,6 +420,20 @@
     }
     return result;
   });
+
+  function smoothPath(points: Array<{ x: number; y: number }>): string {
+    if (points.length < 3) {
+      return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ');
+    }
+    let d = `M ${points[0].x} ${points[0].y}`;
+    for (let index = 1; index < points.length - 1; index += 1) {
+      const point = points[index];
+      const next = points[index + 1];
+      d += ` Q ${point.x} ${point.y} ${(point.x + next.x) / 2} ${(point.y + next.y) / 2}`;
+    }
+    const last = points[points.length - 1];
+    return `${d} L ${last.x} ${last.y}`;
+  }
 
   const lightMarkers = $derived(
     trafficLights.map((light) => ({ ...light, ...project(light.lon, light.lat) })),
@@ -1452,14 +1466,25 @@
         {/if}
 
         {#each incidentSegments as segment (segment.key)}
-          <polyline
-            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
+          <path
+            d={smoothPath(segment.points)}
             fill="none"
-            stroke="var(--color-surface)"
-            stroke-width="9"
+            stroke={segment.color}
+            stroke-width="16"
             stroke-linecap="round"
             stroke-linejoin="round"
-            opacity="0.9"
+            opacity="0.16"
+            vector-effect="non-scaling-stroke"
+            pointer-events="none"
+          />
+          <path
+            d={smoothPath(segment.points)}
+            fill="none"
+            stroke="var(--color-surface)"
+            stroke-width="11"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.95"
             vector-effect="non-scaling-stroke"
             pointer-events="none"
           />
@@ -1467,7 +1492,7 @@
             points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
             stroke="transparent"
-            stroke-width="22"
+            stroke-width="24"
             stroke-linecap="round"
             stroke-linejoin="round"
             class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -1489,11 +1514,11 @@
               }
             }}
           />
-          <polyline
-            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
+          <path
+            d={smoothPath(segment.points)}
             fill="none"
             stroke={segment.color}
-            stroke-width={hoveredSegment === segment.key ? 8 : 5}
+            stroke-width={hoveredSegment === segment.key ? 9 : 6}
             stroke-linecap="round"
             stroke-linejoin="round"
             vector-effect="non-scaling-stroke"

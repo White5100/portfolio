@@ -36,7 +36,13 @@
   let dismissedEvents = $state<string[]>([]);
   let historyOpen = $state(false);
   let resetNotice = $state('');
-  let focusTarget = $state<{ lon: number; lat: number; zoom: number; key: number } | null>(null);
+  let focusTarget = $state<{
+    lon: number;
+    lat: number;
+    zoom: number;
+    key: number;
+    kind?: string;
+  } | null>(null);
   let focusKey = 0;
   let selectedStop = $state<{ id: string; name: string; lon: number; lat: number; routeID: string } | null>(null);
 
@@ -91,17 +97,33 @@
   function selectEvent(event: EventItem): void {
     pickBus(event.vehicle_id);
     const segment = event.segment ?? {};
-    const lon = Number(segment.lon);
-    const lat = Number(segment.lat);
+    let lon = Number(segment.lon);
+    let lat = Number(segment.lat);
+
+    // Для схода центрируемся на фактическом треке, а не на точке маршрута.
+    if (event.type === 'deviation') {
+      const track = eventTracks[event.vehicle_id] ?? [];
+      const from = new Date(event.start_ts).getTime() - 30_000;
+      const to = new Date(event.end_ts).getTime() + 30_000;
+      const slice = track.filter((point) => {
+        const ts = new Date(point.ts).getTime();
+        return !point.outlier && ts >= from && ts <= to;
+      });
+      if (slice.length > 0) {
+        lon = slice.reduce((sum, point) => sum + point.lon, 0) / slice.length;
+        lat = slice.reduce((sum, point) => sum + point.lat, 0) / slice.length;
+      }
+    }
+
     if (Number.isFinite(lon) && Number.isFinite(lat)) {
       focusKey += 1;
-      focusTarget = { lon, lat, zoom: 8, key: focusKey };
+      focusTarget = { lon, lat, zoom: 12, key: focusKey, kind: event.type };
       return;
     }
     const bus = buses.find((item) => item.vehicle_id === event.vehicle_id);
     if (bus) {
       focusKey += 1;
-      focusTarget = { lon: bus.lon, lat: bus.lat, zoom: 8, key: focusKey };
+      focusTarget = { lon: bus.lon, lat: bus.lat, zoom: 12, key: focusKey, kind: event.type };
     }
   }
 
