@@ -1155,6 +1155,45 @@
     return { points: slicePath(path, from, to), head: pointOnPath(path, to), dot: false };
   });
 
+  const selectedPath = $derived(
+    highlightRoute !== '' ? (routePaths.find((route) => route.id === highlightRoute) ?? null) : null,
+  );
+  const routeArrows = $derived.by(() => {
+    const path = selectedPath;
+    if (!path || path.points.length < 2) {
+      return [];
+    }
+    const color = selectedBackward
+      ? 'var(--color-map-comet)'
+      : 'var(--color-map-route-back)';
+    const spacing = Math.max(28, (105 * unit) / scale);
+    const arrows: Array<{ x: number; y: number; angle: number; color: string }> = [];
+    let nextAt = spacing / 2;
+    let travelled = 0;
+    for (let index = 1; index < path.points.length && arrows.length < 90; index += 1) {
+      const from = path.points[index - 1];
+      const to = path.points[index];
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const length = Math.hypot(dx, dy);
+      if (length < 1) {
+        continue;
+      }
+      while (nextAt <= travelled + length && arrows.length < 90) {
+        const t = (nextAt - travelled) / length;
+        arrows.push({
+          x: from.x + dx * t,
+          y: from.y + dy * t,
+          angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+          color,
+        });
+        nextAt += spacing;
+      }
+      travelled += length;
+    }
+    return arrows;
+  });
+
   function routeStroke(routeId: string): string {
     if (highlightRoute !== '' && routeId === highlightRoute && selectedBackward) {
       return 'var(--color-map-route-back)';
@@ -1356,6 +1395,38 @@
             {/each}
           {/if}
         {/each}
+
+        {#if selectedPath}
+          <polyline
+            points={selectedPath.points.map((point) => `${point.x},${point.y}`).join(' ')}
+            fill="none"
+            stroke={selectedBackward ? 'var(--color-map-comet)' : 'var(--color-map-route-back)'}
+            stroke-width="2.2"
+            stroke-dasharray="3 15"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.8"
+            vector-effect="non-scaling-stroke"
+            pointer-events="none"
+            class="route-flow"
+          />
+          {#each routeArrows as arrow, index (index)}
+            <g
+              transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${unit / scale})`}
+              class="route-arrow"
+              style={`animation-delay:${index * 70}ms`}
+              pointer-events="none"
+            >
+              <path
+                d="M 6 0 L -3 3.6 L -3 -3.6 Z"
+                fill={arrow.color}
+                stroke="var(--color-surface)"
+                stroke-width="1"
+                stroke-linejoin="round"
+              />
+            </g>
+          {/each}
+        {/if}
 
         {#each incidentSegments as segment (segment.key)}
           <polyline

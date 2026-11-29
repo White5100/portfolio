@@ -193,3 +193,35 @@ html[data-theme="dark"] .map-basemap {
   }
 }
 
+
+/* Направление выбранного маршрута: бегущий пунктир и контрастные стрелки. */
+.route-flow {
+  animation: route-flow 1.8s linear infinite;
+}
+
+@keyframes route-flow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+.route-arrow {
+  animation: route-arrow-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes route-arrow-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-flow,
+  .route-arrow {
+    animation: none;
+  }
+}
