@@ -19,10 +19,12 @@
     deviationToggle?: boolean;
     hotspots?: Hotspot[];
     loading?: boolean;
+    focus?: MapFocus | null;
   };
 
   type TrafficLight = { id: string; lat: number; lon: number };
   type HoverStop = { id: string; name: string; x: number; y: number; buses: string[] };
+  type MapFocus = { lon: number; lat: number; zoom?: number; key: number };
 
   let {
     hotspots = [],
@@ -39,6 +41,7 @@
     deviationThresholdM = 0,
     highlightRoute = '',
     deviationToggle = false,
+    focus = null,
   }: Props = $props();
 
   const ZOOM = 13;
@@ -760,6 +763,65 @@
     }
   }
 
+  let focusFrame = 0;
+  let focusTimer: ReturnType<typeof setTimeout> | null = null;
+  let focusToken = 0;
+
+  function focusMap(lon: number, lat: number, zoom: number): void {
+    focusToken += 1;
+    const token = focusToken;
+    const point = project(lon, lat);
+    const start = { scale, tx, ty };
+    const targetScale = Math.min(maxScale, Math.max(scale, zoom));
+    scale = targetScale;
+    tx = VIEW_W / 2 - point.x * targetScale;
+    ty = VIEW_H / 2 - point.y * targetScale;
+    clampView();
+    const end = { scale, tx, ty };
+    scale = start.scale;
+    tx = start.tx;
+    ty = start.ty;
+    cancelAnimationFrame(focusFrame);
+    const startedAt = performance.now();
+    const step = (timestamp: number): void => {
+      const progress = Math.min(1, (timestamp - startedAt) / 360);
+      const eased = 1 - (1 - progress) ** 3;
+      scale = start.scale + (end.scale - start.scale) * eased;
+      tx = start.tx + (end.tx - start.tx) * eased;
+      ty = start.ty + (end.ty - start.ty) * eased;
+      if (progress < 1) {
+        focusFrame = requestAnimationFrame(step);
+      }
+    };
+    focusFrame = requestAnimationFrame(step);
+    if (focusTimer) {
+      window.clearTimeout(focusTimer);
+    }
+    // Если вкладка не в фокусе, браузер может не вызывать rAF. Через 0.5 с
+    // всё равно доводим камеру до цели, чтобы клик по событию не терялся.
+    focusTimer = window.setTimeout(() => {
+      if (token === focusToken) {
+        scale = end.scale;
+        tx = end.tx;
+        ty = end.ty;
+      }
+    }, 500);
+  }
+
+  $effect(() => {
+    const target = focus;
+    if (!target) {
+      return;
+    }
+    untrack(() => focusMap(target.lon, target.lat, target.zoom ?? 8));
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      if (focusTimer) {
+        window.clearTimeout(focusTimer);
+      }
+    };
+  });
+
   function resetView(): void {
     scale = 1;
     tx = 0;
@@ -1469,23 +1531,6 @@
             />
           {/each}
         {/if}
-
-        {#each shownBusMarkers as bus (bus.vehicle_id)}
-          {#if showDeviations && bus.offRoute && bus.routeX !== null && bus.routeY !== null}
-            <line
-              x1={bus.routeX}
-              y1={bus.routeY}
-              x2={bus.rawX}
-              y2={bus.rawY}
-              stroke="var(--color-danger)"
-              stroke-width="2.5"
-              stroke-dasharray="5 4"
-              stroke-linecap="round"
-              opacity="0.9"
-              vector-effect="non-scaling-stroke"
-            />
-          {/if}
-        {/each}
 
         {#each shownBusMarkers as bus (bus.vehicle_id)}
           {@const color =

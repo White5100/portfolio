@@ -34,6 +34,8 @@
   let dismissedEvents = $state<string[]>([]);
   let historyOpen = $state(false);
   let resetNotice = $state('');
+  let focusTarget = $state<{ lon: number; lat: number; zoom: number; key: number } | null>(null);
+  let focusKey = 0;
   let selectedStop = $state<{ id: string; name: string; lon: number; lat: number; routeID: string } | null>(null);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -84,6 +86,23 @@
     selectedVehicle = '';
   }
 
+  function selectEvent(event: EventItem): void {
+    pickBus(event.vehicle_id);
+    const segment = event.segment ?? {};
+    const lon = Number(segment.lon);
+    const lat = Number(segment.lat);
+    if (Number.isFinite(lon) && Number.isFinite(lat)) {
+      focusKey += 1;
+      focusTarget = { lon, lat, zoom: 8, key: focusKey };
+      return;
+    }
+    const bus = buses.find((item) => item.vehicle_id === event.vehicle_id);
+    if (bus) {
+      focusKey += 1;
+      focusTarget = { lon: bus.lon, lat: bus.lat, zoom: 8, key: focusKey };
+    }
+  }
+
   // Ground truth и checker приходят с разными start_ts, но это один и тот же
   // инцидент. Ключ без времени склеивает их и не даёт «8 из 4».
   function eventKey(event: EventItem): string {
@@ -119,7 +138,11 @@
   }
 
   const visibleEvents = $derived(
-    events.filter((event) => !dismissedEvents.includes(eventKey(event))),
+    events.filter(
+      (event) =>
+        new Date(event.start_ts).getTime() <= clockMs &&
+        !dismissedEvents.includes(eventKey(event)),
+    ),
   );
   const historyEvents = $derived(sortEvents(events));
   const eventCount = $derived(historyEvents.length);
@@ -219,6 +242,7 @@
     selectedVehicle = '';
     selectedStop = null;
     historyOpen = false;
+    focusTarget = null;
     hotspots = [];
     events = [];
     buses = [];
@@ -520,6 +544,7 @@
     selectedVehicle = '';
     selectedStop = null;
     historyOpen = false;
+    focusTarget = null;
     dismissedEvents = [];
     live = true;
     speed = 1;
@@ -892,6 +917,7 @@
           deviationThresholdM={100}
           deviationToggle
           {hotspots}
+          focus={focusTarget}
           onselect={(vehicleID: string) => pickBus(vehicleID)}
           onstop={chooseStop}
           onclear={() => (selectedVehicle = '')}
@@ -928,7 +954,7 @@
               <div class="relative">
                 <button
                   class="block w-full text-left"
-                  onclick={() => pickBus(event.vehicle_id)}
+                  onclick={() => selectEvent(event)}
                 >
                   <EventCard {event} dismissible />
                 </button>
@@ -961,7 +987,7 @@
                     <button
                       type="button"
                       class="min-w-0 flex-1 text-left"
-                      onclick={() => pickBus(event.vehicle_id)}
+                      onclick={() => selectEvent(event)}
                     >
                       <EventCard {event} />
                     </button>
