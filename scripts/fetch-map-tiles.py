@@ -30,7 +30,7 @@ X0, X1 = 5756, 5778
 Y0, Y1 = 2306, 2328
 TILE = 256
 USER_AGENT = "RouteProof-demo-prefetch/1.0 (contact: niktar411@yandex.ru)"
-OUT_WIDTH = 4096
+OUT_WIDTH = 5888
 
 
 def fetch(x: int, y: int) -> Image.Image:
