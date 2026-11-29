@@ -296,6 +296,8 @@
       points: Array<{ x: number; y: number }>;
       color: string;
       label: string;
+      vehicleID: string;
+      distanceM: number;
       x: number;
       y: number;
     }> = [];
@@ -349,6 +351,8 @@
         points,
         color: eventColor(event),
         label,
+        vehicleID: event.vehicle_id,
+        distanceM: event.max_distance_m ?? 0,
         x: middle.x,
         y: middle.y,
       });
@@ -603,6 +607,20 @@
   // При смене зума карта прыгает целиком. Незавершённая интерполяция в этот
   // момент выглядит как «летающие» точки, поэтому сразу фиксируем автобусы
   // на текущих позициях и начинаем движение заново уже в новом масштабе.
+  let isFullscreen = $state(false);
+
+  async function toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement === container) {
+        await document.exitFullscreen();
+      } else if (container.requestFullscreen) {
+        await container.requestFullscreen();
+      }
+    } catch {
+      // Fullscreen может быть запрещён политикой браузера — карта остаётся как есть.
+    }
+  }
+
   let lastScale = 0;
   $effect(() => {
     const nextScale = scale;
@@ -620,6 +638,10 @@
   let container: HTMLDivElement;
   let hovered = $state<string>('');
   let hoveredStop = $state<HoverStop | null>(null);
+  let hoveredSegment = $state('');
+  const hoveredIncident = $derived(
+    incidentSegments.find((segment) => segment.key === hoveredSegment) ?? null,
+  );
 
   function showStop(stop: { id: string; name: string; lon: number; lat: number; x: number; y: number }): void {
     hoveredStop = {
@@ -656,7 +678,11 @@
   onMount(() => {
     const element = container;
     const wheel = (event: WheelEvent): void => onWheel(event);
+    const syncFullscreen = (): void => {
+      isFullscreen = document.fullscreenElement === element;
+    };
     element.addEventListener('wheel', wheel, { passive: false });
+    document.addEventListener('fullscreenchange', syncFullscreen);
     void fetch('/data/traffic-lights.json')
       .then((response) => (response.ok ? response.json() : []))
       .then((data: unknown) => {
@@ -673,7 +699,10 @@
       .catch(() => {
         trafficLights = [];
       });
-    return () => element.removeEventListener('wheel', wheel);
+    return () => {
+      element.removeEventListener('wheel', wheel);
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+    };
   });
 
   function clampView(): void {
@@ -1052,6 +1081,15 @@
         }
       : null,
   );
+
+  const hoveredIncidentPos = $derived(
+    hoveredIncident
+      ? {
+          left: ((hoveredIncident.x * scale + tx) / VIEW_W) * frameW,
+          top: ((hoveredIncident.y * scale + ty) / VIEW_H) * frameH,
+        }
+      : null,
+  );
 </script>
 
 <div class="space-y-2">
@@ -1061,7 +1099,7 @@
   bind:this={container}
   bind:clientWidth={frameW}
   bind:clientHeight={frameH}
-  class="relative h-[46vh] min-h-[300px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
+  class="map-frame relative h-[46vh] min-h-[300px] touch-none overflow-hidden overscroll-contain rounded-xl border border-border bg-map-bg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-[var(--map-h)]"
   style={`--map-h:${height}`}
   role="application"
   tabindex="0"
@@ -1229,15 +1267,43 @@
             stroke-linejoin="round"
             opacity="0.9"
             vector-effect="non-scaling-stroke"
+            pointer-events="none"
+          />
+          <polyline
+            points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
+            fill="none"
+            stroke="transparent"
+            stroke-width="22"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            role="button"
+            tabindex="0"
+            aria-label={`${busLabel(segment.vehicleID)}: ${segment.label}`}
+            pointer-events="stroke"
+            onpointerenter={(event) => {
+              if (event.pointerType === 'mouse') {
+                hoveredSegment = segment.key;
+              }
+            }}
+            onpointerleave={() => (hoveredSegment = '')}
+            onclick={() => onselect(segment.vehicleID)}
+            onkeydown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onselect(segment.vehicleID);
+              }
+            }}
           />
           <polyline
             points={segment.points.map((point) => `${point.x},${point.y}`).join(' ')}
             fill="none"
             stroke={segment.color}
-            stroke-width="5"
+            stroke-width={hoveredSegment === segment.key ? 8 : 5}
             stroke-linecap="round"
             stroke-linejoin="round"
             vector-effect="non-scaling-stroke"
+            pointer-events="none"
           />
         {/each}
 
@@ -1437,6 +1503,15 @@
                 opacity="0.9"
               />
             {/if}
+            {#if hoveredIncident?.vehicleID === bus.vehicle_id}
+              <circle
+                r={15 * marker}
+                fill="none"
+                stroke={color}
+                stroke-width={2.2 * marker}
+                opacity="0.95"
+              />
+            {/if}
           </g>
         {/each}
 
@@ -1523,6 +1598,23 @@
     {/if}
 
     <div class="absolute top-2 right-2 z-10 flex flex-col items-end gap-1.5">
+      <button
+        type="button"
+        class="grid h-8 w-8 place-items-center rounded-lg border border-border bg-surface/95 text-text shadow-sm backdrop-blur transition hover:bg-surface-2"
+        aria-label={isFullscreen ? copy.map.exitFullscreen : copy.map.fullscreen}
+        title={isFullscreen ? copy.map.exitFullscreen : copy.map.fullscreen}
+        onclick={() => void toggleFullscreen()}
+      >
+        {#if isFullscreen}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        {/if}
+      </button>
       {#if selectedVehicle !== ''}
         <button
           type="button"
@@ -1561,6 +1653,24 @@
             · {routes.find((r) => r.id === hoveredBus?.route_id)?.name ?? hoveredBus.route_id}
           {/if}
         </div>
+      </div>
+    {/if}
+
+    {#if hoveredIncident && hoveredIncidentPos}
+      <div
+        class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[125%] rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-lg"
+        style={`left:${hoveredIncidentPos.left}px; top:${hoveredIncidentPos.top}px`}
+      >
+        <div class="font-semibold text-text">
+          {busLabel(hoveredIncident.vehicleID)}
+        </div>
+        <div class="text-[11px] text-muted">
+          {hoveredIncident.label}
+          {#if hoveredIncident.distanceM > 0}
+            · {Math.round(hoveredIncident.distanceM)} {copy.common.meters}
+          {/if}
+        </div>
+        <div class="mt-1 text-[10px] text-muted">{copy.map.incidentClickHint}</div>
       </div>
     {/if}
 
