@@ -479,6 +479,7 @@ export const eventLabels: Record<string, string> = {
   wrong_order: 'Нарушение порядка',
   accident: 'Авария',
   congestion: 'Пробка',
+  critical_stop: 'Критическая остановка',
 };
 
 /** "bus-17" -> "Автобус 17". The id stays technical, the UI speaks human. */
@@ -495,6 +496,7 @@ export const causeLabels: Record<string, string> = {
   schedule: 'Нарушение графика',
   accident: 'Авария',
   congestion: 'Пробка',
+  breakdown: 'Поломка',
 };
 
 export const severityLabels: Record<string, string> = {

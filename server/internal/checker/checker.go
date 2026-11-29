@@ -23,6 +23,7 @@ type Config struct {
 	ControlPointsEnabled  bool
 	StopsEnabled          bool
 	CombineMode           string
+	CriticalStopS         int
 }
 
 // DefaultConfig matches the customer's acceptance rules: a deviation over
@@ -42,6 +43,7 @@ func DefaultConfig() Config {
 		ControlPointsEnabled:  true,
 		StopsEnabled:          true,
 		CombineMode:           "or",
+		CriticalStopS:         600,
 	}
 }
 
@@ -71,6 +73,9 @@ func (c Config) normalized() Config {
 	}
 	if c.ScheduleEarlyS < 0 {
 		c.ScheduleEarlyS = 0
+	}
+	if c.CriticalStopS <= 0 {
+		c.CriticalStopS = DefaultConfig().CriticalStopS
 	}
 	return c
 }
@@ -225,6 +230,13 @@ func checkTrip(scenarioID string, route model.Route, vehicleID, tripKey string, 
 		})
 	}
 
+	// 3a. Критическая остановка: длительная стоянка вне остановки — поломка.
+	// Это самостоятельный отказ, независимо от критериев A/B/C.
+	criticalStopEvents := detectCriticalStops(vehicleID, route.Stops, clean, cfg)
+	if len(criticalStopEvents) > 0 {
+		events = append(events, criticalStopEvents...)
+	}
+
 	// 4. Stops, their times and the schedule base. A bus may enter the route
 	// mid-way, so the schedule is anchored to the first stop it actually
 	// passes instead of assuming it started at stop #1.
@@ -357,8 +369,17 @@ func checkTrip(scenarioID string, route model.Route, vehicleID, tripKey string, 
 	// 6. Combine the enabled criteria. OR is the customer's default: a trip is
 	// accepted if at least one criterion is met. Deviation still wins over both.
 	verdict := combineChecks(deviationCheck, controlCheck, stopsCheck, cfg.CombineMode)
+	if len(criticalStopEvents) > 0 {
+		verdict = false
+	}
 
 	reasons = append(reasons, verdictReasons(deviationCheck, controlCheck, stopsCheck, cfg.CombineMode, verdict)...)
+	if len(criticalStopEvents) > 0 {
+		reasons = append(reasons, fmt.Sprintf(
+			"Критическая остановка: %.0f мин вне остановки",
+			float64(criticalStopEvents[0].DurationS)/60,
+		))
+	}
 
 	// Schedule events are emitted per direction: lateness and early arrival are
 	// different violations and the ground truth distinguishes them. Severity
@@ -658,6 +679,98 @@ func detectDeviations(vehicleID string, route []geo.Pt, points []model.Point, cf
 		closeEvent(points[len(points)-1].TS, entrySegment)
 	}
 	return results, critical
+}
+
+// detectCriticalStops ищет длительную стоянку вне остановочного пункта:
+// поломку, ДТП или иное ЧП. Короткие остановки на светофорах и в пробках не
+// считаются, как и стоянки в радиусе остановки или терминала.
+func detectCriticalStops(vehicleID string, stops []model.Stop, points []model.Point, cfg Config) []model.Event {
+	if cfg.CriticalStopS <= 0 || len(points) < 2 {
+		return nil
+	}
+	threshold := time.Duration(cfg.CriticalStopS) * time.Second
+	results := make([]model.Event, 0)
+
+	hasSpeed := false
+	for _, point := range points {
+		if point.SpeedKMH > 1 {
+			hasSpeed = true
+			break
+		}
+	}
+
+	isStationary := func(index int) bool {
+		point := points[index]
+		if hasSpeed {
+			return point.SpeedKMH <= 2
+		}
+		if index == 0 {
+			return true
+		}
+		previous := points[index-1]
+		distance := geo.HaversineMeters(
+			geo.Pt{Lon: previous.Lon, Lat: previous.Lat},
+			geo.Pt{Lon: point.Lon, Lat: point.Lat},
+		)
+		return distance <= 5
+	}
+
+	nearestStop := func(point model.Point) float64 {
+		best := math.MaxFloat64
+		for _, stop := range stops {
+			distance := geo.HaversineMeters(
+				geo.Pt{Lon: point.Lon, Lat: point.Lat},
+				geo.Pt{Lon: stop.Lon, Lat: stop.Lat},
+			)
+			if distance < best {
+				best = distance
+			}
+		}
+		return best
+	}
+
+	start := -1
+	emit := func(from, to int) {
+		if from < 0 || to <= from {
+			return
+		}
+		duration := points[to].TS.Sub(points[from].TS)
+		if duration < threshold {
+			return
+		}
+		distanceToStop := nearestStop(points[from])
+		if distanceToStop <= cfg.StopRadiusM {
+			return
+		}
+		results = append(results, model.Event{
+			Type:        "critical_stop",
+			Cause:       "breakdown",
+			VehicleID:   vehicleID,
+			StartTS:     points[from].TS,
+			EndTS:       points[to].TS,
+			DurationS:   int(duration.Seconds()),
+			Severity:    "critical",
+			Detected:    true,
+			Explanation: fmt.Sprintf("Критическая остановка: %.0f мин вне остановки", duration.Minutes()),
+			Evidence: map[string]any{
+				"nearest_stop_m":  math.Round(distanceToStop),
+				"critical_stop_s": cfg.CriticalStopS,
+			},
+		})
+	}
+
+	for index := range points {
+		if isStationary(index) {
+			if start < 0 {
+				start = index
+			}
+			continue
+		}
+		emit(start, index-1)
+		start = -1
+	}
+	emit(start, len(points)-1)
+	return results
 }
 
 func detectGPSLoss(vehicleID string, points []model.Point, cfg Config) []model.Event {
