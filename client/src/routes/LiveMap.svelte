@@ -33,6 +33,7 @@
   let updatedAt = $state('');
   let dismissedEvents = $state<string[]>([]);
   let historyOpen = $state(false);
+  let resetNotice = $state('');
   let selectedStop = $state<{ id: string; name: string; lon: number; lat: number; routeID: string } | null>(null);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -586,6 +587,10 @@
   async function reset(): Promise<void> {
     stopPolling();
     stopStream();
+    resetNotice = copy.live.resetDone;
+    window.setTimeout(() => {
+      resetNotice = '';
+    }, 2600);
     selectedVehicle = '';
     selectedStop = null;
     historyOpen = false;
@@ -695,10 +700,12 @@
       <button
         class="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text transition hover:bg-surface-2 disabled:opacity-50"
         onclick={reset}
-        disabled={demo}
       >
         {copy.live.reset}
       </button>
+      {#if resetNotice}
+        <span class="self-center text-xs text-success" role="status">{resetNotice}</span>
+      {/if}
     </div>
   </header>
 

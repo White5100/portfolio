@@ -95,6 +95,7 @@ export const copy = {
     synthetic: 'Синтетика',
     generate: 'Сгенерировать демо',
     reset: 'Сбросить',
+    resetDone: 'Сценарий сброшен',
     generating: 'Генерируем…',
     routes: 'Маршруты',
     buses: 'Автобусы',

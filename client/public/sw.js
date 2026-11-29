@@ -1,5 +1,5 @@
 /* RouteProof service worker: installable shell with network-first data. */
-const CACHE = 'routeproof-shell-v3';
+const CACHE = 'routeproof-shell-v4';
 const SHELL = [
   '/',
   '/theme-boot.js',
