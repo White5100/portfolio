@@ -18,14 +18,21 @@
 
   async function start(): Promise<void> {
     installState.init();
-    const outcome = await installState.prompt();
-    if (outcome === 'unavailable') {
+    let outcome: 'accepted' | 'dismissed' | 'unavailable' = 'unavailable';
+    try {
+      outcome = await installState.prompt();
+    } catch {
+      outcome = 'unavailable';
+    }
+    // Яндекс на Android часто не даёт beforeinstallprompt. Тогда показываем
+    // инструкцию, а не прячем кнопку и не оставляем пользователя без действия.
+    if (outcome !== 'accepted') {
       open = true;
     }
   }
 </script>
 
-{#if !installState.installed && !installState.standalone}
+{#if !installState.standalone}
   <button
     type="button"
     class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2.5 text-xs font-medium text-accent transition hover:bg-accent/15"

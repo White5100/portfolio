@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
+  import BarChart from '../components/charts/BarChart.svelte';
   import { api, errorMessage } from '../lib/api';
   import { copy, eventLabels } from '../lib/i18n';
   import type {
@@ -105,6 +106,32 @@
 
   const totalBuses = $derived(
     routes.reduce((sum, route) => sum + Math.max(0, Number(counts[route.id] ?? 0)), 0),
+  );
+  const busDistribution = $derived(
+    routes
+      .map((route) => ({
+        label: route.name.replace(/^Маршрут\s*/, ''),
+        value: Math.max(0, Number(counts[route.id] ?? 0)),
+        color: 'var(--color-accent)',
+      }))
+      .filter((item) => item.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10),
+  );
+  const eventColors: Record<string, string> = {
+    deviation: 'var(--color-danger)',
+    gps_loss: 'var(--color-warning)',
+    outlier: 'var(--color-outlier)',
+    delay: 'var(--color-warning)',
+    accident: 'var(--color-danger)',
+    congestion: 'var(--color-warning)',
+  };
+  const eventPreview = $derived(
+    selectedEvents.map((type) => ({
+      label: eventLabels[type] ?? type,
+      value: 1,
+      color: eventColors[type] ?? 'var(--color-warning)',
+    })),
   );
   const activeRouteCount = $derived(
     routes.filter((route) => Number(counts[route.id] ?? 0) > 0).length,
@@ -724,6 +751,25 @@
       <span class="text-[11px] text-muted">{copy.scenario.customBusNote}</span>
       {#if customStatus}<span class="text-xs text-accent">{customStatus}</span>{/if}
       {#if customError}<span class="text-xs text-danger">{customError}</span>{/if}
+    </div>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2">
+    <div class="rounded-xl border border-border bg-surface p-4">
+      <BarChart
+        title={copy.charts.previewBuses}
+        items={busDistribution}
+        empty={copy.charts.noData}
+        compact
+      />
+    </div>
+    <div class="rounded-xl border border-border bg-surface p-4">
+      <BarChart
+        title={copy.charts.previewEvents}
+        items={eventPreview}
+        empty={copy.charts.noData}
+        compact
+      />
     </div>
   </div>
 

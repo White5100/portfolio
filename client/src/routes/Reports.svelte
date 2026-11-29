@@ -3,6 +3,8 @@
   import EmptyState from '../components/EmptyState.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import VerdictBadge from '../components/VerdictBadge.svelte';
+  import BarChart from '../components/charts/BarChart.svelte';
+  import DonutChart from '../components/charts/DonutChart.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy } from '../lib/i18n';
   import type { Scenario, Trip } from '../lib/types';
@@ -67,6 +69,59 @@
   function minutes(seconds: number): string {
     return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
   }
+
+  const passCount = $derived(trips.filter((trip) => trip.verdict === 'pass').length);
+  const failCount = $derived(trips.filter((trip) => trip.verdict === 'fail').length);
+  const passRate = $derived(
+    trips.length > 0 ? Math.round((passCount / trips.length) * 100) : 0,
+  );
+  const routeStats = $derived.by(() => {
+    const map = new Map<
+      string,
+      { count: number; delay: number; deviation: number; stops: number }
+    >();
+    for (const trip of trips) {
+      const current = map.get(trip.route_id) ?? {
+        count: 0,
+        delay: 0,
+        deviation: 0,
+        stops: 0,
+      };
+      current.count += 1;
+      current.delay += trip.metrics.avg_delay_s;
+      current.deviation = Math.max(current.deviation, trip.metrics.max_deviation_m);
+      current.stops += trip.metrics.stops_passed_pct;
+      map.set(trip.route_id, current);
+    }
+    return [...map.entries()]
+      .map(([route, value]) => ({
+        route,
+        count: value.count,
+        delay: value.delay / value.count,
+        deviation: value.deviation,
+        stops: value.stops / value.count,
+      }))
+      .sort((a, b) => b.count - a.count);
+  });
+  const delayByRoute = $derived(
+    routeStats.slice(0, 6).map((item) => ({
+      label: item.route,
+      value: Number((item.delay / 60).toFixed(1)),
+      unit: copy.common.minutes,
+      color: 'var(--color-warning)',
+    })),
+  );
+  const deviationByRoute = $derived(
+    [...routeStats]
+      .sort((a, b) => b.deviation - a.deviation)
+      .slice(0, 6)
+      .map((item) => ({
+        label: item.route,
+        value: Math.round(item.deviation),
+        unit: copy.common.meters,
+        color: 'var(--color-danger)',
+      })),
+  );
 </script>
 
 <section class="space-y-4">
@@ -131,6 +186,48 @@
       href="#/scenario">{copy.scenario.create}</a
     >
   {:else}
+    <div class="grid gap-3 lg:grid-cols-2">
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <DonutChart
+          title={copy.charts.passFail}
+          segments={[
+            { label: copy.charts.pass, value: passCount, color: 'var(--color-success)' },
+            { label: copy.charts.fail, value: failCount, color: 'var(--color-danger)' },
+          ]}
+          centerValue={`${passRate}%`}
+          centerLabel={copy.charts.pass}
+        />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <BarChart
+          title={copy.charts.avgDelay}
+          items={delayByRoute}
+          empty={copy.charts.noData}
+          compact
+        />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <BarChart
+          title={copy.charts.maxDeviation}
+          items={deviationByRoute}
+          empty={copy.charts.noData}
+          compact
+        />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <BarChart
+          title={copy.charts.busesByRoute}
+          items={routeStats.slice(0, 6).map((item) => ({
+            label: item.route,
+            value: item.count,
+            color: 'var(--color-accent)',
+          }))}
+          empty={copy.charts.noData}
+          compact
+        />
+      </div>
+    </div>
+
     <div class="overflow-hidden rounded-xl border border-border bg-surface">
       <div class="scroll-visible overflow-x-auto">
         <table class="w-full min-w-[760px] text-left text-xs">

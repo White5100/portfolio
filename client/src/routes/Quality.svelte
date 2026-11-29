@@ -3,6 +3,8 @@
   import EmptyState from '../components/EmptyState.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import Metric from '../components/Metric.svelte';
+  import BarChart from '../components/charts/BarChart.svelte';
+  import DonutChart from '../components/charts/DonutChart.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy, eventLabels } from '../lib/i18n';
   import type { EventItem, Quality, Scenario, Trip } from '../lib/types';
@@ -114,6 +116,96 @@
     scenario ? scenario.ground_truth.filter((event) => event.visual_only) : [],
   );
 
+  const passCount = $derived(trips.filter((trip) => trip.verdict === 'pass').length);
+  const failCount = $derived(trips.filter((trip) => trip.verdict === 'fail').length);
+  const passRate = $derived(
+    trips.length > 0 ? Math.round((passCount / trips.length) * 100) : 0,
+  );
+  const typeColor: Record<string, string> = {
+    deviation: 'var(--color-danger)',
+    gps_loss: 'var(--color-warning)',
+    outlier: 'var(--color-outlier)',
+    delay: 'var(--color-warning)',
+    accident: 'var(--color-danger)',
+    congestion: 'var(--color-warning)',
+  };
+  const eventsByType = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const event of detectableTruth) {
+      counts.set(event.type, (counts.get(event.type) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([type, value]) => ({
+        label: eventLabels[type] ?? type,
+        value,
+        color: typeColor[type] ?? 'var(--color-accent)',
+      }));
+  });
+  function eventSegmentLabel(event: EventItem): string {
+    const segment = event.segment ?? {};
+    const from = typeof segment.from_stop === 'string' ? segment.from_stop : '';
+    const to = typeof segment.to_stop === 'string' ? segment.to_stop : '';
+    if (from && to) {
+      return `${from} → ${to}`;
+    }
+    return typeof segment.route_id === 'string' ? segment.route_id : (event.type ?? '—');
+  }
+  const topSegments = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const event of detectableTruth) {
+      const key = eventSegmentLabel(event);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([label, value]) => ({ label, value, color: 'var(--color-danger)' }));
+  });
+  const topBuses = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const event of detectableTruth) {
+      counts.set(event.vehicle_id, (counts.get(event.vehicle_id) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([vehicle, value]) => ({
+        label: busLabel(vehicle),
+        value,
+        color: 'var(--color-warning)',
+      }));
+  });
+  const execution = $derived.by(() => {
+    if (trips.length === 0) {
+      return [];
+    }
+    const stops =
+      trips.reduce((sum, trip) => sum + trip.metrics.stops_passed_pct, 0) / trips.length;
+    const onTime =
+      trips.reduce((sum, trip) => sum + trip.metrics.on_time_pct, 0) / trips.length;
+    return [
+      {
+        label: copy.charts.stopsPct,
+        value: Math.round(stops),
+        unit: '%',
+        color: 'var(--color-accent)',
+      },
+      {
+        label: copy.charts.onTime,
+        value: Math.round(onTime),
+        unit: '%',
+        color: 'var(--color-success)',
+      },
+      {
+        label: copy.charts.pass,
+        value: passRate,
+        unit: '%',
+        color: passCount > 0 ? 'var(--color-success)' : 'var(--color-danger)',
+      },
+    ];
+  });
+
   function isDetected(event: EventItem): boolean {
     if (event.detected) {
       return true;
@@ -203,6 +295,47 @@
         hint={`${copy.quality.detected}: ${quality.detected}, ${copy.quality.falsePositives}: ${quality.false_positives}`}
         tone={quality.missed === 0 && quality.false_positives === 0 ? 'success' : 'warning'}
       />
+    </div>
+
+    <div class="grid gap-3 lg:grid-cols-2">
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <DonutChart
+          title={copy.charts.passFail}
+          segments={[
+            { label: copy.charts.pass, value: passCount, color: 'var(--color-success)' },
+            { label: copy.charts.fail, value: failCount, color: 'var(--color-danger)' },
+          ]}
+          centerValue={`${passRate}%`}
+          centerLabel={copy.charts.pass}
+        />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <BarChart title={copy.charts.execution} items={execution} max={100} empty={copy.charts.noData} />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <BarChart
+          title={copy.charts.byType}
+          items={eventsByType}
+          empty={copy.charts.noData}
+          compact
+        />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4">
+        <BarChart
+          title={copy.charts.topSegments}
+          items={topSegments}
+          empty={copy.charts.noData}
+          compact
+        />
+      </div>
+      <div class="rounded-xl border border-border bg-surface p-4 lg:col-span-2">
+        <BarChart
+          title={copy.charts.topBuses}
+          items={topBuses}
+          empty={copy.charts.noData}
+          compact
+        />
+      </div>
     </div>
 
     <div class="rounded-xl border border-border bg-surface p-4">

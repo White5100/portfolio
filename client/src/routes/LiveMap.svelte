@@ -5,6 +5,7 @@
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import MapView from '../components/MapView.svelte';
   import Metric from '../components/Metric.svelte';
+  import BarChart from '../components/charts/BarChart.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy, eventLabels } from '../lib/i18n';
   import { isBusy } from '../lib/ui-busy';
@@ -146,6 +147,42 @@
   );
   const historyEvents = $derived(sortEvents(events));
   const eventCount = $derived(historyEvents.length);
+  const eventTimeline = $derived.by(() => {
+    const bins = 8;
+    const span = Math.max(1, endMs - startMs);
+    const counts = Array.from({ length: bins }, () => 0);
+    for (const event of events) {
+      const offset = new Date(event.start_ts).getTime() - startMs;
+      const index = Math.max(0, Math.min(bins - 1, Math.floor((offset / span) * bins)));
+      counts[index] += 1;
+    }
+    return counts.map((value, index) => ({
+      label: new Date(startMs + (span / bins) * index).toLocaleTimeString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      value,
+      color: 'var(--color-warning)',
+    }));
+  });
+  const fleetByRoute = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const bus of buses) {
+      if (bus.route_id) {
+        counts.set(bus.route_id, (counts.get(bus.route_id) ?? 0) + 1);
+      }
+    }
+    return routes
+      .map((route) => ({
+        label: route.name.replace(/^Маршрут\s*/, ''),
+        value: counts.get(route.id) ?? 0,
+        color: 'var(--color-accent)',
+      }))
+      .filter((item) => item.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 6);
+  });
+
   function busNumber(vehicleID: string): string {
     return vehicleID.replace(/^bus-/, '');
   }
@@ -784,6 +821,25 @@
           hint={scenario ? `${eventCount} ${copy.live.ofTrips} ${scenario.params.incident_count ?? scenario.ground_truth.length} ${copy.live.incidents}` : ''}
           tone={eventCount > 0 ? 'warning' : 'default'}
         />
+      </div>
+
+      <div class="order-2 grid gap-3 sm:order-3 sm:grid-cols-2">
+        <div class="rounded-xl border border-border bg-surface p-3">
+          <BarChart
+            title={copy.charts.eventsOverTime}
+            items={eventTimeline}
+            empty={copy.charts.noData}
+            compact
+          />
+        </div>
+        <div class="rounded-xl border border-border bg-surface p-3">
+          <BarChart
+            title={copy.charts.busesByRoute}
+            items={fleetByRoute}
+            empty={copy.charts.noData}
+            compact
+          />
+        </div>
       </div>
 
       <div class="order-3 rounded-xl border border-border bg-surface p-3 sm:order-2">
