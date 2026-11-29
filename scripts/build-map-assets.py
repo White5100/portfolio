@@ -31,8 +31,8 @@ TARGET = ROOT / "client" / "public" / "map"
 
 # Full-quality settings and the placeholder size for each layer.
 LAYERS = {
-    "surgut-network": {"quality": 60, "low_width": 1280, "low_quality": 42},
-    "surgut-detail": {"quality": 54, "low_width": 1600, "low_quality": 42},
+    "surgut-network": {"quality": 64, "low_width": 1440, "low_quality": 44},
+    "surgut-detail": {"quality": 58, "low_width": 1600, "low_quality": 44},
 }
 
 

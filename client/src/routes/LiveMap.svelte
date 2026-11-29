@@ -225,25 +225,20 @@
     startPolling(id);
   }
 
-  // A freshly created scenario often has all incidents still ahead of "now".
-  // Open it at the last incident instead of an empty event feed; "Сейчас"
-  // remains one click away.
+  // Open a scenario at the current moment, clamped to its window. A newly
+  // generated scenario therefore starts from its beginning instead of jumping
+  // straight to the last incident; older scenarios still open at "now".
   function initialClock(loaded: Scenario): { at: number; live: boolean } {
     const now = Date.now();
-    const starts = loaded.ground_truth
-      .map((event) => new Date(event.start_ts).getTime())
-      .filter((value) => Number.isFinite(value));
-    if (starts.length === 0) {
-      return { at: now, live: true };
+    const start = new Date(loaded.created_at).getTime() - 120_000;
+    const end = start + Math.max(loaded.params.duration_s, 60) * 1000;
+    if (now <= start) {
+      return { at: start, live: false };
     }
-    if (starts.every((value) => value <= now)) {
-      return { at: now, live: true };
+    if (now >= end) {
+      return { at: end, live: false };
     }
-    const end =
-      new Date(loaded.created_at).getTime() +
-      Math.max(loaded.params.duration_s, 60) * 1000 -
-      120_000;
-    return { at: end, live: false };
+    return { at: now, live: true };
   }
 
   function sortEvents(list: EventItem[]): EventItem[] {
@@ -469,14 +464,21 @@
   async function generateDemo(): Promise<void> {
     generating = true;
     error = '';
-    // Clear the previous scenario before the new one exists. This also removes
-    // old red stretches and the old selected bus from the map immediately.
+    // Drop the previous scenario right away: metrics, event count, selection
+    // and red overlays must reset before the new scenario finishes generating.
     stopPolling();
-    selectedVehicle = '';
-    selectedStop = null;
-    hotspots = [];
+    scenario = null;
     events = [];
     buses = [];
+    hotspots = [];
+    selectedVehicle = '';
+    selectedStop = null;
+    dismissedEvents = [];
+    live = true;
+    speed = 1;
+    clockMs = Date.now();
+    stale = false;
+    updatedAt = '';
     try {
       const totalBuses = 100;
       // Bus routes with real intermediate stops. Two-stop routes have nothing

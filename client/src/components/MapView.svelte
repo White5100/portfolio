@@ -1033,18 +1033,16 @@
           />
           {#if !dimmed && (highlightRoute !== '' || scale >= 3)}
             {#each route.stops as stop (stop.id)}
-              <circle
-                cx={stop.x}
-                cy={stop.y}
-                r={(3.2 * objectGrow * unit) / scale}
-                fill="var(--color-surface)"
-                stroke={routeStroke(route.id)}
-                stroke-width={(1.4 * objectGrow * unit) / scale}
+              <g
                 role="button"
                 tabindex="0"
-                aria-label={stop.name}
+                aria-label={`${copy.map.stop}: ${stop.name || stop.id}`}
                 onpointerdown={(event) => event.stopPropagation()}
-                onpointerenter={() => showStop(stop, route.id)}
+                onpointerenter={(event) => {
+                  if (event.pointerType === 'mouse') {
+                    showStop(stop, route.id);
+                  }
+                }}
                 onpointerleave={() => (hoveredStop = null)}
                 onclick={(event) => {
                   event.stopPropagation();
@@ -1056,21 +1054,35 @@
                     onstop({ id: stop.id, name: stop.name, lon: stop.lon, lat: stop.lat, routeID: route.id });
                   }
                 }}
-              />
+              >
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(7 * objectGrow * unit) / scale}
+                  fill="transparent"
+                />
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(3.2 * objectGrow * unit) / scale}
+                  fill="var(--color-surface)"
+                  stroke={routeStroke(route.id)}
+                  stroke-width={(1.4 * objectGrow * unit) / scale}
+                />
+              </g>
             {/each}
           {:else if highlightRoute === '' && scale >= 2}
             {#each route.stops as stop (stop.id)}
-              <circle
-                cx={stop.x}
-                cy={stop.y}
-                r={(1.5 * objectGrow * unit) / scale}
-                fill={routeStroke(route.id)}
-                opacity="0.4"
+              <g
                 role="button"
                 tabindex="0"
-                aria-label={stop.name}
+                aria-label={`${copy.map.stop}: ${stop.name || stop.id}`}
                 onpointerdown={(event) => event.stopPropagation()}
-                onpointerenter={() => showStop(stop, route.id)}
+                onpointerenter={(event) => {
+                  if (event.pointerType === 'mouse') {
+                    showStop(stop, route.id);
+                  }
+                }}
                 onpointerleave={() => (hoveredStop = null)}
                 onclick={(event) => {
                   event.stopPropagation();
@@ -1082,7 +1094,21 @@
                     onstop({ id: stop.id, name: stop.name, lon: stop.lon, lat: stop.lat, routeID: route.id });
                   }
                 }}
-              />
+              >
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(6 * objectGrow * unit) / scale}
+                  fill="transparent"
+                />
+                <circle
+                  cx={stop.x}
+                  cy={stop.y}
+                  r={(1.5 * objectGrow * unit) / scale}
+                  fill={routeStroke(route.id)}
+                  opacity="0.4"
+                />
+              </g>
             {/each}
           {/if}
         {/each}
