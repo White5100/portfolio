@@ -49,6 +49,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.map-frame:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+}
+
 .map-basemap {
   filter: saturate(0.6) contrast(0.98) brightness(1.01);
   /* Отдельный слой: обновление автобусов не перерисовывает большие картинки. */
