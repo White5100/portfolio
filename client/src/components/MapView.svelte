@@ -202,7 +202,9 @@
   // ~120 точек на маршрут. Детализация на экране сохраняется, а число узлов
   // SVG падает в разы — от этого зависит и отклик опроса, и стоимость снимка
   // страницы при смене темы.
-  const ROUTE_TOLERANCE = 0.15;
+  // Без упрощения: исходная геометрия уже следует дорогам, и любая
+  // фильтрация срезает повороты и уводит линию во дворы.
+  const ROUTE_TOLERANCE = 0;
 
   type Vec2 = { x: number; y: number };
 
@@ -299,6 +301,9 @@
     }> = [];
     for (const event of mapEvents) {
       if (event.type !== 'deviation' && event.type !== 'accident' && event.type !== 'congestion') {
+        continue;
+      }
+      if (event.type === 'deviation' && !showDeviations) {
         continue;
       }
       const segment = event.segment;
@@ -1411,12 +1416,15 @@
               stroke="var(--color-surface)"
               stroke-width={1.6 * marker}
             />
-            <g transform={`scale(${0.34 * marker})`} pointer-events="none">
-              <rect x="2.5" y="3" width="19" height="15" rx="3.4" fill="var(--color-surface)" />
-              <rect x="5.2" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
-              <rect x="13" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
-              <circle cx="7.4" cy="19.3" r="2.1" fill="var(--color-surface)" />
-              <circle cx="16.6" cy="19.3" r="2.1" fill="var(--color-surface)" />
+            <g transform={`rotate(${bus.course})`} pointer-events="none">
+              <path
+                d={`M 0 ${-18.5 * marker} L ${4.2 * marker} ${-12.2 * marker} L ${1.5 * marker} ${-12.2 * marker} L ${1.5 * marker} ${-9.4 * marker} L ${-1.5 * marker} ${-9.4 * marker} L ${-1.5 * marker} ${-12.2 * marker} L ${-4.2 * marker} ${-12.2 * marker} Z`}
+                fill={color}
+                stroke="var(--color-surface)"
+                stroke-width={1.1 * marker}
+                stroke-linejoin="round"
+                opacity="0.95"
+              />
             </g>
           </g>
         {/each}

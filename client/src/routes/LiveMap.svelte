@@ -122,10 +122,8 @@
         !dismissedEvents.includes(eventKey(event)),
     ),
   );
-  const eventCount = $derived(visibleEvents.length);
-  const historyEvents = $derived(
-    sortEvents(events.filter((event) => new Date(event.start_ts).getTime() <= clockMs)),
-  );
+  const historyEvents = $derived(sortEvents(events));
+  const eventCount = $derived(historyEvents.length);
   function busNumber(vehicleID: string): string {
     return vehicleID.replace(/^bus-/, '');
   }
@@ -870,9 +868,23 @@
 
     <aside class="space-y-3">
       <div class="rounded-xl border border-border bg-surface p-3">
-        <div class="mb-2 flex items-center justify-between">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-sm font-semibold">{copy.live.events}</h2>
-          <span class="text-[11px] text-muted">{visibleEvents.length}</span>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                historyOpen
+                  ? 'border-accent/50 bg-accent-soft text-accent'
+                  : 'border-border bg-surface-2 text-muted hover:text-text'
+              }"
+              aria-pressed={historyOpen}
+              onclick={() => (historyOpen = !historyOpen)}
+            >
+              {copy.live.eventHistory} · {historyEvents.length}
+            </button>
+            <span class="text-[11px] text-muted tabular-nums">{eventCount}</span>
+          </div>
         </div>
         {#if loading}
           <div class="py-6 text-center text-xs text-muted">{copy.common.loading}</div>
@@ -905,18 +917,9 @@
           </div>
         {/if}
 
-        <div class="mt-3 border-t border-border pt-2">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between gap-2 text-left"
-            aria-expanded={historyOpen}
-            onclick={() => (historyOpen = !historyOpen)}
-          >
-            <span class="text-xs font-semibold text-text">{copy.live.eventHistory}</span>
-            <span class="text-[10px] text-muted tabular-nums">{historyEvents.length}</span>
-          </button>
-          {#if historyOpen}
-            <p class="mt-1 text-[10px] text-muted">{copy.live.eventHistoryHint}</p>
+        {#if historyOpen}
+          <div class="mt-3 border-t border-border pt-2">
+            <p class="text-[10px] text-muted">{copy.live.eventHistoryHint}</p>
             {#if historyEvents.length === 0}
               <p class="mt-2 text-xs text-muted">{copy.live.eventHistoryEmpty}</p>
             {:else}
@@ -946,8 +949,8 @@
                 {/each}
               </ul>
             {/if}
-          {/if}
-        </div>
+          </div>
+        {/if}
       </div>
 
       <div class="rounded-xl border border-border bg-surface p-3">
