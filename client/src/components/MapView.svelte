@@ -1414,9 +1414,9 @@
             <circle r={16 * marker} fill="transparent" />
             <g transform={`rotate(${bus.course})`} pointer-events="none">
               <path
-                d={`M 0 ${-21 * marker} C ${5 * marker} ${-16 * marker}, ${9.5 * marker} ${-12 * marker}, ${9.5 * marker} ${-8 * marker} A ${9.5 * marker} ${9.5 * marker} 0 1 1 ${-9.5 * marker} ${-8 * marker} C ${-9.5 * marker} ${-12 * marker}, ${-5 * marker} ${-16 * marker}, 0 ${-21 * marker} Z`}
-                fill="var(--color-surface)"
-                stroke={color}
+                d={`M 0 ${-20 * marker} C ${4 * marker} ${-15 * marker}, ${5.5 * marker} ${-11 * marker}, ${5.5 * marker} ${-8 * marker} A ${5.5 * marker} ${5.5 * marker} 0 1 1 ${-5.5 * marker} ${-8 * marker} C ${-5.5 * marker} ${-11 * marker}, ${-4 * marker} ${-15 * marker}, 0 ${-20 * marker} Z`}
+                fill={color}
+                stroke="var(--color-surface)"
                 stroke-width={1.1 * marker}
                 stroke-linejoin="round"
               />
