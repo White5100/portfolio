@@ -24,6 +24,7 @@
   let demo = $state(false);
   let selectedVehicle = $state<string>('');
   let hotspots = $state<Hotspot[]>([]);
+  let eventTracks = $state<Record<string, Point[]>>({});
   let query = $state('');
   let searchOpen = $state(false);
   let activeSuggestion = $state(-1);
@@ -286,6 +287,7 @@
     historyOpen = false;
     focusTarget = null;
     hotspots = [];
+    eventTracks = {};
     events = [];
     buses = [];
     scenario = loadedScenario;
@@ -346,6 +348,26 @@
       const detected = trips
         .flatMap((trip) => trip.events ?? [])
         .filter((event) => known.has(eventKey(event)));
+      const deviationVehicles = new Set(
+        groundTruth.filter((event) => event.type === 'deviation').map((event) => event.vehicle_id),
+      );
+      if (deviationVehicles.size > 0) {
+        const tracks: Record<string, Point[]> = {};
+        await Promise.all(
+          trips
+            .filter((trip) => deviationVehicles.has(trip.vehicle_id))
+            .map(async (trip) => {
+              try {
+                tracks[trip.vehicle_id] = await api.tripPoints(trip.id);
+              } catch {
+                // Без трека останется линия по геометрии маршрута.
+              }
+            }),
+        );
+        if (scenario?.id === id) {
+          eventTracks = tracks;
+        }
+      }
       if (detected.length > 0) {
         events = mergeEvents(events, [
           ...detected,
@@ -589,6 +611,7 @@
     selectedStop = null;
     historyOpen = false;
     focusTarget = null;
+    eventTracks = {};
     dismissedEvents = [];
     live = true;
     speed = 1;
@@ -974,6 +997,7 @@
           {routes}
           buses={filteredBuses}
           events={mapEvents}
+          {eventTracks}
           height="560px"
           {selectedVehicle}
           highlightRoute={selectedRoute}

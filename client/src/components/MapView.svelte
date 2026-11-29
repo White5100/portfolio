@@ -19,6 +19,7 @@
     deviationToggle?: boolean;
     hotspots?: Hotspot[];
     loading?: boolean;
+    eventTracks?: Record<string, Point[]>;
     focus?: MapFocus | null;
   };
 
@@ -34,6 +35,7 @@
     events = [],
     height = '520px',
     loading = false,
+    eventTracks = {},
     selectedVehicle = '',
     onselect = () => {},
     onclear = () => {},
@@ -374,11 +376,26 @@
         continue;
       }
       index = Math.max(0, Math.min(route.geometry.length - 2, Math.round(index)));
-      const start = Math.max(0, index - 2);
-      const end = Math.min(route.geometry.length - 1, index + 3);
-      const points = route.geometry
-        .slice(start, end + 1)
-        .map(([lon, lat]) => project(lon, lat));
+      let points: Array<{ x: number; y: number }> = [];
+      if (event.type === 'deviation') {
+        const track = eventTracks[event.vehicle_id] ?? [];
+        const from = new Date(event.start_ts).getTime() - 30_000;
+        const to = new Date(event.end_ts).getTime() + 30_000;
+        const slice = track
+          .filter((point) => {
+            const ts = new Date(point.ts).getTime();
+            return !point.outlier && ts >= from && ts <= to;
+          })
+          .map((point) => project(point.lon, point.lat));
+        if (slice.length >= 2) {
+          points = slice;
+        }
+      }
+      if (points.length < 2) {
+        const start = Math.max(0, index - 2);
+        const end = Math.min(route.geometry.length - 1, index + 3);
+        points = route.geometry.slice(start, end + 1).map(([lon, lat]) => project(lon, lat));
+      }
       if (points.length < 2) {
         continue;
       }
