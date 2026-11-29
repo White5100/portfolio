@@ -1,9 +1,9 @@
-// Переключение темы: мягкая волна из точки нажатия.
+// Переключение темы: новый кадр раскрывается от всех краёв экрана к центру.
 //
-// Снимок интерфейса делает View Transitions. Наружу раскрывается новый слой
-// через маску с размытым краем: без жёсткой границы и без резкого «схода»
-// цветов. Если браузер не умеет View Transitions или включён reduced motion,
-// тема меняется сразу — интерфейс остаётся рабочим.
+// Снимок интерфейса делает View Transitions. Старый слой остаётся сверху и
+// сжимается мягкой маской к середине: край размыт, поэтому нет резкой границы.
+// Если браузер не умеет View Transitions или включён reduced motion, тема
+// меняется сразу — интерфейс остаётся рабочим.
 
 import { markBusy } from './ui-busy';
 
@@ -17,8 +17,8 @@ type ViewTransitionDoc = Document & {
 };
 
 const THEME_COLOR = { light: '#f1f4f8', dark: '#0a1120' };
-const DURATION_MS = 620;
-const STEPS = 24;
+const DURATION_MS = 720;
+const STEPS = 32;
 
 function syncThemeColor(theme: Theme): void {
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -62,7 +62,7 @@ export function warmUpTransition(): void {
   }, 2400);
 }
 
-export function toggleTheme(origin?: { x: number; y: number }): Theme {
+export function toggleTheme(): Theme {
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
   const doc = document as ViewTransitionDoc;
 
@@ -71,32 +71,32 @@ export function toggleTheme(origin?: { x: number; y: number }): Theme {
     return next;
   }
 
-  const x = origin?.x ?? window.innerWidth / 2;
-  const y = origin?.y ?? window.innerHeight / 2;
-  const radius =
-    Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 40;
+  const centerX = window.innerWidth / 2;
+  const centerY = window.innerHeight / 2;
+  const radius = Math.hypot(centerX, centerY) + 60;
+  const fullSize = radius * 2;
 
-  markBusy(DURATION_MS + 180);
+  markBusy(DURATION_MS + 200);
 
   const transition = doc.startViewTransition(() => applyTheme(next));
   void transition.ready
     .then(() => {
-      // Маска — круг с мягким краем. Меняем только размер и позицию: так
-      // браузер не пересобирает градиент на каждом кадре.
+      // Старый слой сжимается к центру. Маска — круг с мягким краем,
+      // поэтому новый цвет проступает от краёв плавно, без «обрыва».
       const frames: Keyframe[] = [];
       for (let step = 0; step <= STEPS; step += 1) {
         const progress = step / STEPS;
-        const size = 2 * radius * progress;
+        const size = fullSize * (1 - progress);
         frames.push({
           maskSize: `${size.toFixed(1)}px ${size.toFixed(1)}px`,
-          maskPosition: `${(x - size / 2).toFixed(1)}px ${(y - size / 2).toFixed(1)}px`,
+          maskPosition: `${(centerX - size / 2).toFixed(1)}px ${(centerY - size / 2).toFixed(1)}px`,
         });
       }
       document.documentElement.animate(frames, {
         duration: DURATION_MS,
-        easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+        easing: 'cubic-bezier(0.32, 0, 0.2, 1)',
         fill: 'both',
-        pseudoElement: '::view-transition-new(root)',
+        pseudoElement: '::view-transition-old(root)',
       });
     })
     .catch(() => undefined);

@@ -32,6 +32,7 @@
   let stale = $state(false);
   let updatedAt = $state('');
   let dismissedEvents = $state<string[]>([]);
+  let historyOpen = $state(false);
   let selectedStop = $state<{ id: string; name: string; lon: number; lat: number; routeID: string } | null>(null);
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -87,7 +88,31 @@
   }
 
   function dismissEvent(event: EventItem): void {
-    dismissedEvents = [...dismissedEvents, eventKey(event)];
+    const key = eventKey(event);
+    if (!dismissedEvents.includes(key)) {
+      dismissedEvents = [...dismissedEvents, key];
+    }
+  }
+
+  function restoreEvent(event: EventItem): void {
+    dismissedEvents = dismissedEvents.filter((key) => key !== eventKey(event));
+  }
+
+  function isDismissed(event: EventItem): boolean {
+    return dismissedEvents.includes(eventKey(event));
+  }
+
+  function mergeEvents(base: EventItem[], extra: EventItem[]): EventItem[] {
+    const merged = new Map<string, EventItem>();
+    for (const event of base) {
+      merged.set(eventKey(event), event);
+    }
+    for (const event of extra) {
+      const key = eventKey(event);
+      const current = merged.get(key);
+      merged.set(key, current ? { ...current, ...event } : event);
+    }
+    return sortEvents([...merged.values()]);
   }
 
   const visibleEvents = $derived(
@@ -98,6 +123,9 @@
     ),
   );
   const eventCount = $derived(visibleEvents.length);
+  const historyEvents = $derived(
+    sortEvents(events.filter((event) => new Date(event.start_ts).getTime() <= clockMs)),
+  );
   function busNumber(vehicleID: string): string {
     return vehicleID.replace(/^bus-/, '');
   }
@@ -193,6 +221,7 @@
     // stay on the map after regeneration.
     selectedVehicle = '';
     selectedStop = null;
+    historyOpen = false;
     hotspots = [];
     events = [];
     buses = [];
@@ -250,8 +279,10 @@
       const detected = trips.flatMap((trip) => trip.events ?? []);
       if (detected.length > 0) {
         // Road markers (accident/congestion) are visual-only and never detected,
-        // so keep them next to the checker's events.
-        events = sortEvents([
+        // so keep them next to the checker's events. Ground truth stays in the
+        // list even when the checker reports the same event: history must not
+        // lose events that the operator already hid from the feed.
+        events = mergeEvents(events, [
           ...detected,
           ...groundTruth.filter((event) => event.visual_only),
         ]);
@@ -465,6 +496,7 @@
     hotspots = [];
     selectedVehicle = '';
     selectedStop = null;
+    historyOpen = false;
     dismissedEvents = [];
     live = true;
     speed = 1;
@@ -872,6 +904,50 @@
             {/each}
           </div>
         {/if}
+
+        <div class="mt-3 border-t border-border pt-2">
+          <button
+            type="button"
+            class="flex w-full items-center justify-between gap-2 text-left"
+            aria-expanded={historyOpen}
+            onclick={() => (historyOpen = !historyOpen)}
+          >
+            <span class="text-xs font-semibold text-text">{copy.live.eventHistory}</span>
+            <span class="text-[10px] text-muted tabular-nums">{historyEvents.length}</span>
+          </button>
+          {#if historyOpen}
+            <p class="mt-1 text-[10px] text-muted">{copy.live.eventHistoryHint}</p>
+            {#if historyEvents.length === 0}
+              <p class="mt-2 text-xs text-muted">{copy.live.eventHistoryEmpty}</p>
+            {:else}
+              <ul class="scroll-visible mt-2 max-h-[360px] space-y-1 overflow-y-auto pr-1">
+                {#each historyEvents as event (eventKey(event))}
+                  <li class="flex items-start gap-1">
+                    <button
+                      type="button"
+                      class="min-w-0 flex-1 text-left"
+                      onclick={() => pickBus(event.vehicle_id)}
+                    >
+                      <EventCard {event} />
+                    </button>
+                    {#if isDismissed(event)}
+                      <span class="mt-1 shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">
+                        {copy.live.eventHidden}
+                      </span>
+                      <button
+                        type="button"
+                        class="mt-1 shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] text-accent transition hover:bg-accent-soft"
+                        onclick={() => restoreEvent(event)}
+                      >
+                        {copy.live.eventRestore}
+                      </button>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
+        </div>
       </div>
 
       <div class="rounded-xl border border-border bg-surface p-3">

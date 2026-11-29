@@ -35,14 +35,8 @@
     warmUpTransition();
   });
 
-  function onToggleTheme(event: MouseEvent): void {
-    const button = event.currentTarget as HTMLElement | null;
-    const rect = button?.getBoundingClientRect();
-    theme = toggleTheme(
-      rect
-        ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-        : undefined,
-    );
+  function onToggleTheme(): void {
+    theme = toggleTheme();
   }
 
   const modeLabel = $derived(

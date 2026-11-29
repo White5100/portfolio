@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { busLabel, copy } from '../lib/i18n';
   import { busesServingStop } from '../lib/stops';
   import type { EventItem, Hotspot, Point, Route } from '../lib/types';
@@ -449,6 +449,48 @@
     }),
   );
 
+  type BusMarker = (typeof busMarkers)[number];
+
+  // Автобусы едут между обновлениями состояния, а не телепортируются.
+  // CSS-transition на SVG-transform в части браузеров не запускается, поэтому
+  // позицию ведём сами через requestAnimationFrame: это одинаково работает и
+  // в Chrome, и там, где анимации SVG отключены настройками ОС.
+  let animatedMarkers = $state<BusMarker[]>([]);
+  let motionFrame = 0;
+
+  $effect(() => {
+    const targets = busMarkers;
+    if (targets.length === 0) {
+      animatedMarkers = [];
+      return;
+    }
+    const previous = untrack(() => animatedMarkers);
+    const from = new Map(previous.map((bus) => [bus.vehicle_id, bus]));
+    const startedAt = performance.now();
+    const duration = 900;
+    cancelAnimationFrame(motionFrame);
+    const step = (timestamp: number): void => {
+      const progress = Math.min(1, (timestamp - startedAt) / duration);
+      const eased = 1 - (1 - progress) ** 3;
+      animatedMarkers = targets.map((bus) => {
+        const start = from.get(bus.vehicle_id);
+        if (!start) {
+          return bus;
+        }
+        return {
+          ...bus,
+          x: start.x + (bus.x - start.x) * eased,
+          y: start.y + (bus.y - start.y) * eased,
+        };
+      });
+      if (progress < 1) {
+        motionFrame = requestAnimationFrame(step);
+      }
+    };
+    motionFrame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(motionFrame);
+  });
+
   // A map-only toggle: keep the whole fleet in view or leave just the selected
   // vehicle. It appears only while a bus is selected and never filters the
   // picker above the map.
@@ -457,15 +499,16 @@
 
   const soloActive = $derived(solo && selectedVehicle !== '' && soloOwner === selectedVehicle);
   const shownBusMarkers = $derived.by(() => {
+    const markers = animatedMarkers.length > 0 ? animatedMarkers : busMarkers;
     if (!soloActive) {
-      return busMarkers;
+      return markers;
     }
-    const selected = busMarkers.find((bus) => bus.vehicle_id === selectedVehicle);
+    const selected = markers.find((bus) => bus.vehicle_id === selectedVehicle);
     if (!selected || selected.route_id === '') {
-      return busMarkers.filter((bus) => bus.vehicle_id === selectedVehicle);
+      return markers.filter((bus) => bus.vehicle_id === selectedVehicle);
     }
     // Keep every bus of the selected route, not one dot.
-    return busMarkers.filter((bus) => bus.route_id === selected.route_id);
+    return markers.filter((bus) => bus.route_id === selected.route_id);
   });
 
   function toggleSolo(): void {
@@ -816,9 +859,17 @@
     clampView();
   }
 
-  const selectedBus = $derived(busMarkers.find((bus) => bus.vehicle_id === selectedVehicle) ?? null);
+  const selectedBus = $derived(
+    (animatedMarkers.length > 0 ? animatedMarkers : busMarkers).find(
+      (bus) => bus.vehicle_id === selectedVehicle,
+    ) ?? null,
+  );
   const selectedBackward = $derived(selectedBus ? !selectedBus.forward : false);
-  const hoveredBus = $derived(busMarkers.find((bus) => bus.vehicle_id === hovered) ?? null);
+  const hoveredBus = $derived(
+    (animatedMarkers.length > 0 ? animatedMarkers : busMarkers).find(
+      (bus) => bus.vehicle_id === hovered,
+    ) ?? null,
+  );
   const directionColor = $derived(
     selectedBackward ? 'var(--color-map-comet-back)' : 'var(--color-map-comet)',
   );
