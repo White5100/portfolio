@@ -56,6 +56,18 @@ body {
   will-change: transform;
 }
 
+/* Автобусы едут между обновлениями состояния, а не телепортируются.
+   Длительность чуть меньше секунды, чтобы новый кадр догонял старый. */
+.bus-marker {
+  transition: transform 650ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bus-marker {
+    transition: none;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
