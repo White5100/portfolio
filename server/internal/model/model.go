@@ -6,7 +6,8 @@ import "time"
 type Route struct {
 	ID            string         `json:"id"`
 	Name          string         `json:"name"`
-	Geometry      [][2]float64   `json:"geometry"` // [lon, lat]
+	Direction     string         `json:"direction,omitempty"` // forward | reverse | loop
+	Geometry      [][2]float64   `json:"geometry"`            // [lon, lat]
 	Stops         []Stop         `json:"stops"`
 	Schedule      []Schedule     `json:"schedule"`
 	ControlPoints []ControlPoint `json:"control_points,omitempty"`
@@ -41,21 +42,23 @@ type Schedule struct {
 
 // ScenarioParams is the user request for a simulation.
 type ScenarioParams struct {
-	Name          string         `json:"name"`
-	BusCount      int            `json:"bus_count"`
-	BusCounts     map[string]int `json:"bus_counts,omitempty"`
-	RouteIDs      []string       `json:"route_ids"`
-	Events        []string       `json:"events"`
-	IncidentCount int            `json:"incident_count,omitempty"`
-	Seed          int64          `json:"seed"`
-	DurationS     int            `json:"duration_s"`
-	DeviationM    float64        `json:"deviation_m,omitempty"`
-	DeviationS    int            `json:"deviation_s,omitempty"`
-	GPSIntervalS  int            `json:"gps_interval_s,omitempty"`
-	GPSLossS      int            `json:"gps_loss_s,omitempty"`
-	OutlierM      float64        `json:"outlier_m,omitempty"`
-	DelayS        int            `json:"delay_s,omitempty"`
-	GPSDropPct    float64        `json:"gps_drop_pct,omitempty"`
+	Name            string         `json:"name"`
+	BusCount        int            `json:"bus_count"`
+	BusCounts       map[string]int `json:"bus_counts,omitempty"`
+	RouteIDs        []string       `json:"route_ids"`
+	Events          []string       `json:"events"`
+	IncidentCount   int            `json:"incident_count,omitempty"`
+	Seed            int64          `json:"seed"`
+	DurationS       int            `json:"duration_s"`
+	DeviationM      float64        `json:"deviation_m,omitempty"`
+	DeviationS      int            `json:"deviation_s,omitempty"`
+	GPSIntervalS    int            `json:"gps_interval_s,omitempty"`
+	GPSIntervalMinS int            `json:"gps_interval_min_s,omitempty"`
+	GPSIntervalMaxS int            `json:"gps_interval_max_s,omitempty"`
+	GPSLossS        int            `json:"gps_loss_s,omitempty"`
+	OutlierM        float64        `json:"outlier_m,omitempty"`
+	DelayS          int            `json:"delay_s,omitempty"`
+	GPSDropPct      float64        `json:"gps_drop_pct,omitempty"`
 }
 
 type Scenario struct {
@@ -71,6 +74,7 @@ type Scenario struct {
 // Point is one GPS observation.
 type Point struct {
 	VehicleID string    `json:"vehicle_id"`
+	TripID    string    `json:"trip_id,omitempty"`
 	RouteID   string    `json:"route_id,omitempty"`
 	TS        time.Time `json:"ts"`
 	Lat       float64   `json:"lat"`
@@ -83,6 +87,7 @@ type Point struct {
 type Event struct {
 	Type         string         `json:"type"`
 	VehicleID    string         `json:"vehicle_id"`
+	TripID       string         `json:"trip_id,omitempty"`
 	StartTS      time.Time      `json:"start_ts"`
 	EndTS        time.Time      `json:"end_ts"`
 	DurationS    int            `json:"duration_s"`
@@ -126,13 +131,14 @@ type RuleCheck struct {
 // VerdictRules is the full rule set applied to a trip. Deviation is always a
 // hard fail; control points and stops are combined with the configured mode.
 type VerdictRules struct {
-	Combine         string    `json:"combine"`
-	EarlyToleranceS int       `json:"early_tolerance_s"`
-	LateToleranceS  int       `json:"late_tolerance_s"`
-	StopRadiusM     float64   `json:"stop_radius_m"`
-	Deviation       RuleCheck `json:"deviation"`
-	ControlPoints   RuleCheck `json:"control_points"`
-	Stops           RuleCheck `json:"stops"`
+	Combine             string    `json:"combine"`
+	EarlyToleranceS     int       `json:"early_tolerance_s"`
+	LateToleranceS      int       `json:"late_tolerance_s"`
+	StopRadiusM         float64   `json:"stop_radius_m"`
+	ControlPointRadiusM float64   `json:"control_point_radius_m"`
+	Deviation           RuleCheck `json:"deviation"`
+	ControlPoints       RuleCheck `json:"control_points"`
+	Stops               RuleCheck `json:"stops"`
 }
 
 type Trip struct {

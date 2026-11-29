@@ -8,6 +8,7 @@
 create table routes (
   id              text primary key,
   name            text not null,
+  direction       text not null default '', -- forward | reverse | loop
   geometry        jsonb not null,   -- [[lon,lat], ...]
   stops           jsonb not null,   -- [{id,name,lon,lat,seq,scheduled_offset_s}]
   schedule        jsonb not null,   -- [{trip_id,direction,start_time,stops:[...]}]
@@ -22,6 +23,7 @@ create table routes (
 {
   "id": "route-10",
   "name": "Маршрут 1",
+  "direction": "forward",
   "geometry": [[73.39, 61.25], [73.40, 61.26]],
   "stops": [
     {
@@ -150,6 +152,7 @@ create table quality_runs (
 ```json
 {
   "vehicle_id": "bus-17",
+  "trip_id": "case1-3",
   "ts": "2026-11-28T12:00:03Z",
   "lat": 61.2501,
   "lon": 73.3962,
@@ -164,6 +167,7 @@ create table quality_runs (
 {
   "type": "deviation",
   "vehicle_id": "bus-17",
+  "trip_id": "trip_scn_01J_bus-17",
   "start_ts": "2026-11-28T12:04:00Z",
   "end_ts": "2026-11-28T12:06:10Z",
   "duration_s": 130,
@@ -207,6 +211,7 @@ create table quality_runs (
     "early_tolerance_s": 600,
     "late_tolerance_s": 900,
     "stop_radius_m": 200,
+    "control_point_radius_m": 100,
     "deviation": {"enabled": true, "applicable": true, "ok": false, "threshold": 100, "actual": 318},
     "control_points": {"enabled": true, "applicable": false, "ok": false, "total": 0},
     "stops": {"enabled": true, "applicable": true, "ok": true, "threshold": 50, "actual": 85, "passed": 11, "total": 13, "in_time": 10}

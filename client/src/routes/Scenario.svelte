@@ -3,7 +3,14 @@
   import EmptyState from '../components/EmptyState.svelte';
   import { api, errorMessage } from '../lib/api';
   import { copy, eventLabels } from '../lib/i18n';
-  import type { EventType, ImportPoint, Route, ScenarioCreated } from '../lib/types';
+  import type {
+    ControlPoint,
+    EventType,
+    ImportPoint,
+    ImportResult,
+    Route,
+    ScenarioCreated,
+  } from '../lib/types';
 
   const allEvents: EventType[] = [
     'deviation',
@@ -23,8 +30,9 @@
   let seed = $state(6);
   let duration = $state(7200);
   let deviationM = $state(300);
-  let deviationS = $state(120);
-  let gpsInterval = $state(5);
+  let deviationS = $state(180);
+  let gpsIntervalMin = $state(5);
+  let gpsIntervalMax = $state(45);
   let gpsLoss = $state(360);
   let outlierM = $state(1000);
   let delayS = $state(1200);
@@ -39,6 +47,15 @@
   let importing = $state(false);
   let importStatus = $state('');
   let importError = $state('');
+  let importRouteID = $state('');
+  let cpRouteID = $state('');
+  let cpName = $state('');
+  let cpLat = $state('');
+  let cpLon = $state('');
+  let cpOffsetMin = $state('0');
+  let cpSaving = $state(false);
+  let cpStatus = $state('');
+  let cpError = $state('');
 
   onMount(async () => {
     try {
@@ -59,6 +76,8 @@
     counts = Object.fromEntries(
       routes.map((route, index) => [route.id, base + (index < extra ? 1 : 0)]),
     );
+    importRouteID = routes.find((route) => Number(counts[route.id] ?? 0) > 0)?.id ?? routes[0]?.id ?? '';
+    cpRouteID = routes[0]?.id ?? '';
   });
 
   const totalBuses = $derived(
@@ -131,22 +150,30 @@
     importError = '';
     importStatus = '';
     try {
-      const points = parseFile(file.name, await file.text());
-      if (points.length < 2) {
-        throw new Error(copy.scenario.importTooFew);
+      const text = await file.text();
+      const route =
+        routes.find((item) => item.id === importRouteID) ??
+        routes.find((item) => Number(counts[item.id] ?? 0) > 0) ??
+        routes[0];
+      const name = file.name.replace(/\.(csv|json|geojson|gpx)$/i, '');
+      let result: ImportResult;
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        // Parse CSV on the server: it understands the customer columns,
+        // several vehicles/trips and the 5–45 s sampling step.
+        result = await api.importCSV({ name, route_id: route?.id ?? '', csv: text });
+      } else {
+        const points = parseFile(file.name, text);
+        if (points.length < 2) {
+          throw new Error(copy.scenario.importTooFew);
+        }
+        result = await api.importTrack({ name, route_id: route?.id ?? '', points });
       }
-      const route = routes.find((item) => Number(counts[item.id] ?? 0) > 0) ?? routes[0];
-      const result = await api.importTrack({
-        name: file.name.replace(/\.(csv|json|geojson|gpx)$/i, ''),
-        route_id: route?.id ?? '',
-        points,
-      });
       importStatus = `${copy.scenario.importDone}: ${result.points} ${copy.scenario.importPoints} · ${result.id}`;
       created = {
         id: result.id,
         name: result.name,
         status: result.status,
-        bus_count: 1,
+        bus_count: result.vehicles ?? 1,
         points: result.points,
         ground_truth_count: 0,
       };
@@ -156,6 +183,69 @@
       importing = false;
       input.value = '';
     }
+  }
+
+  const cpRoute = $derived(routes.find((route) => route.id === cpRouteID) ?? null);
+  const routeControlPoints = $derived(cpRoute?.control_points ?? []);
+
+  async function saveControlPoints(next: ControlPoint[]): Promise<void> {
+    if (!cpRoute) {
+      return;
+    }
+    cpSaving = true;
+    cpStatus = '';
+    cpError = '';
+    try {
+      await api.updateControlPoints(cpRoute.id, next);
+      routes = await api.routes();
+      cpStatus = copy.scenario.cpSaved;
+    } catch (caught) {
+      cpError = errorMessage(caught);
+    } finally {
+      cpSaving = false;
+    }
+  }
+
+  async function addControlPoint(): Promise<void> {
+    if (!cpRoute) {
+      return;
+    }
+    const lat = Number(cpLat);
+    const lon = Number(cpLon);
+    const offset = Number(cpOffsetMin);
+    if (
+      !cpName.trim() ||
+      cpLat.trim() === '' ||
+      cpLon.trim() === '' ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon)
+    ) {
+      cpError = copy.scenario.cpInvalid;
+      return;
+    }
+    const next: ControlPoint[] = [
+      ...routeControlPoints,
+      {
+        id: `cp-${Date.now()}`,
+        name: cpName.trim(),
+        lat,
+        lon,
+        seq: routeControlPoints.length + 1,
+        scheduled_offset_s: Math.max(0, Math.round((Number.isFinite(offset) ? offset : 0) * 60)),
+      },
+    ];
+    await saveControlPoints(next);
+    cpName = '';
+    cpLat = '';
+    cpLon = '';
+    cpOffsetMin = '0';
+  }
+
+  async function removeControlPoint(id: string): Promise<void> {
+    const next = routeControlPoints
+      .filter((point) => point.id !== id)
+      .map((point, index) => ({ ...point, seq: index + 1 }));
+    await saveControlPoints(next);
   }
 
   function isoAt(index: number): string {
@@ -173,28 +263,68 @@
     return parseCsv(text);
   }
 
-  // CSV columns: time, lat, lon. Semicolon or comma, header row optional.
+  // CSV parser: header-aware for the customer's export
+  // (DeviceCode, Longitude, Latitude, Speed, Course, DeviceTime) and for the
+  // published format (vehicle_id, timestamp, latitude, longitude, speed_kmh,
+  // course). Headerless "time, lat, lon" still works.
   function parseCsv(text: string): ImportPoint[] {
+    const lines = text
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .filter((line) => line.trim() !== '');
+    if (lines.length === 0) {
+      return [];
+    }
+    const split = (line: string): string[] => {
+      const separator = line.includes(';') ? ';' : ',';
+      return line.split(separator).map((cell) => cell.trim().replace(/^"|"$/g, ''));
+    };
+    const header = split(lines[0]).map((cell) =>
+      cell.toLowerCase().replace(/[\s-]+/g, '_'),
+    );
+    const find = (...names: string[]): number =>
+      header.findIndex((name) => names.includes(name));
+    const vehicleIndex = find('vehicle_id', 'devicecode', 'device_code', 'device');
+    const tripIndex = find('trip_id', 'trip');
+    const timeIndex = find('timestamp', 'devicetime', 'device_time', 'time', 'datetime');
+    const latIndex = find('latitude', 'lat');
+    const lonIndex = find('longitude', 'lon', 'lng');
+    const speedIndex = find('speed_kmh', 'speed');
+    const courseIndex = find('course', 'heading');
+    const withHeader = latIndex >= 0 && lonIndex >= 0 && timeIndex >= 0;
+    const rows = withHeader ? lines.slice(1) : lines;
     const points: ImportPoint[] = [];
-    for (const line of text.split(/\r?\n/)) {
-      if (line.trim() === '') {
-        continue;
-      }
-      const cells = line.split(/[;,]/).map((cell) => cell.trim());
+    for (const line of rows) {
+      const cells = split(line);
       if (cells.length < 3) {
         continue;
       }
-      const lat = Number(cells[1]);
-      const lon = Number(cells[2]);
-      // A header row falls out naturally: "lat"/"lon" are not numbers.
+      const lat = Number(cells[withHeader ? latIndex : 1]);
+      const lon = Number(cells[withHeader ? lonIndex : 2]);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         continue;
       }
-      let ts = cells[0].replace(' ', 'T');
+      const rawTime = withHeader ? cells[timeIndex] : cells[0];
+      let ts = rawTime.replace(' ', 'T');
+      // The case exports are Khanty-Mansiysk local time; naive timestamps get
+      // the same offset instead of the UTC "Z" the old parser assumed.
       if (!/(Z|[+-]\d{2}:?\d{2})$/.test(ts)) {
-        ts += 'Z';
+        ts += '+05:00';
       }
-      points.push({ ts, lat, lon });
+      const point: ImportPoint = { ts, lat, lon };
+      if (withHeader && vehicleIndex >= 0 && cells[vehicleIndex]) {
+        point.vehicle_id = cells[vehicleIndex];
+      }
+      if (withHeader && tripIndex >= 0 && cells[tripIndex]) {
+        point.trip_id = cells[tripIndex];
+      }
+      if (withHeader && speedIndex >= 0 && cells[speedIndex] !== '') {
+        point.speed_kmh = Number(cells[speedIndex]);
+      }
+      if (withHeader && courseIndex >= 0 && cells[courseIndex] !== '') {
+        point.course = Number(cells[courseIndex]);
+      }
+      points.push(point);
     }
     return points;
   }
@@ -308,8 +438,9 @@
         seed: Number(seed) || 42,
         duration_s: clamp(Number(duration), 60, 86400, 3600),
         deviation_m: clamp(Number(deviationM), 50, 1000, 300),
-        deviation_s: clamp(Number(deviationS), 30, 600, 120),
-        gps_interval_s: clamp(Number(gpsInterval), 2, 15, 5),
+        deviation_s: clamp(Number(deviationS), 30, 600, 180),
+        gps_interval_min_s: clamp(Number(gpsIntervalMin), 1, 45, 5),
+        gps_interval_max_s: clamp(Number(gpsIntervalMax), 1, 45, 45),
         gps_loss_s: clamp(Number(gpsLoss), 60, 1800, 360),
         outlier_m: clamp(Number(outlierM), 100, 5000, 1000),
         delay_s: clamp(Number(delayS), 60, 1800, 1200),
@@ -347,20 +478,33 @@
         <h2 class="text-sm font-semibold">{copy.scenario.importTitle}</h2>
         <p class="mt-1 text-[11px] text-muted">{copy.scenario.importHint}</p>
       </div>
-      <label
-        class={`cursor-pointer rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text transition hover:bg-surface-2 ${
-          importing ? 'pointer-events-none opacity-60' : ''
-        }`}
-      >
-        {importing ? copy.scenario.importing : copy.scenario.importButton}
-        <input
-          type="file"
-          accept=".csv,.json,.geojson,.gpx,text/csv,application/json,application/gpx+xml"
-          class="sr-only"
-          disabled={importing}
-          onchange={importFile}
-        />
-      </label>
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="block text-[11px] text-muted">
+          {copy.scenario.importRoute}
+          <select
+            class="mt-1 w-full min-w-44 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+            bind:value={importRouteID}
+          >
+            {#each routes as route}
+              <option value={route.id}>{route.name}</option>
+            {/each}
+          </select>
+        </label>
+        <label
+          class={`cursor-pointer rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text transition hover:bg-surface-2 ${
+            importing ? 'pointer-events-none opacity-60' : ''
+          }`}
+        >
+          {importing ? copy.scenario.importing : copy.scenario.importButton}
+          <input
+            type="file"
+            accept=".csv,.json,.geojson,.gpx,text/csv,application/json,application/gpx+xml"
+            class="sr-only"
+            disabled={importing}
+            onchange={importFile}
+          />
+        </label>
+      </div>
     </div>
     {#if importError}
       <p class="mt-2 text-xs text-danger">{importError}</p>
@@ -368,6 +512,100 @@
     {#if importStatus}
       <p class="mt-2 text-xs text-accent">{importStatus}</p>
     {/if}
+  </div>
+
+  <div class="rounded-xl border border-border bg-surface p-4">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-semibold">{copy.scenario.cpTitle}</h2>
+        <p class="mt-1 text-[11px] text-muted">{copy.scenario.cpHint}</p>
+      </div>
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.cpRoute}
+        <select
+          class="mt-1 w-full min-w-44 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+          bind:value={cpRouteID}
+        >
+          {#each routes as route}
+            <option value={route.id}>{route.name}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
+
+    {#if routeControlPoints.length > 0}
+      <ul class="mt-3 divide-y divide-border text-xs">
+        {#each routeControlPoints as point}
+          <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span class="text-text">{point.seq}. {point.name}</span>
+            <span class="text-muted">
+              {point.lat.toFixed(5)}, {point.lon.toFixed(5)} ·
+              {Math.round(point.scheduled_offset_s / 60)} {copy.common.minutes}
+            </span>
+            <button
+              type="button"
+              class="text-danger hover:underline disabled:opacity-50"
+              onclick={() => removeControlPoint(point.id)}
+              disabled={cpSaving}
+            >
+              {copy.scenario.cpRemove}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="mt-3 text-xs text-muted">{copy.scenario.cpEmpty}</p>
+    {/if}
+
+    <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.cpName}
+        <input
+          class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+          type="text"
+          bind:value={cpName}
+        />
+      </label>
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.cpLat}
+        <input
+          class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+          type="text"
+          inputmode="decimal"
+          bind:value={cpLat}
+        />
+      </label>
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.cpLon}
+        <input
+          class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+          type="text"
+          inputmode="decimal"
+          bind:value={cpLon}
+        />
+      </label>
+      <label class="block text-[11px] text-muted">
+        {copy.scenario.cpOffset}
+        <input
+          class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+          type="text"
+          inputmode="numeric"
+          bind:value={cpOffsetMin}
+        />
+      </label>
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        class="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+        onclick={addControlPoint}
+        disabled={cpSaving}
+      >
+        {cpSaving ? copy.scenario.cpSaving : copy.scenario.cpAdd}
+      </button>
+      {#if cpStatus}<span class="text-xs text-accent">{cpStatus}</span>{/if}
+      {#if cpError}<span class="text-xs text-danger">{cpError}</span>{/if}
+    </div>
   </div>
 
   <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -408,13 +646,23 @@
             />
           </label>
           <label class="block text-xs text-muted">
-            {copy.scenario.gpsInterval}
+            {copy.scenario.gpsIntervalMin}
             <input
               class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
               type="number"
-              min="2"
-              max="15"
-              bind:value={gpsInterval}
+              min="1"
+              max="45"
+              bind:value={gpsIntervalMin}
+            />
+          </label>
+          <label class="block text-xs text-muted">
+            {copy.scenario.gpsIntervalMax}
+            <input
+              class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              type="number"
+              min="1"
+              max="45"
+              bind:value={gpsIntervalMax}
             />
           </label>
           <label class="block text-xs text-muted">

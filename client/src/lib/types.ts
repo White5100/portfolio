@@ -32,6 +32,7 @@ export interface ControlPoint {
 export interface Route {
   id: string;
   name: string;
+  direction?: 'forward' | 'reverse' | 'loop' | '';
   geometry: [number, number][];
   stops: Stop[];
   control_points?: ControlPoint[];
@@ -50,6 +51,8 @@ export interface ScenarioParams {
   deviation_m?: number;
   deviation_s?: number;
   gps_interval_s?: number;
+  gps_interval_min_s?: number;
+  gps_interval_max_s?: number;
   gps_loss_s?: number;
   outlier_m?: number;
   delay_s?: number;
@@ -80,6 +83,10 @@ export interface ImportPoint {
   ts: string;
   lat: number;
   lon: number;
+  speed_kmh?: number;
+  course?: number;
+  trip_id?: string;
+  vehicle_id?: string;
 }
 
 export interface ImportResult {
@@ -88,6 +95,8 @@ export interface ImportResult {
   status: string;
   route_id: string;
   vehicle_id: string;
+  vehicles?: number;
+  trips?: number;
   points: number;
   duration_s: number;
   ground_truth_count: number;
@@ -157,6 +166,7 @@ export interface VerdictRules {
   early_tolerance_s: number;
   late_tolerance_s: number;
   stop_radius_m: number;
+  control_point_radius_m: number;
   deviation: RuleCheck;
   control_points: RuleCheck;
   stops: RuleCheck;
@@ -195,6 +205,7 @@ export interface VerdictThresholds {
   min_duration_s?: number;
   gps_gap_s?: number;
   stop_radius_m?: number;
+  control_point_radius_m?: number;
   schedule_tolerance_s?: number;
   schedule_early_s?: number;
   stops_threshold_pct?: number;
@@ -209,6 +220,7 @@ export interface AppliedRules {
   min_duration_s: number;
   gps_gap_s: number;
   stop_radius_m: number;
+  control_point_radius_m: number;
   schedule_tolerance_s: number;
   schedule_early_s: number;
   stops_threshold_pct: number;

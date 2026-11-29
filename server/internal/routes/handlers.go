@@ -20,6 +20,8 @@ func NewHandler(store *Store, demoRoutesDir string) *Handler {
 func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.Handler) {
 	mux.Handle("GET /internal/routes", internal(http.HandlerFunc(h.list)))
 	mux.Handle("GET /internal/routes/{id}", internal(http.HandlerFunc(h.get)))
+	mux.Handle("POST /internal/routes", internal(http.HandlerFunc(h.importRoute)))
+	mux.Handle("PUT /internal/routes/{id}/control-points", internal(http.HandlerFunc(h.updateControlPoints)))
 	mux.Handle("POST /internal/seed", internal(http.HandlerFunc(h.seed)))
 }
 

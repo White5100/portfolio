@@ -19,6 +19,47 @@ func demoRoutes(t *testing.T) []model.Route {
 	return routes
 }
 
+func TestGPSIntervalIsRandomWithinCustomerRange(t *testing.T) {
+	routes := demoRoutes(t)
+	points, _, err := Generate(pickRoutes(routes, 1), model.ScenarioParams{
+		Name:            "jitter",
+		BusCount:        1,
+		RouteIDs:        demoRouteIDs(routes, 1),
+		Events:          []string{"none"},
+		Seed:            7,
+		DurationS:       1800,
+		GPSIntervalMinS: 5,
+		GPSIntervalMaxS: 45,
+		GPSDropPct:      0.0001,
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	byVehicle := map[string][]model.Point{}
+	for _, point := range points {
+		byVehicle[point.VehicleID] = append(byVehicle[point.VehicleID], point)
+	}
+	var intervals []int
+	for _, list := range byVehicle {
+		for i := 1; i < len(list); i++ {
+			intervals = append(intervals, int(list[i].TS.Sub(list[i-1].TS).Seconds()))
+		}
+	}
+	if len(intervals) < 20 {
+		t.Fatalf("too few intervals: %d", len(intervals))
+	}
+	distinct := map[int]bool{}
+	for _, interval := range intervals {
+		distinct[interval] = true
+		if interval < 5 || interval > 45 {
+			t.Fatalf("interval %d is outside 5..45", interval)
+		}
+	}
+	if len(distinct) < 5 {
+		t.Fatalf("expected a random step, got only %d distinct values", len(distinct))
+	}
+}
+
 func TestGeneratedBusesAreVisibleImmediately(t *testing.T) {
 	routes := demoRoutes(t)
 	params := model.ScenarioParams{

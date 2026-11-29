@@ -253,16 +253,16 @@ func TestGPSLossThresholds(t *testing.T) {
 	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	points := []model.Point{
 		{VehicleID: "bus-1", TS: base},
-		{VehicleID: "bus-1", TS: base.Add(59 * time.Second)},
 		{VehicleID: "bus-1", TS: base.Add(120 * time.Second)},
-		{VehicleID: "bus-1", TS: base.Add(421 * time.Second)},
+		{VehicleID: "bus-1", TS: base.Add(241 * time.Second)},
+		{VehicleID: "bus-1", TS: base.Add(542 * time.Second)},
 	}
 	events := detectGPSLoss("bus-1", points, DefaultConfig())
 	if len(events) != 2 {
-		t.Fatalf("expected 2 GPS gaps (61s and 301s), got %d: %#v", len(events), events)
+		t.Fatalf("expected 2 GPS gaps (121s and 301s), got %d: %#v", len(events), events)
 	}
-	if events[0].DurationS != 61 {
-		t.Fatalf("first gap = %d, want 61", events[0].DurationS)
+	if events[0].DurationS != 121 {
+		t.Fatalf("first gap = %d, want 121", events[0].DurationS)
 	}
 	if events[1].DurationS != 301 || events[1].Severity != "critical" {
 		t.Fatalf("second gap = %d/%s, want 301/critical", events[1].DurationS, events[1].Severity)
@@ -286,7 +286,7 @@ func TestCleanTrackHasNoDeviationOrOutlier(t *testing.T) {
 	if len(events) != 0 || critical {
 		t.Fatalf("clean track produced deviation: %#v critical=%v", events, critical)
 	}
-	clean, outliers := filterOutliers(points)
+	clean, outliers := filterOutliers(points, outlierBBox{})
 	if len(outliers) != 0 || len(clean) != len(points) {
 		t.Fatalf("clean track produced outliers: %d", len(outliers))
 	}
@@ -379,7 +379,7 @@ func TestCheckTripCombinesCheckpointsAndStops(t *testing.T) {
 	// stops_passed_pct is 50%.
 	points := testPoints(35)
 
-	trip, _ := checkTrip("test", route, "bus-1", points, DefaultConfig())
+	trip, _ := checkTrip("test", route, "bus-1", "", points, DefaultConfig())
 	if trip.Verdict != "pass" {
 		t.Fatalf("expected pass at the 50%% threshold and OR, got %s: %v", trip.Verdict, trip.Reasons)
 	}
@@ -393,7 +393,7 @@ func TestCheckTripCombinesCheckpointsAndStops(t *testing.T) {
 	strict := DefaultConfig()
 	strict.CombineMode = "and"
 	strict.StopsThresholdPct = 75
-	trip, _ = checkTrip("test", route, "bus-1", points, strict)
+	trip, _ = checkTrip("test", route, "bus-1", "", points, strict)
 	if trip.Verdict != "fail" {
 		t.Fatalf("expected fail at 75%% and AND, got %s: %v", trip.Verdict, trip.Reasons)
 	}
@@ -405,7 +405,7 @@ func TestCheckTripCombinesCheckpointsAndStops(t *testing.T) {
 	// still accepts the trip. The 10 s track reaches the checkpoint but no stop.
 	orCheckpoint := DefaultConfig()
 	orCheckpoint.StopsThresholdPct = 75
-	trip, _ = checkTrip("test", route, "bus-1", testPoints(10), orCheckpoint)
+	trip, _ = checkTrip("test", route, "bus-1", "", testPoints(10), orCheckpoint)
 	if trip.Verdict != "pass" {
 		t.Fatalf("OR with a passed checkpoint must accept, got %s: %v", trip.Verdict, trip.Reasons)
 	}
@@ -421,7 +421,7 @@ func TestCheckTripPassesWithStopsWhenCheckpointIsMissed(t *testing.T) {
 	route.ControlPoints[0].Lon = 73.395
 	points := testPoints(35)
 
-	trip, _ := checkTrip("test", route, "bus-1", points, DefaultConfig())
+	trip, _ := checkTrip("test", route, "bus-1", "", points, DefaultConfig())
 	if trip.Verdict != "pass" {
 		t.Fatalf("OR with a passing stop criterion must accept, got %s: %v", trip.Verdict, trip.Reasons)
 	}
@@ -431,7 +431,7 @@ func TestCheckTripPassesWithStopsWhenCheckpointIsMissed(t *testing.T) {
 
 	strict := DefaultConfig()
 	strict.CombineMode = "and"
-	trip, _ = checkTrip("test", route, "bus-1", points, strict)
+	trip, _ = checkTrip("test", route, "bus-1", "", points, strict)
 	if trip.Verdict != "fail" {
 		t.Fatalf("AND with a missed checkpoint must reject, got %s: %v", trip.Verdict, trip.Reasons)
 	}
@@ -455,7 +455,7 @@ func TestDeviationOverThresholdFailsTrip(t *testing.T) {
 		})
 	}
 
-	trip, events := checkTrip("test", route, "bus-1", points, DefaultConfig())
+	trip, events := checkTrip("test", route, "bus-1", "", points, DefaultConfig())
 	if trip.Verdict != "fail" {
 		t.Fatalf("150 m deviation must fail the trip, got %s: %v", trip.Verdict, trip.Reasons)
 	}
@@ -465,7 +465,7 @@ func TestDeviationOverThresholdFailsTrip(t *testing.T) {
 
 	relaxed := DefaultConfig()
 	relaxed.DeviationThresholdM = 200
-	trip, _ = checkTrip("test", route, "bus-1", points, relaxed)
+	trip, _ = checkTrip("test", route, "bus-1", "", points, relaxed)
 	if trip.Verdict != "pass" {
 		t.Fatalf("150 m deviation under a 200 m threshold must pass, got %s: %v", trip.Verdict, trip.Reasons)
 	}

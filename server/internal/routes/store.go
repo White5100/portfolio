@@ -29,7 +29,7 @@ func (s *Store) List(ctx context.Context) ([]model.Route, error) {
 		return nil, fmt.Errorf("routes database is not configured")
 	}
 	rows, err := s.pool.Query(ctx, `
-		select id, name, geometry, stops, schedule, control_points
+		select id, name, direction, geometry, stops, schedule, control_points
 		from routes
 		order by id`)
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *Store) Get(ctx context.Context, id string) (model.Route, error) {
 		return model.Route{}, fmt.Errorf("routes database is not configured")
 	}
 	row := s.pool.QueryRow(ctx, `
-		select id, name, geometry, stops, schedule, control_points
+		select id, name, direction, geometry, stops, schedule, control_points
 		from routes
 		where id = $1`, id)
 	route, err := scanRoute(row)
@@ -91,17 +91,40 @@ func (s *Store) Upsert(ctx context.Context, route model.Route) error {
 		return fmt.Errorf("marshal control points: %w", err)
 	}
 	_, err = s.pool.Exec(ctx, `
-		insert into routes (id, name, geometry, stops, schedule, control_points)
-		values ($1, $2, $3, $4, $5, $6)
+		insert into routes (id, name, direction, geometry, stops, schedule, control_points)
+		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (id) do update
 		set name = excluded.name,
+		    direction = excluded.direction,
 		    geometry = excluded.geometry,
 		    stops = excluded.stops,
 		    schedule = excluded.schedule,
 		    control_points = excluded.control_points`,
-		route.ID, route.Name, string(geometry), string(stops), string(schedule), string(checkpoints))
+		route.ID, route.Name, route.Direction, string(geometry), string(stops), string(schedule), string(checkpoints))
 	if err != nil {
 		return fmt.Errorf("upsert route %s: %w", route.ID, err)
+	}
+	return nil
+}
+
+// UpdateControlPoints replaces the user-defined checkpoints of one route.
+func (s *Store) UpdateControlPoints(ctx context.Context, id string, controlPoints []model.ControlPoint) error {
+	if s.pool == nil {
+		return fmt.Errorf("routes database is not configured")
+	}
+	if controlPoints == nil {
+		controlPoints = []model.ControlPoint{}
+	}
+	payload, err := json.Marshal(controlPoints)
+	if err != nil {
+		return fmt.Errorf("marshal control points: %w", err)
+	}
+	tag, err := s.pool.Exec(ctx, `update routes set control_points = $2 where id = $1`, id, string(payload))
+	if err != nil {
+		return fmt.Errorf("update control points for %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -161,7 +184,7 @@ type scanner interface {
 func scanRoute(row scanner) (model.Route, error) {
 	var route model.Route
 	var geometry, stops, schedule, controlPoints string
-	if err := row.Scan(&route.ID, &route.Name, &geometry, &stops, &schedule, &controlPoints); err != nil {
+	if err := row.Scan(&route.ID, &route.Name, &route.Direction, &geometry, &stops, &schedule, &controlPoints); err != nil {
 		return model.Route{}, err
 	}
 	if err := json.Unmarshal([]byte(geometry), &route.Geometry); err != nil {

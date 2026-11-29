@@ -128,6 +128,7 @@ func (s *Store) Load(ctx context.Context) error {
 			eventRows.Close()
 			return fmt.Errorf("scan event: %w", err)
 		}
+		event.TripID = tripID
 		if startTS.Valid {
 			event.StartTS = startTS.Time
 		}
@@ -243,7 +244,7 @@ func (s *Store) Save(ctx context.Context, scenarioID string, trips []model.Trip,
 		}
 
 		for _, event := range events {
-			tripID := "trip_" + scenarioID + "_" + event.VehicleID
+			tripID := eventTripID(scenarioID, event)
 			segment, _ := json.Marshal(event.Segment)
 			evidence, _ := json.Marshal(event.Evidence)
 			if _, err := tx.Exec(ctx, `
@@ -284,11 +285,18 @@ func (s *Store) Save(ctx context.Context, scenarioID string, trips []model.Trip,
 		s.eventIndex[trip.ID] = nil
 	}
 	for _, event := range events {
-		tripID := "trip_" + scenarioID + "_" + event.VehicleID
+		tripID := eventTripID(scenarioID, event)
 		s.eventIndex[tripID] = append(s.eventIndex[tripID], event)
 	}
 	s.mu.Unlock()
 	return nil
+}
+
+func eventTripID(scenarioID string, event model.Event) string {
+	if event.TripID != "" {
+		return event.TripID
+	}
+	return "trip_" + scenarioID + "_" + event.VehicleID
 }
 
 func (s *Store) List(scenarioID string) []model.Trip {

@@ -69,6 +69,87 @@ export interface paths {
             };
         };
         put?: never;
+        /**
+         * Import a route from WKT, GeoJSON or a [lon,lat] array
+         * @description The customer sends a separate geometry for each direction. Import the
+         *     forward and reverse files as two routes with `direction` set.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RouteImport"];
+                };
+            };
+            responses: {
+                /** @description Route imported */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Route"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/routes/{id}/control-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the control points of a route
+         * @description The customer sets checkpoints manually. Criterion A requires passing
+         *     every control point within its radius and time window.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        control_points: components["schemas"]["ControlPoint"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated control points */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            route_id?: string;
+                            control_points?: components["schemas"]["ControlPoint"][];
+                        };
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -144,6 +225,52 @@ export interface paths {
             };
             responses: {
                 /** @description Scenario created from the track */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportTrackResult"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/import/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a telemetry CSV as a scenario
+         * @description Accepts the customer export (DeviceCode, Longitude, Latitude, Speed,
+         *     Course, DeviceTime) and the published point format. Header names are
+         *     case-insensitive; one file may contain several vehicles and trips.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportCSVRequest"];
+                };
+            };
+            responses: {
+                /** @description Scenario created from the CSV */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -769,6 +896,11 @@ export interface components {
         Route: {
             id: string;
             name: string;
+            /**
+             * @description Direction of the imported geometry; empty for a bidirectional/loop route.
+             * @enum {string}
+             */
+            direction?: "forward" | "reverse" | "loop";
             /** @description Array of [lon, lat] */
             geometry: number[][];
             stops: components["schemas"]["Stop"][];
@@ -779,6 +911,19 @@ export interface components {
              */
             control_points?: components["schemas"]["ControlPoint"][];
             schedule: components["schemas"]["Schedule"][];
+        };
+        RouteImport: {
+            id: string;
+            name?: string;
+            /** @enum {string} */
+            direction?: "forward" | "reverse" | "loop";
+            /** @description WKT LINESTRING, GeoJSON LineString, or an array of [lon,lat] pairs. */
+            geometry: string | number[][] | {
+                [key: string]: unknown;
+            };
+            stops?: components["schemas"]["Stop"][];
+            schedule?: components["schemas"]["Schedule"][];
+            control_points?: components["schemas"]["ControlPoint"][];
         };
         ControlPoint: {
             id: string;
@@ -830,10 +975,23 @@ export interface components {
             duration_s: number;
             /** @default 300 */
             deviation_m: number;
-            /** @default 120 */
+            /** @default 180 */
             deviation_s: number;
-            /** @default 5 */
+            /**
+             * @description Fixed step for backwards compatibility; when set, min/max are ignored.
+             * @default 5
+             */
             gps_interval_s: number;
+            /**
+             * @description Lower bound of the random GPS step.
+             * @default 5
+             */
+            gps_interval_min_s: number;
+            /**
+             * @description Upper bound of the random GPS step.
+             * @default 45
+             */
+            gps_interval_max_s: number;
             /** @default 360 */
             gps_loss_s: number;
             /** @default 1000 */
@@ -972,6 +1130,7 @@ export interface components {
             early_tolerance_s?: number;
             late_tolerance_s?: number;
             stop_radius_m?: number;
+            control_point_radius_m?: number;
             deviation?: components["schemas"]["RuleCheck"];
             control_points?: components["schemas"]["RuleCheck"];
             stops?: components["schemas"]["RuleCheck"];
@@ -993,10 +1152,18 @@ export interface components {
             deviation_threshold_m?: number;
             /** @description Minimum deviation duration to report the event. */
             min_duration_s?: number;
-            /** @description Silence long enough to count as a GPS loss. */
-            gps_gap_s?: number;
+            /**
+             * @description Silence long enough to count as a GPS loss (must exceed the 5–45 s sampling step).
+             * @default 120
+             */
+            gps_gap_s: number;
             /** @description Radius that counts as passing a stop or a control point. */
             stop_radius_m?: number;
+            /**
+             * @description Radius that counts as passing a checkpoint (tighter than a stop).
+             * @default 100
+             */
+            control_point_radius_m: number;
             /** @description Allowed lateness before a stop is considered late. */
             schedule_tolerance_s?: number;
             /** @description Allowed early arrival before a stop is considered early. */
@@ -1024,7 +1191,25 @@ export interface components {
                 ts: string;
                 lat: number;
                 lon: number;
+                vehicle_id?: string;
+                trip_id?: string;
+                speed_kmh?: number;
+                course?: number;
             }[];
+        };
+        ImportCSVRequest: {
+            name?: string;
+            /** @description Route the track belongs to; defaults to the first route. */
+            route_id?: string;
+            /** @description Fallback vehicle id when the CSV has no DeviceCode column. */
+            vehicle_id?: string;
+            /**
+             * @description Offset applied to timestamps without a timezone (+05:00 by default).
+             * @default 300
+             */
+            timezone_offset_min: number;
+            /** @description Raw CSV text. */
+            csv: string;
         };
         ImportTrackResult: {
             id?: string;
@@ -1032,6 +1217,8 @@ export interface components {
             status?: string;
             route_id?: string;
             vehicle_id?: string;
+            vehicles?: number;
+            trips?: number;
             points?: number;
             duration_s?: number;
             ground_truth_count?: number;
@@ -1060,6 +1247,7 @@ export interface components {
             min_duration_s?: number;
             gps_gap_s?: number;
             stop_radius_m?: number;
+            control_point_radius_m?: number;
             schedule_tolerance_s?: number;
             schedule_early_s?: number;
             stops_threshold_pct?: number;

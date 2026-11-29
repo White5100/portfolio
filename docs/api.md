@@ -9,9 +9,12 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 |---|---|---|
 | `GET` | `/api/health` | Агрегированный health: gateway + downstream |
 | `GET` | `/api/routes` | Список маршрутов |
+| `POST` | `/api/routes` | Импорт маршрута из WKT/GeoJSON |
 | `GET` | `/api/routes/{id}` | Маршрут, остановки, контрольные пункты, расписание |
+| `PUT` | `/api/routes/{id}/control-points` | Заменить контрольные пункты маршрута |
 | `GET` | `/api/scenarios` | Список сценариев |
 | `POST` | `/api/import` | Импорт внешнего GPS-трека как сценария |
+| `POST` | `/api/import/csv` | Импорт CSV кейса (DeviceCode/DeviceTime и формат точки) |
 | `POST` | `/api/scenarios` | Создать сценарий |
 | `POST` | `/api/scenarios/{id}/start` | Запустить playback |
 | `POST` | `/api/scenarios/{id}/reset` | Сбросить сценарий |
@@ -34,7 +37,9 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | Метод | Путь | Назначение |
 |---|---|---|
 | `GET` | `/internal/routes` | Все маршруты |
+| `POST` | `/internal/routes` | Импорт маршрута (WKT/GeoJSON) |
 | `GET` | `/internal/routes/{id}` | Один маршрут |
+| `PUT` | `/internal/routes/{id}/control-points` | Заменить КП |
 | `POST` | `/internal/seed` | Загрузить демо-маршруты |
 | `GET` | `/health` | Health |
 
@@ -48,6 +53,8 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `POST` | `/internal/scenarios/{id}/start` | Старт playback |
 | `POST` | `/internal/scenarios/{id}/reset` | Сброс |
 | `GET` | `/internal/scenarios/{id}/state?t=` | Позиции на момент t |
+| `POST` | `/internal/import` | Импорт GPS-точек JSON |
+| `POST` | `/internal/import/csv` | Импорт CSV (формат кейса) |
 | `GET` | `/internal/scenarios/{id}/points` | Все точки (для checker); `?vehicle_id=` — только один автобус |
 | `GET` | `/health` | Health |
 
@@ -89,8 +96,9 @@ Content-Type: application/json
   "seed": 42,
   "duration_s": 3600,
   "deviation_m": 300,
-  "deviation_s": 120,
-  "gps_interval_s": 5,
+  "deviation_s": 180,
+  "gps_interval_min_s": 5,
+  "gps_interval_max_s": 45,
   "gps_loss_s": 360,
   "outlier_m": 1000,
   "delay_s": 1200
@@ -124,6 +132,7 @@ Content-Type: application/json
   "min_duration_s": 30,
   "gps_gap_s": 60,
   "stop_radius_m": 200,
+  "control_point_radius_m": 100,
   "schedule_tolerance_s": 900,
   "schedule_early_s": 600,
   "stops_threshold_pct": 50,
@@ -152,6 +161,7 @@ Content-Type: application/json
   "early_tolerance_s": 600,
   "late_tolerance_s": 900,
   "stop_radius_m": 200,
+  "control_point_radius_m": 100,
   "deviation": {"enabled": true, "applicable": true, "ok": false, "threshold": 100, "actual": 304},
   "control_points": {"enabled": true, "applicable": true, "ok": false, "passed": 1, "total": 2, "in_time": 1},
   "stops": {"enabled": true, "applicable": true, "ok": true, "threshold": 50, "actual": 98, "passed": 50, "total": 51, "in_time": 50}

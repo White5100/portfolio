@@ -1,4 +1,5 @@
 import type {
+  ControlPoint,
   Health,
   Hotspot,
   ImportPoint,
@@ -78,7 +79,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  importCSV: (payload: {
+    name: string;
+    route_id: string;
+    csv: string;
+    vehicle_id?: string;
+    timezone_offset_min?: number;
+  }) =>
+    request<ImportResult>('/import/csv', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   quality: (id: string) => request<Quality>(`/scenarios/${id}/quality`),
+  updateControlPoints: (id: string, points: ControlPoint[]) =>
+    request<{ route_id: string; control_points: ControlPoint[] }>(`/routes/${id}/control-points`, {
+      method: 'PUT',
+      body: JSON.stringify({ control_points: points }),
+    }),
   hotspots: (id: string) => request<Hotspot[]>(`/scenarios/${id}/hotspots`),
   addIncident: (id: string, type: string) =>
     request<{ id: string; ground_truth_count: number; added: string }>(

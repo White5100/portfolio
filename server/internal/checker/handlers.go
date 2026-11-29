@@ -90,6 +90,7 @@ type checkOverrides struct {
 	MinDurationS         *int     `json:"min_duration_s"`
 	GPSGapS              *int     `json:"gps_gap_s"`
 	StopRadiusM          *float64 `json:"stop_radius_m"`
+	ControlPointRadiusM  *float64 `json:"control_point_radius_m"`
 	ScheduleToleranceS   *int     `json:"schedule_tolerance_s"`
 	ScheduleEarlyS       *int     `json:"schedule_early_s"`
 	StopsThresholdPct    *float64 `json:"stops_threshold_pct"`
@@ -104,6 +105,9 @@ func (o checkOverrides) validate() error {
 	}
 	if o.StopRadiusM != nil && *o.StopRadiusM <= 0 {
 		return fmt.Errorf("stop_radius_m must be positive")
+	}
+	if o.ControlPointRadiusM != nil && *o.ControlPointRadiusM <= 0 {
+		return fmt.Errorf("control_point_radius_m must be positive")
 	}
 	if o.ScheduleToleranceS != nil && *o.ScheduleToleranceS < 0 {
 		return fmt.Errorf("schedule_tolerance_s must be non-negative")
@@ -133,6 +137,9 @@ func (o checkOverrides) config() Config {
 	}
 	if o.StopRadiusM != nil && *o.StopRadiusM > 0 {
 		cfg.StopRadiusM = *o.StopRadiusM
+	}
+	if o.ControlPointRadiusM != nil && *o.ControlPointRadiusM > 0 {
+		cfg.ControlPointRadiusM = *o.ControlPointRadiusM
 	}
 	if o.ScheduleToleranceS != nil && *o.ScheduleToleranceS >= 0 {
 		cfg.ScheduleToleranceS = *o.ScheduleToleranceS
@@ -214,6 +221,7 @@ func (h *Handler) recheck(w http.ResponseWriter, r *http.Request) {
 			"min_duration_s":         cfg.DeviationMinDurationS,
 			"gps_gap_s":              cfg.GPSGapS,
 			"stop_radius_m":          cfg.StopRadiusM,
+			"control_point_radius_m": cfg.ControlPointRadiusM,
 			"schedule_tolerance_s":   cfg.ScheduleToleranceS,
 			"schedule_early_s":       cfg.ScheduleEarlyS,
 			"stops_threshold_pct":    cfg.StopsThresholdPct,

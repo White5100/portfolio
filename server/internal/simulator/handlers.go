@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/routeproof/server/internal/httpx"
@@ -48,12 +50,17 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 	mux.Handle("POST /internal/scenarios/{id}/incidents", internal(http.HandlerFunc(h.addIncident)))
 	mux.Handle("GET /internal/scenarios/{id}/points", internal(http.HandlerFunc(h.points)))
 	mux.Handle("POST /internal/import", internal(http.HandlerFunc(h.importTrack)))
+	mux.Handle("POST /internal/import/csv", internal(http.HandlerFunc(h.importCSV)))
 }
 
 type importPoint struct {
-	TS  string  `json:"ts"`
-	Lat float64 `json:"lat"`
-	Lon float64 `json:"lon"`
+	TS        string   `json:"ts"`
+	Lat       float64  `json:"lat"`
+	Lon       float64  `json:"lon"`
+	SpeedKMH  *float64 `json:"speed_kmh"`
+	Course    *float64 `json:"course"`
+	TripID    string   `json:"trip_id"`
+	VehicleID string   `json:"vehicle_id"`
 }
 
 // importTrack creates a scenario from an uploaded GPS track instead of a
@@ -104,6 +111,8 @@ func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
 	}
 
 	points := make([]model.Point, 0, len(request.Points))
+	vehicles := make(map[string]bool)
+	trips := make(map[string]bool)
 	for i, raw := range request.Points {
 		ts, err := time.Parse(time.RFC3339, raw.TS)
 		if err != nil {
@@ -114,20 +123,35 @@ func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, r, http.StatusBadRequest, "bad_request", fmt.Sprintf("point %d: coordinates out of range", i))
 			return
 		}
-		points = append(points, model.Point{
-			VehicleID: request.VehicleID,
+		vehicleID := raw.VehicleID
+		if vehicleID == "" {
+			vehicleID = request.VehicleID
+		}
+		point := model.Point{
+			VehicleID: vehicleID,
+			TripID:    raw.TripID,
 			RouteID:   routeID,
 			TS:        ts,
 			Lat:       raw.Lat,
 			Lon:       raw.Lon,
-		})
+		}
+		if raw.SpeedKMH != nil {
+			point.SpeedKMH = *raw.SpeedKMH
+		}
+		if raw.Course != nil {
+			point.Course = *raw.Course
+		}
+		vehicles[vehicleID] = true
+		trips[vehicleID+"\x00"+raw.TripID] = true
+		points = append(points, point)
 	}
+	sort.SliceStable(points, func(i, j int) bool { return points[i].TS.Before(points[j].TS) })
 
 	duration := int(points[len(points)-1].TS.Sub(points[0].TS).Seconds())
 	scenario := model.Scenario{
 		ID:     "scn_" + randomHex(6),
 		Name:   request.Name,
-		Params: model.ScenarioParams{Name: request.Name, BusCount: 1, RouteIDs: []string{routeID}, DurationS: duration},
+		Params: model.ScenarioParams{Name: request.Name, BusCount: len(vehicles), RouteIDs: []string{routeID}, DurationS: duration},
 		Status: "imported",
 		// No ground truth: real tracks come without an answer key.
 		CreatedAt: time.Now().UTC(),
@@ -146,7 +170,106 @@ func (h *Handler) importTrack(w http.ResponseWriter, r *http.Request) {
 		"status":             scenario.Status,
 		"route_id":           routeID,
 		"vehicle_id":         request.VehicleID,
+		"vehicles":           len(vehicles),
+		"trips":              len(trips),
 		"points":             len(points),
+		"duration_s":         duration,
+		"ground_truth_count": 0,
+	})
+}
+
+// importCSV creates a scenario from a telemetry CSV. It accepts the
+// customer's export format and the published point format, multiple vehicles
+// and optional trip_id values, so one file can hold several routes or laps.
+func (h *Handler) importCSV(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Name              string `json:"name"`
+		RouteID           string `json:"route_id"`
+		VehicleID         string `json:"vehicle_id"`
+		CSV               string `json:"csv"`
+		TimezoneOffsetMin *int   `json:"timezone_offset_min"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid csv payload")
+		return
+	}
+	if strings.TrimSpace(request.CSV) == "" {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "csv is required")
+		return
+	}
+	tzOffset := 300
+	if request.TimezoneOffsetMin != nil {
+		tzOffset = *request.TimezoneOffsetMin
+	}
+	points, err := ParseTelemetryCSV(request.CSV, request.VehicleID, tzOffset)
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+
+	routes, err := h.loadRoutes(r.Context())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "load routes for csv import failed", "error", err)
+		httpx.Error(w, r, http.StatusServiceUnavailable, "routes_unavailable", "routes service is unavailable")
+		return
+	}
+	routeID := request.RouteID
+	if routeID == "" && len(routes) > 0 {
+		routeID = routes[0].ID
+	}
+	found := false
+	for _, route := range routes {
+		if route.ID == routeID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "unknown route_id")
+		return
+	}
+
+	vehicles := make(map[string]bool)
+	trips := make(map[string]bool)
+	for i := range points {
+		points[i].RouteID = routeID
+		vehicles[points[i].VehicleID] = true
+		trips[points[i].VehicleID+"\x00"+points[i].TripID] = true
+	}
+	duration := int(points[len(points)-1].TS.Sub(points[0].TS).Seconds())
+	name := strings.TrimSpace(request.Name)
+	if name == "" {
+		name = "import-csv"
+	}
+	scenario := model.Scenario{
+		ID:   "scn_" + randomHex(6),
+		Name: name,
+		Params: model.ScenarioParams{
+			Name:      name,
+			BusCount:  len(vehicles),
+			RouteIDs:  []string{routeID},
+			DurationS: duration,
+			Seed:      0,
+		},
+		Status: "imported",
+		// Real tracks come without an answer key.
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := h.store.Create(r.Context(), scenario, points); err != nil {
+		slog.ErrorContext(r.Context(), "persist imported csv failed", "error", err, "scenario_id", scenario.ID)
+		httpx.Error(w, r, http.StatusInternalServerError, "store_failed", "failed to persist scenario")
+		return
+	}
+	h.runCheck(r.Context(), scenario.ID)
+
+	httpx.JSON(w, http.StatusCreated, map[string]any{
+		"id":                 scenario.ID,
+		"name":               scenario.Name,
+		"status":             scenario.Status,
+		"route_id":           routeID,
+		"points":             len(points),
+		"vehicles":           len(vehicles),
+		"trips":              len(trips),
 		"duration_s":         duration,
 		"ground_truth_count": 0,
 	})

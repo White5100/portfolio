@@ -42,9 +42,25 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 	if params.IncidentCount > 20 {
 		params.IncidentCount = 20
 	}
-	params.GPSIntervalS = clampInt(params.GPSIntervalS, 2, 15, 5)
+	if params.GPSIntervalMinS <= 0 && params.GPSIntervalMaxS <= 0 {
+		if params.GPSIntervalS > 0 {
+			params.GPSIntervalMinS = clampInt(params.GPSIntervalS, 1, 45, 5)
+			params.GPSIntervalMaxS = params.GPSIntervalMinS
+		} else {
+			params.GPSIntervalMinS = 5
+			params.GPSIntervalMaxS = 45
+		}
+	}
+	if params.GPSIntervalMinS <= 0 {
+		params.GPSIntervalMinS = 5
+	}
+	if params.GPSIntervalMaxS <= 0 {
+		params.GPSIntervalMaxS = 45
+	}
+	params.GPSIntervalMinS = clampInt(params.GPSIntervalMinS, 1, 45, 5)
+	params.GPSIntervalMaxS = clampInt(params.GPSIntervalMaxS, params.GPSIntervalMinS, 45, 45)
 	params.DeviationM = clampFloat(params.DeviationM, 50, 1000, 300)
-	params.DeviationS = clampInt(params.DeviationS, 30, 600, 120)
+	params.DeviationS = clampInt(params.DeviationS, 30, 600, 180)
 	params.GPSLossS = clampInt(params.GPSLossS, 30, 1800, 360)
 	params.OutlierM = clampFloat(params.OutlierM, 100, 5000, 1000)
 	params.DelayS = clampInt(params.DelayS, 60, 1800, 1200)
@@ -200,8 +216,6 @@ func simulateBus(
 	eventType string,
 	rng *rand.Rand,
 ) ([]model.Point, []model.Event) {
-	stepS := params.GPSIntervalS
-
 	pace := 8.0 // m/s, matches the schedule offsets
 	if eventType == "delay" {
 		// A late bus runs the whole trip below the planned pace.
@@ -216,7 +230,7 @@ func simulateBus(
 	gpsStart := int(0.40 * tripDuration)
 	gpsEnd := gpsStart + params.GPSLossS
 	outlierStart := int(0.70 * tripDuration)
-	outlierEnd := outlierStart + 30
+	outlierEnd := outlierStart + 180
 	delayStart := int(0.35 * tripDuration)
 	delayEnd := delayStart + params.DelayS
 	incidentStart := int(0.55 * tripDuration)
@@ -251,8 +265,8 @@ func simulateBus(
 		gpsEnd = gpsStart + params.GPSLossS
 	}
 	if eventType == "outlier" {
-		outlierStart = clampWindow(outlierStart, 30)
-		outlierEnd = outlierStart + 30
+		outlierStart = clampWindow(outlierStart, 180)
+		outlierEnd = outlierStart + 180
 	}
 	delayStart = clampWindow(delayStart, params.DelayS)
 	delayEnd = delayStart + params.DelayS
@@ -267,8 +281,19 @@ func simulateBus(
 	}
 	direction := 1.0
 	loop := geo.RouteLengthMeters([]geo.Pt{route[0], route[len(route)-1]}) < 50
-	points := make([]model.Point, 0, params.DurationS/stepS+1)
+	points := make([]model.Point, 0, params.DurationS/max(params.GPSIntervalMinS, 1)+1)
 	events := make([]model.Event, 0, 1)
+
+	// A BNSO device does not send at a fixed rate: the step is random within
+	// the configured range, and the range comes from the customer (5–45 s).
+	nextStep := func() int {
+		minS := max(params.GPSIntervalMinS, 1)
+		maxS := max(params.GPSIntervalMaxS, minS)
+		if maxS == minS {
+			return minS
+		}
+		return minS + rng.Intn(maxS-minS+1)
+	}
 
 	dwellUntil := -1
 	stopCooldown := 0
@@ -299,8 +324,8 @@ func simulateBus(
 		}
 	}
 
-	advanceTarget := func() {
-		target += targetDir * pace * float64(stepS)
+	advanceTarget := func(step int) {
+		target += targetDir * pace * float64(step)
 		if loop {
 			if target >= total {
 				target -= total
@@ -328,71 +353,79 @@ func simulateBus(
 		return err
 	}
 
-	for second := 0; second < params.DurationS; second += stepS {
-		ts := start.Add(time.Duration(second) * time.Second)
-
+	// Physics runs at 1 s resolution. GPS points are sampled at the random
+	// 5–45 s interval, so the bus dynamics stay stable while the device
+	// behaves like a real BNSO unit.
+	advanceSecond := func(second int) {
 		paused := eventType == "delay" && second >= delayStart && second < delayEnd
-		advanceTarget()
-
-		if !paused {
-			if second >= nextJam {
-				jamUntil = second + 30 + int(rng.Float64()*30)
-				nextJam = second + 600 + int(rng.Float64()*300)
-			}
-			desired := pace + errorMeters()*0.5
-			if desired > 15 {
-				desired = 15
-			}
-			if desired < 0 {
-				desired = 0
-			}
-			if second < jamUntil && desired > 6 {
-				desired = 6
-			}
-			if eventType == "delay" && second >= delayStart && desired > pace {
-				desired = pace
-			}
-			if second < dwellUntil {
-				desired = 0
-			}
-			accel := 2.0 * float64(stepS)
-			decel := 3.0 * float64(stepS)
-			change := desired - speed
-			if change > accel {
-				change = accel
-			}
-			if change < -decel {
-				change = -decel
-			}
-			speed += change
-			if speed < 0 {
-				speed = 0
-			}
-			if second < dwellUntil && speed < 0.3 {
-				speed = 0
-			}
-			advance(speed * float64(stepS))
-			if second >= stopCooldown && second >= dwellUntil && speed < 4 {
-				for _, stopDistance := range stopDistances {
-					d := math.Abs(distance - stopDistance)
-					if d > total/2 {
-						d = total - d
-					}
-					if d < 18 {
-						dwellUntil = second + 6 + int(rng.Float64()*6)
-						stopCooldown = second + 45
-						speed = 0
-						break
-					}
-				}
-			}
-		} else {
+		advanceTarget(1)
+		if paused {
+			speed = 0
+			return
+		}
+		if second >= nextJam {
+			jamUntil = second + 30 + int(rng.Float64()*30)
+			nextJam = second + 600 + int(rng.Float64()*300)
+		}
+		desired := pace + errorMeters()*0.5
+		if desired > 15 {
+			desired = 15
+		}
+		if desired < 0 {
+			desired = 0
+		}
+		if second < jamUntil && desired > 6 {
+			desired = 6
+		}
+		if eventType == "delay" && second >= delayStart && desired > pace {
+			desired = pace
+		}
+		if second < dwellUntil {
+			desired = 0
+		}
+		change := desired - speed
+		if change > 2.0 {
+			change = 2.0
+		}
+		if change < -3.0 {
+			change = -3.0
+		}
+		speed += change
+		if speed < 0 {
 			speed = 0
 		}
+		if second < dwellUntil && speed < 0.3 {
+			speed = 0
+		}
+		advance(speed)
+		if second >= stopCooldown && second >= dwellUntil && speed < 4 {
+			for _, stopDistance := range stopDistances {
+				d := math.Abs(distance - stopDistance)
+				if d > total/2 {
+					d = total - d
+				}
+				if d < 18 {
+					dwellUntil = second + 6 + int(rng.Float64()*6)
+					stopCooldown = second + 45
+					speed = 0
+					break
+				}
+			}
+		}
+	}
 
+	lastDropped := false
+	second := 0
+	for second < params.DurationS {
+		step := nextStep()
+		ts := start.Add(time.Duration(second) * time.Second)
+
+		// Record the position at the start of the step, then advance second by
+		// second. Stamping the point with t but placing it at t+step would move
+		// the first point hundreds of metres from the stop on a 45 s step.
 		point, course, err := geo.PointAtDistance(route, distance)
 		if err != nil {
-			continue
+			break
 		}
 		if direction < 0 {
 			course += 180
@@ -423,26 +456,35 @@ func simulateBus(
 			point = geo.OffsetPoint(point, rng.Float64()*360, params.OutlierM)
 			isOutlier = true
 		}
+		emit := true
 		if eventType == "gps_loss" && second >= gpsStart && second < gpsEnd {
-			continue
+			emit = false
 		}
-		// A small share of points is lost even outside the scripted GPS loss.
-		if params.GPSDropPct > 0 && rng.Float64()*100 < params.GPSDropPct {
-			continue
+		// A random dropout is a single lost fix, not a chain: two missing
+		// samples at a 45 s interval would look like a real GPS loss.
+		dropThisPoint := params.GPSDropPct > 0 && !lastDropped && rng.Float64()*100 < params.GPSDropPct
+		lastDropped = dropThisPoint
+		if dropThisPoint {
+			emit = false
+		}
+		if emit {
+			points = append(points, model.Point{
+				VehicleID: vehicleID,
+				RouteID:   routeID,
+				TS:        ts,
+				Lat:       point.Lat,
+				Lon:       point.Lon,
+				SpeedKMH:  speed * 3.6,
+				Course:    course,
+				Outlier:   isOutlier,
+			})
 		}
 
-		points = append(points, model.Point{
-			VehicleID: vehicleID,
-			RouteID:   routeID,
-			TS:        ts,
-			Lat:       point.Lat,
-			Lon:       point.Lon,
-			SpeedKMH:  speed * 3.6,
-			Course:    course,
-			Outlier:   isOutlier,
-		})
+		for advanced := 0; advanced < step && second < params.DurationS; advanced++ {
+			advanceSecond(second)
+			second++
+		}
 	}
-
 	switch eventType {
 	case "deviation":
 		deviationTS := start.Add(time.Duration(deviationStart) * time.Second)

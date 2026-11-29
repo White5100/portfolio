@@ -42,6 +42,69 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Route"
+    post:
+      summary: Import a route from WKT, GeoJSON or a [lon,lat] array
+      description: |
+        The customer sends a separate geometry for each direction. Import the
+        forward and reverse files as two routes with `direction` set.
+      tags: [routes]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteImport"
+      responses:
+        "201":
+          description: Route imported
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /routes/{id}/control-points:
+    put:
+      summary: Replace the control points of a route
+      description: |
+        The customer sets checkpoints manually. Criterion A requires passing
+        every control point within its radius and time window.
+      tags: [routes]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [control_points]
+              properties:
+                control_points:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ControlPoint"
+      responses:
+        "200":
+          description: Updated control points
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  route_id:
+                    type: string
+                  control_points:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ControlPoint"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /routes/{id}:
     get:
@@ -76,6 +139,30 @@ paths:
       responses:
         "201":
           description: Scenario created from the track
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportTrackResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /import/csv:
+    post:
+      summary: Import a telemetry CSV as a scenario
+      description: |
+        Accepts the customer export (DeviceCode, Longitude, Latitude, Speed,
+        Course, DeviceTime) and the published point format. Header names are
+        case-insensitive; one file may contain several vehicles and trips.
+      tags: [scenarios]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportCSVRequest"
+      responses:
+        "201":
+          description: Scenario created from the CSV
           content:
             application/json:
               schema:
@@ -454,6 +541,10 @@ components:
           type: string
         name:
           type: string
+        direction:
+          type: string
+          enum: [forward, reverse, loop]
+          description: Direction of the imported geometry; empty for a bidirectional/loop route.
         geometry:
           type: array
           description: Array of [lon, lat]
@@ -479,6 +570,41 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Schedule"
+
+    RouteImport:
+      type: object
+      required: [id, geometry]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        direction:
+          type: string
+          enum: [forward, reverse, loop]
+        geometry:
+          description: WKT LINESTRING, GeoJSON LineString, or an array of [lon,lat] pairs.
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: array
+                items:
+                  type: number
+            - type: object
+              additionalProperties: true
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/Stop"
+        schedule:
+          type: array
+          items:
+            $ref: "#/components/schemas/Schedule"
+        control_points:
+          type: array
+          items:
+            $ref: "#/components/schemas/ControlPoint"
 
     ControlPoint:
       type: object
@@ -580,12 +706,25 @@ components:
           type: integer
           minimum: 30
           maximum: 600
-          default: 120
+          default: 180
         gps_interval_s:
           type: integer
           minimum: 2
           maximum: 15
           default: 5
+          description: Fixed step for backwards compatibility; when set, min/max are ignored.
+        gps_interval_min_s:
+          type: integer
+          minimum: 1
+          maximum: 45
+          default: 5
+          description: Lower bound of the random GPS step.
+        gps_interval_max_s:
+          type: integer
+          minimum: 1
+          maximum: 45
+          default: 45
+          description: Upper bound of the random GPS step.
         gps_loss_s:
           type: integer
           minimum: 30
@@ -829,6 +968,8 @@ components:
           type: integer
         stop_radius_m:
           type: number
+        control_point_radius_m:
+          type: number
         deviation:
           $ref: "#/components/schemas/RuleCheck"
         control_points:
@@ -870,10 +1011,15 @@ components:
           description: Minimum deviation duration to report the event.
         gps_gap_s:
           type: integer
-          description: Silence long enough to count as a GPS loss.
+          default: 120
+          description: Silence long enough to count as a GPS loss (must exceed the 5–45 s sampling step).
         stop_radius_m:
           type: number
           description: Radius that counts as passing a stop or a control point.
+        control_point_radius_m:
+          type: number
+          default: 100
+          description: Radius that counts as passing a checkpoint (tighter than a stop).
         schedule_tolerance_s:
           type: integer
           description: Allowed lateness before a stop is considered late.
@@ -922,6 +1068,34 @@ components:
                 type: number
               lon:
                 type: number
+              vehicle_id:
+                type: string
+              trip_id:
+                type: string
+              speed_kmh:
+                type: number
+              course:
+                type: number
+
+    ImportCSVRequest:
+      type: object
+      required: [csv]
+      properties:
+        name:
+          type: string
+        route_id:
+          type: string
+          description: Route the track belongs to; defaults to the first route.
+        vehicle_id:
+          type: string
+          description: Fallback vehicle id when the CSV has no DeviceCode column.
+        timezone_offset_min:
+          type: integer
+          default: 300
+          description: Offset applied to timestamps without a timezone (+05:00 by default).
+        csv:
+          type: string
+          description: Raw CSV text.
 
     ImportTrackResult:
       type: object
@@ -936,6 +1110,10 @@ components:
           type: string
         vehicle_id:
           type: string
+        vehicles:
+          type: integer
+        trips:
+          type: integer
         points:
           type: integer
         duration_s:
@@ -992,6 +1170,8 @@ components:
         gps_gap_s:
           type: integer
         stop_radius_m:
+          type: number
+        control_point_radius_m:
           type: number
         schedule_tolerance_s:
           type: integer

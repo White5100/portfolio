@@ -16,6 +16,7 @@ type Config struct {
 	DeviationMinDurationS int
 	GPSGapS               int
 	StopRadiusM           float64
+	ControlPointRadiusM   float64
 	ScheduleToleranceS    int
 	ScheduleEarlyS        int
 	StopsThresholdPct     float64
@@ -32,8 +33,9 @@ func DefaultConfig() Config {
 	return Config{
 		DeviationThresholdM:   100,
 		DeviationMinDurationS: 30,
-		GPSGapS:               60,
+		GPSGapS:               120,
 		StopRadiusM:           200,
+		ControlPointRadiusM:   100,
 		ScheduleToleranceS:    900,
 		ScheduleEarlyS:        600,
 		StopsThresholdPct:     50,
@@ -61,6 +63,9 @@ func (c Config) normalized() Config {
 	if c.StopRadiusM <= 0 {
 		c.StopRadiusM = DefaultConfig().StopRadiusM
 	}
+	if c.ControlPointRadiusM <= 0 {
+		c.ControlPointRadiusM = DefaultConfig().ControlPointRadiusM
+	}
 	if c.ScheduleToleranceS < 0 {
 		c.ScheduleToleranceS = DefaultConfig().ScheduleToleranceS
 	}
@@ -81,22 +86,32 @@ func Check(scenarioID string, routes []model.Route, points []model.Point, ground
 		routeByID[route.ID] = route
 	}
 
-	groups := make(map[string][]model.Point)
+	type groupKey struct {
+		vehicle string
+		trip    string
+	}
+	groups := make(map[groupKey][]model.Point)
 	for _, point := range points {
-		groups[point.VehicleID] = append(groups[point.VehicleID], point)
+		key := groupKey{vehicle: point.VehicleID, trip: point.TripID}
+		groups[key] = append(groups[key], point)
 	}
 
-	vehicles := make([]string, 0, len(groups))
-	for vehicleID := range groups {
-		vehicles = append(vehicles, vehicleID)
+	keys := make([]groupKey, 0, len(groups))
+	for key := range groups {
+		keys = append(keys, key)
 	}
-	sort.Strings(vehicles)
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].vehicle != keys[j].vehicle {
+			return keys[i].vehicle < keys[j].vehicle
+		}
+		return keys[i].trip < keys[j].trip
+	})
 
-	trips := make([]model.Trip, 0, len(vehicles))
+	trips := make([]model.Trip, 0, len(keys))
 	allEvents := make([]model.Event, 0)
 
-	for _, vehicleID := range vehicles {
-		vehiclePoints := groups[vehicleID]
+	for _, key := range keys {
+		vehiclePoints := groups[key]
 		sort.Slice(vehiclePoints, func(i, j int) bool {
 			return vehiclePoints[i].TS.Before(vehiclePoints[j].TS)
 		})
@@ -114,7 +129,7 @@ func Check(scenarioID string, routes []model.Route, points []model.Point, ground
 			continue
 		}
 
-		trip, events := checkTrip(scenarioID, route, vehicleID, vehiclePoints, cfg)
+		trip, events := checkTrip(scenarioID, route, key.vehicle, key.trip, vehiclePoints, cfg)
 		trips = append(trips, trip)
 		allEvents = append(allEvents, events...)
 	}
@@ -123,14 +138,19 @@ func Check(scenarioID string, routes []model.Route, points []model.Point, ground
 	return trips, allEvents, quality
 }
 
-func checkTrip(scenarioID string, route model.Route, vehicleID string, points []model.Point, cfg Config) (model.Trip, []model.Event) {
+func checkTrip(scenarioID string, route model.Route, vehicleID, tripKey string, points []model.Point, cfg Config) (model.Trip, []model.Event) {
 	cfg = cfg.normalized()
-	clean, outliers := filterOutliers(points)
+	tripID := "trip_" + scenarioID + "_" + vehicleID
+	if tripKey != "" {
+		tripID += "_" + sanitizeID(tripKey)
+	}
+	routePoints := toGeo(route.Geometry)
+	clean, outliers := filterOutliers(points, bboxForRoute(routePoints, 0.1))
 	events := make([]model.Event, 0)
 	reasons := make([]string, 0)
 
 	trip := model.Trip{
-		ID:         "trip_" + scenarioID + "_" + vehicleID,
+		ID:         tripID,
 		ScenarioID: scenarioID,
 		RouteID:    route.ID,
 		VehicleID:  vehicleID,
@@ -144,13 +164,13 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		return trip, events
 	}
 
-	routePoints := toGeo(route.Geometry)
-	projector := geo.NewProjector(routePoints)
-	loop := geo.HaversineMeters(routePoints[0], routePoints[len(routePoints)-1]) < 50
-	projections := projectTrack(projector, clean, routePoints, loop)
 	trip.ActualStart = clean[0].TS
 	trip.ActualEnd = clean[len(clean)-1].TS
 	trip.ScheduledStart = clean[0].TS
+
+	projector := geo.NewProjector(routePoints)
+	loop := geo.HaversineMeters(routePoints[0], routePoints[len(routePoints)-1]) < 50
+	projections := projectTrack(projector, clean, routePoints, loop)
 
 	// 1. Deviation. The customer's rule is a hard fail, independent of the
 	// control-point/stop combination: a trip that leaves the planned geometry
@@ -179,7 +199,9 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 
 	// 2. GPS loss is an event, not a verdict criterion: the customer's rules
 	// only fail a trip on deviations and the chosen stop/checkpoint criteria.
-	gpsEvents := detectGPSLoss(vehicleID, clean, cfg)
+	// Detect gaps on the raw track: points removed as outliers are present in
+	// the feed, so filtering them must not turn a burst into a fake GPS loss.
+	gpsEvents := detectGPSLoss(vehicleID, points, cfg)
 	events = append(events, gpsEvents...)
 
 	// 3. Outliers: only a consecutive run of more than three points is an
@@ -301,9 +323,9 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 		cpAlong := 0.0
 		cpTarget := 0.0
 		for _, cp := range controlPoints {
-			targetAlong := routeAlong(projector, geo.Pt{Lon: cp.Lon, Lat: cp.Lat}, routePoints[0], routePoints[len(routePoints)-1], cpTarget, false, false, cfg.StopRadiusM)
+			targetAlong := routeAlong(projector, geo.Pt{Lon: cp.Lon, Lat: cp.Lat}, routePoints[0], routePoints[len(routePoints)-1], cpTarget, false, false, cfg.ControlPointRadiusM)
 			cpTarget = targetAlong
-			actual, next, along, found := firstPassByProgress(clean, projections, targetAlong, cpAlong, cfg.StopRadiusM, cpCursor)
+			actual, next, along, found := firstPassByProgress(clean, projections, targetAlong, cpAlong, cfg.ControlPointRadiusM, cpCursor)
 			if !found {
 				controlCheck.Violations = append(controlCheck.Violations, fmt.Sprintf("КП «%s» не пройден", cp.Name))
 				continue
@@ -357,6 +379,7 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	// Explainability: every event carries the stretch between stops where it
 	// happened and the rule threshold that triggered it.
 	for i := range events {
+		events[i].TripID = trip.ID
 		events[i].Segment = attachSegment(events[i].Segment, passes, events[i].StartTS)
 		events[i].Evidence = attachThresholds(events[i].Evidence, cfg, events[i].Type)
 	}
@@ -371,13 +394,14 @@ func checkTrip(scenarioID string, route model.Route, vehicleID string, points []
 	trip.Reasons = reasons
 	trip.Events = events
 	trip.Rules = &model.VerdictRules{
-		Combine:         cfg.CombineMode,
-		EarlyToleranceS: cfg.ScheduleEarlyS,
-		LateToleranceS:  cfg.ScheduleToleranceS,
-		StopRadiusM:     cfg.StopRadiusM,
-		Deviation:       deviationCheck,
-		ControlPoints:   controlCheck,
-		Stops:           stopsCheck,
+		Combine:             cfg.CombineMode,
+		EarlyToleranceS:     cfg.ScheduleEarlyS,
+		LateToleranceS:      cfg.ScheduleToleranceS,
+		StopRadiusM:         cfg.StopRadiusM,
+		ControlPointRadiusM: cfg.ControlPointRadiusM,
+		Deviation:           deviationCheck,
+		ControlPoints:       controlCheck,
+		Stops:               stopsCheck,
 	}
 	return trip, events
 }
@@ -641,38 +665,89 @@ func detectGPSLoss(vehicleID string, points []model.Point, cfg Config) []model.E
 	return events
 }
 
-func filterOutliers(points []model.Point) ([]model.Point, []model.Point) {
+type outlierBBox struct {
+	minLon, minLat, maxLon, maxLat float64
+	valid                          bool
+}
+
+func bboxForRoute(route []geo.Pt, marginDegrees float64) outlierBBox {
+	if len(route) == 0 {
+		return outlierBBox{}
+	}
+	minLon, minLat, maxLon, maxLat := geo.BBox(route)
+	return outlierBBox{
+		minLon: minLon - marginDegrees,
+		minLat: minLat - marginDegrees,
+		maxLon: maxLon + marginDegrees,
+		maxLat: maxLat + marginDegrees,
+		valid:  true,
+	}
+}
+
+func (b outlierBBox) contains(lon, lat float64) bool {
+	if !b.valid {
+		return true
+	}
+	return lon >= b.minLon && lon <= b.maxLon && lat >= b.minLat && lat <= b.maxLat
+}
+
+// filterOutliers removes noise and whole teleport bursts. The trusted point is
+// not advanced while the track is implausible, so every point of a 25 km burst
+// stays an outlier until the track returns to the route. A single bad fix and
+// a series of them are therefore handled by the same rule.
+func filterOutliers(points []model.Point, box outlierBBox) ([]model.Point, []model.Point) {
 	clean := make([]model.Point, 0, len(points))
 	outliers := make([]model.Point, 0)
-	var previous *model.Point
-	previousWasOutlier := false
+	var trusted *model.Point
 	for i := range points {
 		point := points[i]
 		isOutlier := point.Outlier
-		if previous != nil && !previousWasOutlier {
-			dt := point.TS.Sub(previous.TS).Seconds()
-			if dt > 0 {
+		if box.valid && !box.contains(point.Lon, point.Lat) {
+			isOutlier = true
+		}
+		if !isOutlier && trusted != nil {
+			dt := point.TS.Sub(trusted.TS).Seconds()
+			if dt <= 0 {
+				isOutlier = true
+			} else {
 				distance := geo.HaversineMeters(
-					geo.Pt{Lon: previous.Lon, Lat: previous.Lat},
+					geo.Pt{Lon: trusted.Lon, Lat: trusted.Lat},
 					geo.Pt{Lon: point.Lon, Lat: point.Lat},
 				)
-				speedKMH := distance / dt * 3.6
-				if speedKMH > 120 {
+				// 120 km/h plus 500 m of slack for a noisy fix.
+				if distance > 33.4*dt+500 {
 					isOutlier = true
 				}
 			}
 		}
-		copyPoint := point
-		previous = &copyPoint
 		if isOutlier {
 			outliers = append(outliers, point)
-			previousWasOutlier = true
 			continue
 		}
+		copyPoint := point
+		trusted = &copyPoint
 		clean = append(clean, point)
-		previousWasOutlier = false
 	}
 	return clean, outliers
+}
+
+func sanitizeID(value string) string {
+	var builder strings.Builder
+	for _, char := range value {
+		switch {
+		case char >= 'a' && char <= 'z', char >= 'A' && char <= 'Z', char >= '0' && char <= '9':
+			builder.WriteRune(char)
+		case char == '_' || char == '-':
+			builder.WriteRune(char)
+		default:
+			builder.WriteByte('-')
+		}
+	}
+	result := strings.Trim(builder.String(), "-")
+	if result == "" {
+		return "trip"
+	}
+	return result
 }
 
 func outlierRuns(points []model.Point) [][]model.Point {
@@ -685,7 +760,9 @@ func outlierRuns(points []model.Point) [][]model.Point {
 	})
 	runs := [][]model.Point{{sorted[0]}}
 	for i := 1; i < len(sorted); i++ {
-		if sorted[i].TS.Sub(sorted[i-1].TS) <= 15*time.Second {
+		// The sampling step can be up to 45 s, so a burst of consecutive bad
+		// fixes is not always 5 s apart. A minute still separates two bursts.
+		if sorted[i].TS.Sub(sorted[i-1].TS) <= 60*time.Second {
 			runs[len(runs)-1] = append(runs[len(runs)-1], sorted[i])
 			continue
 		}
@@ -765,17 +842,31 @@ func projectTrack(projector *geo.Projector, points []model.Point, route []geo.Pt
 // physically close.
 func firstPassByProgress(points []model.Point, projections []trackProjection, targetAlong, fromAlong, radiusM float64, from int) (time.Time, int, float64, bool) {
 	for i := from; i < len(points); i++ {
-		if projections[i].lateral > radiusM {
+		current := projections[i]
+		if current.along < fromAlong-1 {
 			continue
 		}
-		along := projections[i].along
-		if along < fromAlong-1 {
-			continue
+		if current.lateral <= radiusM && math.Abs(current.along-targetAlong) <= radiusM {
+			return points[i].TS, i, current.along, true
 		}
-		if math.Abs(along-targetAlong) <= radiusM {
-			return points[i].TS, i, along, true
+		if i+1 < len(points) {
+			next := projections[i+1]
+			// A sparse track (the customer asked for a 5–45 s step) can jump
+			// over a stop between two fixes. Interpolate only when at least one
+			// fix is close to the route, so a bus that was 300 m away during a
+			// deviation does not get the stop for free.
+			if current.along < targetAlong && next.along > targetAlong &&
+				(current.lateral <= radiusM || next.lateral <= radiusM) {
+				span := next.along - current.along
+				fraction := 0.0
+				if span > 0 {
+					fraction = (targetAlong - current.along) / span
+				}
+				ts := points[i].TS.Add(time.Duration(fraction * float64(points[i+1].TS.Sub(points[i].TS))))
+				return ts, i, targetAlong, true
+			}
 		}
-		if along > targetAlong+radiusM {
+		if current.along > targetAlong+radiusM {
 			// The bus has passed the stop without ever entering the radius.
 			break
 		}
