@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import VerdictBadge from '../components/VerdictBadge.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy } from '../lib/i18n';
-  import type { Trip } from '../lib/types';
+  import type { Scenario, Trip } from '../lib/types';
 
   let trips = $state<Trip[]>([]);
+  let options = $state<Scenario[]>([]);
   let scenarioID = $state('');
   let loading = $state(true);
   let error = $state('');
@@ -25,20 +27,21 @@
     }),
   );
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
     loading = true;
+    error = '';
     try {
       const scenarios = await api.scenarios();
       scenarios.sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
-      if (scenarios.length > 0) {
-        scenarioID = scenarios[0].id;
-        trips = await api.trips(scenarioID);
-      } else {
-        scenarioID = '';
-        trips = [];
-      }
+      options = scenarios;
+      scenarioID = scenarios[0]?.id ?? '';
+      trips = scenarioID ? await api.trips(scenarioID) : [];
     } catch (caught) {
       scenarioID = '';
       trips = [];
@@ -46,7 +49,20 @@
     } finally {
       loading = false;
     }
-  });
+  }
+
+  async function changeScenario(): Promise<void> {
+    loading = true;
+    error = '';
+    try {
+      trips = scenarioID ? await api.trips(scenarioID) : [];
+    } catch (caught) {
+      trips = [];
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
+    } finally {
+      loading = false;
+    }
+  }
 
   function minutes(seconds: number): string {
     return `${(seconds / 60).toFixed(1)} ${copy.common.minutes}`;
@@ -59,7 +75,21 @@
       <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.reports.title}</h1>
       <p class="mt-1 text-sm text-muted">{copy.reports.subtitle}</p>
     </div>
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      {#if options.length > 1}
+        <label class="min-w-0">
+          <span class="sr-only">{copy.common.chooseScenario}</span>
+          <select
+            class="w-56 max-w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text outline-none focus:border-accent"
+            bind:value={scenarioID}
+            onchange={() => void changeScenario()}
+          >
+            {#each options as option (option.id)}
+              <option value={option.id}>{option.name} · {option.id}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       <label>
         <span class="sr-only">{copy.reports.search}</span>
         <input
@@ -87,9 +117,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load()} />
   {/if}
 
   {#if loading}

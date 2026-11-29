@@ -382,6 +382,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scenarios/{id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Scenario state streamed as Server-Sent Events
+         * @description Sends an `event: state` frame with the latest bus positions once per
+         *     second. The client falls back to polling when the stream drops.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ScenarioID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stream of state frames (`event: state`, JSON payload) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scenarios/{id}/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add one more planted incident to a scenario
+         * @description Appends the event type to the scenario parameters, regenerates movement
+         *     with the same seed and immediately re-runs the checker, so the jury sees
+         *     the new violation being detected.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ScenarioID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Event type (deviation, gps_loss, outlier, delay) */
+                        type: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Incident added and scenario regenerated */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentAdded"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scenarios/{id}/quality": {
         parameters: {
             query?: never;
@@ -761,6 +856,13 @@ export interface components {
             downstream?: {
                 [key: string]: Record<string, never>;
             };
+        };
+        IncidentAdded: {
+            id?: string;
+            status?: string;
+            points?: number;
+            ground_truth_count?: number;
+            added?: string;
         };
         Status: {
             id?: string;

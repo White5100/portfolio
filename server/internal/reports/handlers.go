@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -38,7 +39,9 @@ func (h *Handler) Register(mux *http.ServeMux, internal func(http.Handler) http.
 
 func (h *Handler) tripsJSON(w http.ResponseWriter, r *http.Request) {
 	var trips []model.Trip
-	if err := h.fetch(r.Context(), "/internal/trips?scenario_id="+r.URL.Query().Get("scenario_id"), &trips); err != nil {
+	query := url.Values{}
+	query.Set("scenario_id", r.URL.Query().Get("scenario_id"))
+	if err := h.fetch(r.Context(), "/internal/trips?"+query.Encode(), &trips); err != nil {
 		httpx.Error(w, r, http.StatusServiceUnavailable, "checker_unavailable", "checker service is unavailable")
 		return
 	}
@@ -62,7 +65,9 @@ func (h *Handler) quality(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) tripsCSV(w http.ResponseWriter, r *http.Request) {
 	var trips []model.Trip
 	scenarioID := r.URL.Query().Get("scenario_id")
-	if err := h.fetch(r.Context(), "/internal/trips?scenario_id="+scenarioID, &trips); err != nil {
+	query := url.Values{}
+	query.Set("scenario_id", scenarioID)
+	if err := h.fetch(r.Context(), "/internal/trips?"+query.Encode(), &trips); err != nil {
 		httpx.Error(w, r, http.StatusServiceUnavailable, "checker_unavailable", "checker service is unavailable")
 		return
 	}

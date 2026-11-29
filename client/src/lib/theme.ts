@@ -8,11 +8,24 @@ import { markBusy } from './ui-busy';
 
 export type Theme = 'light' | 'dark';
 
+const THEME_COLOR = { light: '#f1f4f8', dark: '#0a1120' };
+
+function syncThemeColor(theme: Theme): void {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', THEME_COLOR[theme]);
+  }
+}
+
 type ViewTransitionDoc = Document & {
   startViewTransition?: (callback: () => void) => { ready: Promise<void> };
 };
 
 const DURATION_MS = 460;
+
+if (typeof document !== 'undefined') {
+  syncThemeColor(readTheme());
+}
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -20,6 +33,7 @@ export function readTheme(): Theme {
 
 export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
+  syncThemeColor(theme);
   try {
     localStorage.setItem('rp-theme', theme);
   } catch (error) {

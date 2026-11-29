@@ -15,8 +15,10 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `POST` | `/api/scenarios` | Создать сценарий |
 | `POST` | `/api/scenarios/{id}/start` | Запустить playback |
 | `POST` | `/api/scenarios/{id}/reset` | Сбросить сценарий |
+| `POST` | `/api/scenarios/{id}/incidents` | Добавить инцидент в готовый сценарий и перепроверить |
 | `GET` | `/api/scenarios/{id}` | Статус, параметры, ground truth |
 | `GET` | `/api/scenarios/{id}/state?t=` | Состояние автобусов на момент t |
+| `GET` | `/api/scenarios/{id}/stream` | Состояние потоком (SSE, кадр раз в секунду) |
 | `GET` | `/api/scenarios/{id}/quality` | Precision/recall vs ground truth |
 | `POST` | `/api/scenarios/{id}/recheck` | Пересчёт событий и вердикта с другими порогами (what-if) |
 | `GET` | `/api/scenarios/{id}/hotspots` | Тепловая карта: участки с наибольшим числом событий |
@@ -49,6 +51,8 @@ gateway. Внутренние вызовы — только с `X-Internal-Token
 | `POST` | `/internal/scenarios/{id}/reset` | Сброс |
 | `GET` | `/internal/scenarios/{id}/state?t=` | Позиции на момент t |
 | `GET` | `/internal/scenarios/{id}/points` | Все точки (для checker); `?vehicle_id=` — только один автобус |
+| `GET` | `/internal/scenarios/{id}/stream` | Состояние потоком (SSE) |
+| `POST` | `/internal/scenarios/{id}/incidents` | Добавить тип инцидента и перегенерировать сценарий |
 | `GET` | `/health` | Health |
 
 ### checker
