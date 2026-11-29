@@ -4,7 +4,7 @@ const SHELL = [
   '/',
   '/theme-boot.js',
   '/favicon.svg',
-  '/manifest.webmanifest',
+  '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/map/surgut-network-low.avif',

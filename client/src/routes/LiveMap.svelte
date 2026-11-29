@@ -330,7 +330,14 @@
 
   function startPolling(id: string): void {
     stopPolling();
-    startStream(id);
+    // SSE — только для режима «Сейчас». В историческом playback поток
+    // присылал бы состояние на текущий момент и перебивал выбранное время:
+    // автобусы скакали между двумя моментами каждую секунду.
+    if (live) {
+      startStream(id);
+    } else {
+      stopStream();
+    }
     const token = ++pollToken;
 
     const schedule = (): void => {
@@ -453,11 +460,20 @@
       }
       streamOK = true;
       try {
-        const payload = JSON.parse((event as MessageEvent).data) as { buses: Point[] };
-        if (isBusy()) {
+        const payload = JSON.parse((event as MessageEvent).data) as {
+          buses: Point[];
+          ts?: string;
+        };
+        if (!live || isBusy()) {
           return;
         }
         buses = payload.buses;
+        if (payload.ts) {
+          const serverTime = Date.parse(payload.ts);
+          if (Number.isFinite(serverTime)) {
+            clockMs = serverTime;
+          }
+        }
         stale = false;
         updatedAt = new Date().toLocaleTimeString('ru-RU', {
           hour: '2-digit',
@@ -480,6 +496,7 @@
   }
 
   function stopPolling(): void {
+    stopStream();
     pollToken += 1;
     if (timer) {
       clearTimeout(timer);
