@@ -22,7 +22,8 @@ services:
       POSTGRES_PASSWORD: routeproof
       POSTGRES_DB: routeproof
     ports:
-      - "55433:5432"
+      # Только localhost: база не должна быть доступна из сети.
+      - "127.0.0.1:55433:5432"
     volumes:
       # PostgreSQL 18+ uses /var/lib/postgresql/<major>/docker for PGDATA.
       # A separate volume keeps the PG 17 data available for rollback.

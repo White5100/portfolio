@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
   import { busLabel, copy, eventLabels } from '../lib/i18n';
@@ -9,35 +10,61 @@
   let quality = $state<Quality | null>(null);
   let scenario = $state<Scenario | null>(null);
   let trips = $state<Trip[]>([]);
+  let options = $state<Scenario[]>([]);
+  let selectedID = $state('');
   let loading = $state(true);
   let error = $state('');
   let threshold = $state(50);
   let rechecking = $state(false);
   let recheckSummary = $state<{ pass: number; fail: number; events: number } | null>(null);
 
-  onMount(async () => {
+  onMount(() => {
+    void load();
+  });
+
+  async function load(): Promise<void> {
     loading = true;
+    error = '';
     try {
       const scenarios = await api.scenarios();
       scenarios.sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       );
-      if (scenarios.length > 0) {
-        scenario = scenarios[0];
-        quality = await api.quality(scenario.id);
-        trips = await api.trips(scenario.id);
-      } else {
-        scenario = null;
-        quality = null;
-      }
+      options = scenarios;
+      selectedID = scenarios[0]?.id ?? '';
+      await loadScenario(selectedID);
     } catch (caught) {
       scenario = null;
       quality = null;
+      options = [];
       error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
     } finally {
       loading = false;
     }
-  });
+  }
+
+  async function loadScenario(id: string): Promise<void> {
+    scenario = options.find((item) => item.id === id) ?? null;
+    if (!scenario) {
+      quality = null;
+      trips = [];
+      return;
+    }
+    quality = await api.quality(id);
+    trips = await api.trips(id);
+  }
+
+  async function changeScenario(): Promise<void> {
+    loading = true;
+    error = '';
+    try {
+      await loadScenario(selectedID);
+    } catch (caught) {
+      error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
+    } finally {
+      loading = false;
+    }
+  }
 
   // What-if: recompute events and verdicts with another deviation threshold.
   // The scenario is not regenerated, so the jury sees the rule at work.
@@ -93,15 +120,29 @@
 </script>
 
 <section class="space-y-4">
-  <header>
-    <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.quality.title}</h1>
-    <p class="mt-1 text-sm text-muted">{copy.quality.subtitle}</p>
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-[22px] leading-tight font-semibold tracking-tight">{copy.quality.title}</h1>
+      <p class="mt-1 text-sm text-muted">{copy.quality.subtitle}</p>
+    </div>
+    {#if options.length > 1}
+      <label class="min-w-0 text-xs text-muted">
+        <span class="sr-only">{copy.common.chooseScenario}</span>
+        <select
+          class="max-w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text outline-none focus:border-accent"
+          bind:value={selectedID}
+          onchange={() => void changeScenario()}
+        >
+          {#each options as option (option.id)}
+            <option value={option.id}>{option.name} · {option.id}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load()} />
   {/if}
 
   {#if loading}
@@ -167,7 +208,7 @@
         onchange={applyThreshold}
         disabled={rechecking}
         aria-label={copy.quality.whatIf}
-        class="mt-3 w-full accent-[var(--color-accent)]"
+        class="mt-3 h-6 w-full cursor-pointer accent-[var(--color-accent)]"
       />
       <p class="mt-2 text-[11px] text-muted">
         {#if rechecking}
@@ -241,7 +282,7 @@
       </div>
     {/if}
 
-    <div class="grid gap-3 sm:grid-cols-3">
+    <div class="grid grid-cols-3 gap-2 sm:gap-3">
       <Metric label={copy.quality.groundTruth} value={String(quality.ground_truth)} />
       <Metric label={copy.quality.detected} value={String(quality.detected)} />
       <Metric label={copy.quality.missed} value={String(quality.missed)} tone={quality.missed > 0 ? 'danger' : 'success'} />

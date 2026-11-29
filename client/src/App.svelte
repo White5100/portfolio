@@ -3,6 +3,7 @@
   import { copy } from './lib/i18n';
   import { router, tripIDFromPath } from './lib/router.svelte';
   import LiveMap from './routes/LiveMap.svelte';
+  import About from './routes/About.svelte';
   import ApiAccess from './routes/ApiAccess.svelte';
   import Cookies from './routes/Cookies.svelte';
   import Privacy from './routes/Privacy.svelte';
@@ -27,6 +28,8 @@
     <Reports />
   {:else if router.path.startsWith('/api-access')}
     <ApiAccess />
+  {:else if router.path.startsWith('/about')}
+    <About />
   {:else if router.path.startsWith('/cookies')}
     <Cookies />
   {:else if router.path.startsWith('/privacy')}

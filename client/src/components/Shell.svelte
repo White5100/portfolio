@@ -100,9 +100,7 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
         <a
           class="underline underline-offset-2 hover:text-accent"
-          href="https://gitlab.com/niktar411/routeproof/-/blob/main/docs/plan.md"
-          target="_blank"
-          rel="noopener noreferrer">{copy.footer.project}</a
+          href="#/about">{copy.footer.project}</a
         >
         <a
           class="underline underline-offset-2 hover:text-accent"
