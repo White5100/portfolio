@@ -9,7 +9,7 @@ APK/IPA сейчас не собираем — это дольше и риско
 
 | Файл | Назначение |
 |---|---|
-| `client/public/manifest.webmanifest` | имя, иконки, `standalone`, shortcuts на карту/качество/отчёты |
+| `client/public/manifest.json` (и `.webmanifest` для спецификации) | имя, иконки, `standalone`, shortcuts на карту/качество/отчёты |
 | `client/public/icons/*` | иконки 192/512, maskable, apple-touch |
 | `client/public/sw.js` | кэш оболочки, network-first для `/api/`, offline fallback |
 | `client/src/main.ts` | регистрация service worker только в production |
