@@ -1,5 +1,6 @@
 <script lang="ts">
   import BackButton from '../components/BackButton.svelte';
+  import InstallApp from '../components/InstallApp.svelte';
   import { copy } from '../lib/i18n';
 
   const sections = $derived([
@@ -42,4 +43,6 @@
       {copy.about.gitlabLink}
     </a>
   </div>
+
+  <InstallApp />
 </section>
