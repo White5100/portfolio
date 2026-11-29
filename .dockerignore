@@ -10,3 +10,5 @@ test-results
 docs
 tasks
 *.md
+
+**/node_modules
