@@ -890,7 +890,6 @@
             >
               {copy.live.eventHistory} · {historyEvents.length}
             </button>
-            <span class="text-[11px] text-muted tabular-nums">{eventCount}</span>
           </div>
         </div>
         {#if loading}
