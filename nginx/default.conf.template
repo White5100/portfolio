@@ -10,7 +10,9 @@ server {
         default_type text/plain;
         return 200 "ok\n";
     }
-    location / { return 301 https://$host$request_uri; }
+    # Порт задаётся снаружи: на демо-стенде HTTPS висит на 18443, и редирект
+    # не должен уводить на чужой сервер, который слушает 443.
+    location / { return 301 https://$host${PUBLIC_HTTPS_PORT}$request_uri; }
 }
 
 server {

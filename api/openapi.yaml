@@ -275,6 +275,58 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /scenarios/{id}/stream:
+    get:
+      summary: Scenario state streamed as Server-Sent Events
+      description: |
+        Sends an `event: state` frame with the latest bus positions once per
+        second. The client falls back to polling when the stream drops.
+      tags: [scenarios]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      responses:
+        "200":
+          description: "Stream of state frames (`event: state`, JSON payload)"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /scenarios/{id}/incidents:
+    post:
+      summary: Add one more planted incident to a scenario
+      description: |
+        Appends the event type to the scenario parameters, regenerates movement
+        with the same seed and immediately re-runs the checker, so the jury sees
+        the new violation being detected.
+      tags: [scenarios]
+      parameters:
+        - $ref: "#/components/parameters/ScenarioID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  description: Event type (deviation, gps_loss, outlier, delay)
+      responses:
+        "201":
+          description: Incident added and scenario regenerated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentAdded"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /scenarios/{id}/quality:
     get:
       summary: Detection quality versus ground truth
@@ -524,6 +576,20 @@ components:
           type: object
           additionalProperties:
             type: object
+
+    IncidentAdded:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        points:
+          type: integer
+        ground_truth_count:
+          type: integer
+        added:
+          type: string
 
     Status:
       type: object

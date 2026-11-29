@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { busLabel, copy } from '../lib/i18n';
+  import { busesServingStop } from '../lib/stops';
   import type { EventItem, Hotspot, Point, Route } from '../lib/types';
 
   type Props = {
@@ -17,6 +18,7 @@
     highlightRoute?: string;
     deviationToggle?: boolean;
     hotspots?: Hotspot[];
+    loading?: boolean;
   };
 
   type TrafficLight = { id: string; lat: number; lon: number };
@@ -29,6 +31,7 @@
     track = [],
     events = [],
     height = '520px',
+    loading = false,
     selectedVehicle = '',
     onselect = () => {},
     onclear = () => {},
@@ -199,7 +202,50 @@
   // ~120 точек на маршрут. Детализация на экране сохраняется, а число узлов
   // SVG падает в разы — от этого зависит и отклик опроса, и стоимость снимка
   // страницы при смене темы.
-  const MAX_POINTS = 120;
+  const ROUTE_TOLERANCE = 0.28;
+
+  type Vec2 = { x: number; y: number };
+
+  function segmentDistanceSq(point: Vec2, a: Vec2, b: Vec2): number {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = dx * dx + dy * dy;
+    if (length === 0) {
+      return (point.x - a.x) ** 2 + (point.y - a.y) ** 2;
+    }
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length));
+    const px = a.x + t * dx;
+    const py = a.y + t * dy;
+    return (point.x - px) ** 2 + (point.y - py) ** 2;
+  }
+
+  function simplifyPath(points: Vec2[], tolerance: number): Vec2[] {
+    if (points.length <= 2) {
+      return points;
+    }
+    const keep = new Uint8Array(points.length);
+    keep[0] = 1;
+    keep[points.length - 1] = 1;
+    const limit = tolerance * tolerance;
+    const stack: Array<[number, number]> = [[0, points.length - 1]];
+    while (stack.length > 0) {
+      const [first, last] = stack.pop() as [number, number];
+      let farthest = -1;
+      let farthestDistance = limit;
+      for (let index = first + 1; index < last; index += 1) {
+        const distance = segmentDistanceSq(points[index], points[first], points[last]);
+        if (distance > farthestDistance) {
+          farthest = index;
+          farthestDistance = distance;
+        }
+      }
+      if (farthest !== -1) {
+        keep[farthest] = 1;
+        stack.push([first, farthest], [farthest, last]);
+      }
+    }
+    return points.filter((_, index) => keep[index] === 1);
+  }
 
   const hotspotLines = $derived(
     (hotspots ?? []).flatMap((spot) => {
@@ -225,10 +271,8 @@
 
   const routePaths = $derived(
     routes.map((route) => {
-      const step = Math.max(1, Math.ceil(route.geometry.length / MAX_POINTS));
-      const points = route.geometry
-        .filter((_, index) => index % step === 0 || index === route.geometry.length - 1)
-        .map(([lon, lat]) => project(lon, lat));
+      const projected = route.geometry.map(([lon, lat]) => project(lon, lat));
+      const points = simplifyPath(projected, ROUTE_TOLERANCE);
       return {
         id: route.id,
         name: route.name,
@@ -509,27 +553,13 @@
   let hovered = $state<string>('');
   let hoveredStop = $state<HoverStop | null>(null);
 
-  function busesAtStop(stopID: string, routeID: string): string[] {
-    const routeIDs = new Set(
-      routes.filter((route) => route.stops.some((stop) => stop.id === stopID)).map((route) => route.id),
-    );
-    routeIDs.add(routeID);
-    return [
-      ...new Set(
-        buses
-          .filter((bus) => bus.route_id !== undefined && routeIDs.has(bus.route_id))
-          .map((bus) => bus.vehicle_id),
-      ),
-    ].sort();
-  }
-
-  function showStop(stop: { id: string; name: string; x: number; y: number }, routeID: string): void {
+  function showStop(stop: { id: string; name: string; lon: number; lat: number; x: number; y: number }): void {
     hoveredStop = {
       id: stop.id,
       name: stop.name,
       x: stop.x,
       y: stop.y,
-      buses: busesAtStop(stop.id, routeID),
+      buses: busesServingStop(routes, buses, stop).map((bus) => bus.vehicle_id),
     };
   }
 
@@ -798,7 +828,7 @@
 
   const selectedColor = $derived(
     selectedBus
-      ? selectedBus.offRoute
+      ? selectedBus.offRoute && showDeviations
         ? 'var(--color-danger)'
         : selectedBus.outlier
           ? 'var(--color-warning)'
@@ -973,9 +1003,9 @@
   <span id="map-keyboard-hint" class="sr-only">{copy.map.keyboardHint}</span>
 
   {#if routes.length === 0 && track.length === 0}
-    <div class="flex h-full items-center justify-center text-sm text-white/65">
-      {copy.common.empty}
-    </div>
+    <div class="flex h-full items-center justify-center p-4 text-center text-sm text-muted"><span class="rounded-lg bg-surface/85 px-3 py-2">
+      {loading ? copy.common.loading : copy.common.empty}
+    </span></div>
   {:else}
     <svg
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
@@ -1040,7 +1070,7 @@
                 onpointerdown={(event) => event.stopPropagation()}
                 onpointerenter={(event) => {
                   if (event.pointerType === 'mouse') {
-                    showStop(stop, route.id);
+                    showStop(stop);
                   }
                 }}
                 onpointerleave={() => (hoveredStop = null)}
@@ -1080,7 +1110,7 @@
                 onpointerdown={(event) => event.stopPropagation()}
                 onpointerenter={(event) => {
                   if (event.pointerType === 'mouse') {
-                    showStop(stop, route.id);
+                    showStop(stop);
                   }
                 }}
                 onpointerleave={() => (hoveredStop = null)}
@@ -1192,7 +1222,7 @@
         {/if}
 
         {#each trackPath as point, index}
-          {#if index > 0 && (trackOff[index - 1] || trackOff[index])}
+          {#if showDeviations && index > 0 && (trackOff[index - 1] || trackOff[index])}
             <line
               x1={trackPath[index - 1].x}
               y1={trackPath[index - 1].y}
@@ -1243,19 +1273,22 @@
           {/if}
         {/if}
 
-        {#each hotspotLines as line (line.id)}
-          <line
-            x1={line.from.x}
-            y1={line.from.y}
-            x2={line.to.x}
-            y2={line.to.y}
-            stroke={line.spot.critical > 0 ? 'var(--color-danger)' : 'var(--color-warning)'}
-            stroke-width={((5 + Math.min(line.spot.count, 6) * 1.4) * unit) / scale}
-            stroke-linecap="round"
-            opacity="0.3"
-            pointer-events="none"
-          />
-        {/each}
+        {#if showDeviations}
+          {#each hotspotLines as line (line.id)}
+            <line
+              x1={line.from.x}
+              y1={line.from.y}
+              x2={line.to.x}
+              y2={line.to.y}
+              stroke={line.spot.critical > 0 ? 'var(--color-danger)' : 'var(--color-warning)'}
+              stroke-width={10 + Math.min(line.spot.count, 6) * 2.5}
+              stroke-linecap="round"
+              opacity="0.6"
+              vector-effect="non-scaling-stroke"
+              pointer-events="none"
+            />
+          {/each}
+        {/if}
 
         {#each shownBusMarkers as bus (bus.vehicle_id)}
           {#if showDeviations && bus.offRoute && bus.routeX !== null && bus.routeY !== null}
@@ -1289,7 +1322,8 @@
             tabindex="0"
             data-vehicle-id={bus.vehicle_id}
             aria-label={bus.offRoute ? `${bus.vehicle_id} — ${copy.map.deviation}` : bus.vehicle_id}
-            class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            class="bus-marker cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            style={`transform: translate(${bus.x}px, ${bus.y}px)`}
             onpointerenter={(event) => {
               if (event.pointerType === 'mouse') {
                 hovered = bus.vehicle_id;
@@ -1303,10 +1337,8 @@
               }
             }}
           >
-            <circle cx={bus.x} cy={bus.y} r={16 * marker} fill="transparent" />
+            <circle r={16 * marker} fill="transparent" />
             <circle
-              cx={bus.x}
-              cy={bus.y}
               r={(bus.vehicle_id === selectedVehicle || bus.vehicle_id === hovered ? 13 : 11) *
                 marker}
               fill={color}
@@ -1314,8 +1346,6 @@
             />
             {#if bus.vehicle_id === selectedVehicle}
               <circle
-                cx={bus.x}
-                cy={bus.y}
                 r={10.6 * marker}
                 fill="none"
                 stroke="var(--color-surface)"
@@ -1324,18 +1354,13 @@
               />
             {/if}
             <circle
-              cx={bus.x}
-              cy={bus.y}
               r={(bus.vehicle_id === selectedVehicle ? 8.2 : bus.vehicle_id === hovered ? 7.6 : 7) *
                 marker}
               fill={color}
               stroke="var(--color-surface)"
               stroke-width={1.6 * marker}
             />
-            <g
-              transform={`translate(${bus.x} ${bus.y}) scale(${0.34 * marker})`}
-              pointer-events="none"
-            >
+            <g transform={`scale(${0.34 * marker})`} pointer-events="none">
               <rect x="2.5" y="3" width="19" height="15" rx="3.4" fill="var(--color-surface)" />
               <rect x="5.2" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
               <rect x="13" y="6.1" width="5.8" height="5.2" rx="1" fill={color} />
@@ -1479,8 +1504,8 @@
         {#if hoveredStop.buses.length > 0}
           <div class="mt-1 flex flex-wrap gap-1">
             {#each hoveredStop.buses.slice(0, 4) as vehicle}
-              <span class="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-text">
-                {busLabel(vehicle)}
+              <span class="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-text tabular-nums">
+                №{vehicle.replace(/^bus-/, '')}
               </span>
             {/each}
             {#if hoveredStop.buses.length > 4}
@@ -1511,7 +1536,7 @@
     <span class="flex items-center gap-1.5">
       <span class="h-2 w-2 rounded-full border-2 border-route bg-surface"></span>{copy.map.stop}
     </span>
-    {#if hotspotLines.length > 0}
+    {#if showDeviations && hotspotLines.length > 0}
       <span class="flex items-center gap-1.5">
         <span class="h-1 w-4 rounded-full bg-danger/40"></span>{copy.map.hotspot}
       </span>

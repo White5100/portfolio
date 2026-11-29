@@ -1,18 +1,39 @@
-// Переключение темы: волнистый фронт идёт со всех четырёх краёв к центру.
+// Переключение темы: мягкая волна из точки нажатия.
 //
-// Волна анимируется по снимку интерфейса (View Transitions): контур простой
-// (18 вершин, 10 кадров), масштаба и блюра нет. На время перехода живая карта
-// не опрашивается, чтобы её перерисовка не попадала в кадры.
+// Снимок интерфейса делает View Transitions. Наружу раскрывается новый слой
+// через маску с размытым краем: без жёсткой границы и без резкого «схода»
+// цветов. Если браузер не умеет View Transitions или включён reduced motion,
+// тема меняется сразу — интерфейс остаётся рабочим.
 
 import { markBusy } from './ui-busy';
 
 export type Theme = 'light' | 'dark';
 
 type ViewTransitionDoc = Document & {
-  startViewTransition?: (callback: () => void) => { ready: Promise<void> };
+  startViewTransition?: (callback: () => void) => {
+    ready: Promise<void>;
+    finished: Promise<void>;
+  };
 };
 
-const DURATION_MS = 460;
+const THEME_COLOR = { light: '#f1f4f8', dark: '#0a1120' };
+const DURATION_MS = 620;
+const STEPS = 24;
+
+function syncThemeColor(theme: Theme): void {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', THEME_COLOR[theme]);
+  }
+}
+
+function reducedMotion(): boolean {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+if (typeof document !== 'undefined') {
+  syncThemeColor(readTheme());
+}
 
 export function readTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -20,6 +41,7 @@ export function readTheme(): Theme {
 
 export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
+  syncThemeColor(theme);
   try {
     localStorage.setItem('rp-theme', theme);
   } catch (error) {
@@ -27,68 +49,57 @@ export function applyTheme(theme: Theme): void {
   }
 }
 
-function waveFrames(): Keyframe[] {
-  const cx = window.innerWidth / 2;
-  const cy = window.innerHeight / 2;
-  const startRadius = Math.hypot(cx, cy) * 1.2;
-  const steps = 10;
-  const vertices = 18;
-  const waves = 3;
-  const frames: Keyframe[] = [];
-
-  for (let step = 0; step <= steps; step += 1) {
-    const progress = step / steps;
-    const radius = startRadius * (1 - progress);
-    const amplitude = 0.03 + 0.09 * progress;
-    const points: string[] = [];
-
-    for (let index = 0; index < vertices; index += 1) {
-      const angle = (index / vertices) * Math.PI * 2;
-      const r = radius * (1 + amplitude * Math.sin(angle * waves));
-      points.push(
-        `${(cx + Math.cos(angle) * r).toFixed(0)}px ${(cy + Math.sin(angle) * r).toFixed(0)}px`,
-      );
-    }
-
-    frames.push({ clipPath: `polygon(${points.join(', ')})` });
-  }
-
-  return frames;
-}
-
-// Браузер прогревает конвейер снимков только после первого перехода: именно
-// первый вызов самый дорогой. Делаем один пустой переход через пару секунд
-// после загрузки, когда никто не смотрит, чтобы первое настоящее переключение
-// было таким же плавным, как последующие.
+// Первый переход в браузере самый дорогой: он компилирует конвейер снимков.
+// Пустой прогрев после загрузки делает первое настоящее переключение плавным.
 export function warmUpTransition(): void {
   const doc = document as ViewTransitionDoc;
-  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!doc.startViewTransition || reducedMotion()) {
     return;
   }
   window.setTimeout(() => {
     const transition = doc.startViewTransition?.(() => undefined);
     void transition?.finished.catch(() => undefined);
-  }, 2200);
+  }, 2400);
 }
 
-export function toggleTheme(): void {
+export function toggleTheme(origin?: { x: number; y: number }): Theme {
   const next: Theme = readTheme() === 'dark' ? 'light' : 'dark';
   const doc = document as ViewTransitionDoc;
 
-  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!doc.startViewTransition || reducedMotion()) {
     applyTheme(next);
-    return;
+    return next;
   }
 
-  markBusy(DURATION_MS + 350);
+  const x = origin?.x ?? window.innerWidth / 2;
+  const y = origin?.y ?? window.innerHeight / 2;
+  const radius =
+    Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 40;
+
+  markBusy(DURATION_MS + 180);
 
   const transition = doc.startViewTransition(() => applyTheme(next));
-  void transition.ready.then(() => {
-    document.documentElement.animate(waveFrames(), {
-      duration: DURATION_MS,
-      easing: 'linear',
-      fill: 'both',
-      pseudoElement: '::view-transition-old(root)',
-    });
-  });
+  void transition.ready
+    .then(() => {
+      // Маска — круг с мягким краем. Меняем только размер и позицию: так
+      // браузер не пересобирает градиент на каждом кадре.
+      const frames: Keyframe[] = [];
+      for (let step = 0; step <= STEPS; step += 1) {
+        const progress = step / STEPS;
+        const size = 2 * radius * progress;
+        frames.push({
+          maskSize: `${size.toFixed(1)}px ${size.toFixed(1)}px`,
+          maskPosition: `${(x - size / 2).toFixed(1)}px ${(y - size / 2).toFixed(1)}px`,
+        });
+      }
+      document.documentElement.animate(frames, {
+        duration: DURATION_MS,
+        easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+        fill: 'both',
+        pseudoElement: '::view-transition-new(root)',
+      });
+    })
+    .catch(() => undefined);
+
+  return next;
 }

@@ -350,6 +350,30 @@ type Hotspot struct {
 
 // Hotspots группирует события сценария по участкам «от остановки к остановке».
 // Нужны для тепловой карты проблемных участков.
+// segmentInt приводит номер остановки к int. Детектор пишет туда int, а
+// события, прочитанные из JSON, приходят как float64 или json.Number —
+// агрегатор должен понимать все три варианта.
+func segmentInt(value any) (int, bool) {
+	switch number := value.(type) {
+	case int:
+		return number, true
+	case int32:
+		return int(number), true
+	case int64:
+		return int(number), true
+	case float64:
+		return int(number), true
+	case json.Number:
+		parsed, err := number.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return int(parsed), true
+	default:
+		return 0, false
+	}
+}
+
 func (s *Store) Hotspots(scenarioID string) []Hotspot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -372,20 +396,20 @@ func (s *Store) Hotspots(scenarioID string) []Hotspot {
 			if event.Segment == nil {
 				continue
 			}
-			fromSeq, okFrom := event.Segment["from_seq"].(float64)
-			toSeq, okTo := event.Segment["to_seq"].(float64)
+			fromSeq, okFrom := segmentInt(event.Segment["from_seq"])
+			toSeq, okTo := segmentInt(event.Segment["to_seq"])
 			if !okFrom || !okTo {
 				continue
 			}
-			k := key{trip.RouteID, int(fromSeq), int(toSeq)}
+			k := key{trip.RouteID, fromSeq, toSeq}
 			spot, exists := index[k]
 			if !exists {
 				fromStop, _ := event.Segment["from_stop"].(string)
 				toStop, _ := event.Segment["to_stop"].(string)
 				spot = &Hotspot{
 					RouteID:  trip.RouteID,
-					FromSeq:  int(fromSeq),
-					ToSeq:    int(toSeq),
+					FromSeq:  fromSeq,
+					ToSeq:    toSeq,
 					FromStop: fromStop,
 					ToStop:   toStop,
 				}

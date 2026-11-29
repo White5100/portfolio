@@ -17,6 +17,12 @@ const (
 	defaultSeed      = 42
 )
 
+const (
+	maxBusCount   = 500
+	maxDurationS  = 21600
+	maxEventTypes = 20
+)
+
 var eventBusIDs = []string{"bus-17", "bus-42", "bus-63", "bus-88"}
 
 // Generate creates deterministic points and ground-truth events for a scenario.
@@ -177,6 +183,21 @@ func Generate(routes []model.Route, params model.ScenarioParams) ([]model.Point,
 		events = append(events, busEvents...)
 	}
 	return points, events, nil
+}
+
+// ValidateParams rejects scenario parameters that would make the generator
+// allocate an unreasonable amount of memory. The UI never sends these values,
+// but the public API is open, so the server must enforce the limits itself.
+func ValidateParams(params model.ScenarioParams) error {
+	switch {
+	case params.BusCount < 0 || params.BusCount > maxBusCount:
+		return fmt.Errorf("bus_count must not exceed %d", maxBusCount)
+	case params.DurationS < 0 || params.DurationS > maxDurationS:
+		return fmt.Errorf("duration_s must not exceed %d", maxDurationS)
+	case len(params.Events) > maxEventTypes:
+		return fmt.Errorf("events must contain at most %d types", maxEventTypes)
+	}
+	return nil
 }
 
 func clampInt(value, min, max, fallback int) int {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import { api, errorMessage } from '../lib/api';
   import { copy, eventLabels } from '../lib/i18n';
   import type {
@@ -40,6 +41,7 @@
   let gpsDrop = $state(2);
   let creating = $state(false);
   let error = $state('');
+  let routesLoading = $state(true);
   let created = $state<ScenarioCreated | null>(null);
   let latestScenarioID = $state('');
   let extraType = $state('deviation');
@@ -63,7 +65,13 @@
   let customStatus = $state('');
   let customError = $state('');
 
-  onMount(async () => {
+  onMount(() => {
+    void loadData();
+  });
+
+  async function loadData(): Promise<void> {
+    error = '';
+    routesLoading = true;
     try {
       const scenarios = await api.scenarios();
       scenarios.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -76,6 +84,14 @@
     } catch (caught) {
       routes = [];
       error = `${copy.common.apiUnavailable}: ${errorMessage(caught)}`;
+      routesLoading = false;
+      return;
+    }
+    // Распределяем 100 автобусов по маршрутам только при первой загрузке,
+    // чтобы повтор не сбрасывал ручную настройку.
+    if (Object.keys(counts).length > 0) {
+      routesLoading = false;
+      return;
     }
     const base = Math.floor(100 / Math.max(routes.length, 1));
     const extra = 100 % Math.max(routes.length, 1);
@@ -84,7 +100,8 @@
     );
     importRouteID = routes.find((route) => Number(counts[route.id] ?? 0) > 0)?.id ?? routes[0]?.id ?? '';
     cpRouteID = routes[0]?.id ?? '';
-  });
+    routesLoading = false;
+  }
 
   const totalBuses = $derived(
     routes.reduce((sum, route) => sum + Math.max(0, Number(counts[route.id] ?? 0)), 0),
@@ -525,9 +542,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-      {error}
-    </div>
+    <ErrorBanner message={error} tone="danger" onretry={() => void loadData()} />
   {/if}
 
   <div class="rounded-xl border border-border bg-surface p-4">
@@ -863,6 +878,7 @@
               class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
               type="number"
               min="60"
+              max="21600"
               step="60"
               bind:value={duration}
             />
@@ -881,12 +897,18 @@
           <span class="mt-1 block text-xs text-muted">{copy.scenario.perRoute}</span>
         </span>
         <span class="flex w-full flex-wrap gap-1 sm:w-auto sm:shrink-0 sm:justify-end">
-          <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
-            {copy.scenario.activeRoutes}: {activeRouteCount}
-          </span>
+          {#if routesLoading}
+            <span class="rounded-md bg-surface-2 px-2 py-1 text-xs font-medium text-muted">
+              {copy.common.loading}
+            </span>
+          {:else}
+            <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+              {copy.scenario.activeRoutes}: {activeRouteCount}
+            </span>
           <span class="rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
             {copy.scenario.total}: {totalBuses}
           </span>
+          {/if}
         </span>
       </button>
 

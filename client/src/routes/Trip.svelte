@@ -1,5 +1,6 @@
 <script lang="ts">
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import EventCard from '../components/EventCard.svelte';
   import MapView from '../components/MapView.svelte';
   import Metric from '../components/Metric.svelte';
@@ -89,9 +90,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load(tripID)} />
   {/if}
 
   {#if loading}
@@ -139,7 +138,15 @@
     {/if}
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <MapView routes={routeList} {events} {track} height="480px" deviationThresholdM={trip.rules?.deviation.threshold ?? 100} highlightRoute={route?.id ?? ''} />
+      <MapView
+        routes={routeList}
+        {events}
+        {track}
+        height="480px"
+        deviationThresholdM={trip.rules?.deviation.threshold ?? 100}
+        highlightRoute={route?.id ?? ''}
+        loading={loading}
+      />
 
       <aside class="space-y-3">
         <div class="rounded-xl border border-border bg-surface p-4">

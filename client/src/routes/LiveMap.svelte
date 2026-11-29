@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import EventCard from '../components/EventCard.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import MapView from '../components/MapView.svelte';
   import Metric from '../components/Metric.svelte';
   import { api, errorMessage } from '../lib/api';
@@ -9,6 +10,7 @@
   import { isBusy } from '../lib/ui-busy';
   import { mockBuses, mockEvents, mockRoutes, mockScenario } from '../lib/mock';
   import { navigate } from '../lib/router.svelte';
+  import { busesServingStop } from '../lib/stops';
   import type { EventItem, EventType, Point, Route, Scenario , Hotspot } from '../lib/types';
 
   let routes = $state<Route[]>([]);
@@ -65,18 +67,8 @@
   );
   const selectedRoute = $derived(selectedBus?.route_id ?? '');
   const stopBuses = $derived(
-    selectedStop ? busesAtStop(selectedStop.id, selectedStop.routeID) : [],
+    selectedStop ? busesServingStop(routes, buses, selectedStop) : [],
   );
-
-  function busesAtStop(stopID: string, routeID: string): Point[] {
-    const routeIDs = new Set(
-      routes.filter((route) => route.stops.some((stop) => stop.id === stopID)).map((route) => route.id),
-    );
-    routeIDs.add(routeID);
-    return buses
-      .filter((bus) => bus.route_id !== undefined && routeIDs.has(bus.route_id))
-      .sort((a, b) => a.vehicle_id.localeCompare(b.vehicle_id));
-  }
 
   function routeLabel(routeID: string | undefined): string {
     if (!routeID) {
@@ -655,9 +647,7 @@
   </header>
 
   {#if error}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-      {error}
-    </div>
+    <ErrorBanner message={error} onretry={() => void load()} />
   {/if}
 
   {#if demo}
@@ -699,7 +689,7 @@
     <div class="flex flex-col gap-3">
       <div class="order-1 grid grid-cols-3 gap-2 sm:gap-3">
         <Metric label={copy.live.routes} value={String(routes.length)} hint={demo ? copy.common.demoMode : copy.common.live} />
-        <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.points}` : ''} />
+        <Metric label={copy.live.buses} value={String(buses.length)} hint={scenario ? `${scenario.params.bus_count} ${copy.live.inScenario}` : ''} />
         <Metric
           label={copy.live.events}
           value={String(eventCount)}
@@ -829,6 +819,7 @@
 
       <div class="order-2 sm:order-4">
         <MapView
+          loading={loading}
           {routes}
           buses={filteredBuses}
           events={visibleEvents}
@@ -863,11 +854,11 @@
                   class="block w-full text-left"
                   onclick={() => pickBus(event.vehicle_id)}
                 >
-                  <EventCard {event} />
+                  <EventCard {event} dismissible />
                 </button>
                 <button
                   type="button"
-                  class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-md bg-surface/80 text-base leading-none text-muted transition hover:bg-surface-2 hover:text-danger"
+                  class="absolute top-1.5 right-1.5 grid h-8 w-8 place-items-center rounded-md bg-surface/80 text-lg leading-none text-muted transition hover:bg-surface-2 hover:text-danger"
                   aria-label={`${copy.live.removeEvent}: ${eventLabels[event.type] ?? event.type}`}
                   title={copy.live.removeEvent}
                   onclick={(clicked) => {
