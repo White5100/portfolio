@@ -594,6 +594,21 @@
   }
 
   let scale = $state(1);
+
+  // При смене зума карта прыгает целиком. Незавершённая интерполяция в этот
+  // момент выглядит как «летающие» точки, поэтому сразу фиксируем автобусы
+  // на текущих позициях и начинаем движение заново уже в новом масштабе.
+  let lastScale = 0;
+  $effect(() => {
+    const nextScale = scale;
+    if (nextScale === lastScale) {
+      return;
+    }
+    lastScale = nextScale;
+    cancelAnimationFrame(motionFrame);
+    animatedMarkers = untrack(() => busMarkers);
+  });
+
   let tx = $state(0);
   let ty = $state(0);
   let dragging = $state(false);
@@ -1418,7 +1433,7 @@
             />
             <g transform={`rotate(${bus.course})`} pointer-events="none">
               <path
-                d={`M 0 ${-18.5 * marker} L ${4.2 * marker} ${-12.2 * marker} L ${1.5 * marker} ${-12.2 * marker} L ${1.5 * marker} ${-9.4 * marker} L ${-1.5 * marker} ${-9.4 * marker} L ${-1.5 * marker} ${-12.2 * marker} L ${-4.2 * marker} ${-12.2 * marker} Z`}
+                d={`M 0 ${-20 * marker} C ${4 * marker} ${-15 * marker}, ${5.5 * marker} ${-11 * marker}, ${5.5 * marker} ${-8 * marker} A ${5.5 * marker} ${5.5 * marker} 0 1 1 ${-5.5 * marker} ${-8 * marker} C ${-5.5 * marker} ${-11 * marker}, ${-4 * marker} ${-15 * marker}, 0 ${-20 * marker} Z`}
                 fill={color}
                 stroke="var(--color-surface)"
                 stroke-width={1.1 * marker}

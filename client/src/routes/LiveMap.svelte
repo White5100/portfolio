@@ -83,8 +83,10 @@
     selectedVehicle = '';
   }
 
+  // Ground truth и checker приходят с разными start_ts, но это один и тот же
+  // инцидент. Ключ без времени склеивает их и не даёт «8 из 4».
   function eventKey(event: EventItem): string {
-    return `${event.type}-${event.vehicle_id}-${event.start_ts}`;
+    return `${event.type}-${event.vehicle_id}`;
   }
 
   function dismissEvent(event: EventItem): void {
@@ -116,11 +118,7 @@
   }
 
   const visibleEvents = $derived(
-    events.filter(
-      (event) =>
-        new Date(event.start_ts).getTime() <= clockMs &&
-        !dismissedEvents.includes(eventKey(event)),
-    ),
+    events.filter((event) => !dismissedEvents.includes(eventKey(event))),
   );
   const historyEvents = $derived(sortEvents(events));
   const eventCount = $derived(historyEvents.length);
