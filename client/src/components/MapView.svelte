@@ -849,7 +849,10 @@
     if (!target) {
       return;
     }
-    untrack(() => focusMap(target.lon, target.lat, target.zoom ?? 8));
+    if (target.kind === 'deviation') {
+      showDeviations = true;
+    }
+    untrack(() => focusMap(target.lon, target.lat, target.zoom ?? 12));
     return () => {
       cancelAnimationFrame(focusFrame);
       if (focusTimer) {
